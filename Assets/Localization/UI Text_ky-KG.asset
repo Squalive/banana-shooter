@@ -19,6 +19,32 @@ MonoBehaviour:
     m_Items:
     - rid: 7567228735083773955
   m_TableData:
+  - m_Id: 281650810000000000
+    m_Localized: "Juggernaut"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 281650810000000001
+    m_Localized: "Knife Flight"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 281650810000000002
+    m_Localized: "Every kill adds 25 HP to your current and maximum health until you die. Most kills wins."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 281650810000000003
+    m_Localized: "Knives only. Swing to launch yourself backward. Aim down to fly up. Most kills wins."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 281650810000000004
+    m_Localized: "Juggernaut | {0}"
+    m_Metadata:
+      m_Items:
+      - rid: 7567228735083773955
+  - m_Id: 281650810000000005
+    m_Localized: "Knife Flight | {0}"
+    m_Metadata:
+      m_Items:
+      - rid: 7567228735083773955
   - m_Id: 19192154643996672
     m_Localized: 
     m_Metadata:

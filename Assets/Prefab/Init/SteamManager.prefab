@@ -390,7 +390,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   sounds:
   - name: Button
-    clip: {fileID: 8300000, guid: 586a8b47fd3f29a46ad7da0a556a2cee, type: 3}
+    clip: {fileID: 8300000, guid: 78a00b74330fd844f8a49ea430de64d2, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -398,7 +398,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: Landing
-    clip: {fileID: 8300000, guid: 2bb9a5560f493b3468887eb7c6ebd631, type: 3}
+    clip: {fileID: 8300000, guid: 9a15b78eb5c84f8094535be6670d8da8, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -406,7 +406,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: HitMarker
-    clip: {fileID: 8300000, guid: a61633a66ccb2b54686c1c53bb777bc7, type: 3}
+    clip: {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -422,7 +422,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: Grapple
-    clip: {fileID: 8300000, guid: 94d43d854a35ccf4b86d723589737533, type: 3}
+    clip: {fileID: 8300000, guid: e0e6739253e04930ad5e363e7f274eaf, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -430,7 +430,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: Blood
-    clip: {fileID: 8300000, guid: 8e599838d2f4eb0468a463ad22212fd6, type: 3}
+    clip: {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -438,7 +438,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: Hit
-    clip: {fileID: 8300000, guid: b0c378f95c84c54479095eed2a5a876d, type: 3}
+    clip: {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -446,7 +446,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: Died
-    clip: {fileID: 8300000, guid: 5e663ab0a88244b448c2c32d16a83ee0, type: 3}
+    clip: {fileID: 8300000, guid: cb6c4e88a6494e319d940054227a2f0c, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -454,7 +454,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: Hit2
-    clip: {fileID: 8300000, guid: 61d5c0298f1feba4988095f6005c2a6f, type: 3}
+    clip: {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -462,7 +462,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: Hit3
-    clip: {fileID: 8300000, guid: 95f7cb5bfad3e394a960226370a51a35, type: 3}
+    clip: {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -470,7 +470,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: WaterSplash
-    clip: {fileID: 8300000, guid: 49d5dc34c9cdfb44690ff84ead4d3974, type: 3}
+    clip: {fileID: 8300000, guid: e026577fc942421db66305789fcc92e5, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -478,7 +478,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: Lava
-    clip: {fileID: 8300000, guid: 1308a0b1bf289634282e6fa64a26d0bb, type: 3}
+    clip: {fileID: 8300000, guid: cb6c4e88a6494e319d940054227a2f0c, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -486,7 +486,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: Hit4
-    clip: {fileID: 8300000, guid: b8d9de9f5eedcce48907bc408754158e, type: 3}
+    clip: {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -494,7 +494,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: Pew
-    clip: {fileID: 8300000, guid: e39b8b71fb2935245b01b30dc0248535, type: 3}
+    clip: {fileID: 8300000, guid: b18b840562624d168c6b341473eb15e0, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -502,7 +502,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: ShootingTargetFailed
-    clip: {fileID: 8300000, guid: d6c3f443e71587f48ad2246fda94d058, type: 3}
+    clip: {fileID: 8300000, guid: 78a00b74330fd844f8a49ea430de64d2, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -510,7 +510,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: ShootingTargetSuccess
-    clip: {fileID: 8300000, guid: 5f1d36d8e582c8c49a439af185618fed, type: 3}
+    clip: {fileID: 8300000, guid: 78a00b74330fd844f8a49ea430de64d2, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -518,7 +518,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: Reward
-    clip: {fileID: 8300000, guid: 047ad35042da72d4f8957f684b180aef, type: 3}
+    clip: {fileID: 8300000, guid: 78a00b74330fd844f8a49ea430de64d2, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -526,7 +526,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: Explosion
-    clip: {fileID: 8300000, guid: 818138975d0396e4395f479ca11a07d7, type: 3}
+    clip: {fileID: 8300000, guid: cb6c4e88a6494e319d940054227a2f0c, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -534,7 +534,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: HItMarker2
-    clip: {fileID: 8300000, guid: e1288719451ca4f4f8467d527582d3c8, type: 3}
+    clip: {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -542,7 +542,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: Dash
-    clip: {fileID: 8300000, guid: 694264c1641113a4d98e48afd6091fde, type: 3}
+    clip: {fileID: 8300000, guid: e0e6739253e04930ad5e363e7f274eaf, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -550,7 +550,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: HitMarker3
-    clip: {fileID: 8300000, guid: dbb89f52145aa1c458ff370a79f530d9, type: 3}
+    clip: {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -558,7 +558,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: DestructionImpact
-    clip: {fileID: 8300000, guid: e3b12ea9f032da848a7485aea1e69c28, type: 3}
+    clip: {fileID: 8300000, guid: cb6c4e88a6494e319d940054227a2f0c, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -566,7 +566,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: hit_reverse
-    clip: {fileID: 8300000, guid: ff639fb342954944daf7ae7e399f3965, type: 3}
+    clip: {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -574,7 +574,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: game_end
-    clip: {fileID: 8300000, guid: 4a83f39534caa9243a20d18188b82c2d, type: 3}
+    clip: {fileID: 8300000, guid: 78a00b74330fd844f8a49ea430de64d2, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -582,7 +582,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: night
-    clip: {fileID: 8300000, guid: 88fce1d65abf9fa459687cbca8647d0f, type: 3}
+    clip: {fileID: 8300000, guid: 78a00b74330fd844f8a49ea430de64d2, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -590,7 +590,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: knifeAttack
-    clip: {fileID: 8300000, guid: 275094cdc35ebe4438891db8b8fccea3, type: 3}
+    clip: {fileID: 8300000, guid: e0e6739253e04930ad5e363e7f274eaf, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -598,7 +598,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: flashbang
-    clip: {fileID: 8300000, guid: 747e8904ebcd2ff4eb39d6dfba25fc1f, type: 3}
+    clip: {fileID: 8300000, guid: e0e6739253e04930ad5e363e7f274eaf, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -606,7 +606,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: molotovExplode
-    clip: {fileID: 8300000, guid: d596c5d16c447fb4495abcfb966af171, type: 3}
+    clip: {fileID: 8300000, guid: cb6c4e88a6494e319d940054227a2f0c, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -614,7 +614,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: Swing
-    clip: {fileID: 8300000, guid: 0a133d9edf6112c418178a43fac133e2, type: 3}
+    clip: {fileID: 8300000, guid: e0e6739253e04930ad5e363e7f274eaf, type: 3}
     volume: 0.45
     pitch: 1
     loop: 0
@@ -622,7 +622,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: KnifeHit
-    clip: {fileID: 8300000, guid: 45294b6a465c40c4e9313ae4bb44cb32, type: 3}
+    clip: {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -638,7 +638,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: bulletimpact_robot
-    clip: {fileID: 8300000, guid: 8c246195d56696a45bccae98e244b325, type: 3}
+    clip: {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -646,7 +646,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: bulletimpact_robot2
-    clip: {fileID: 8300000, guid: d20bf77314c3bc44e995f3085e41e201, type: 3}
+    clip: {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -654,7 +654,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: tip
-    clip: {fileID: 8300000, guid: d6c17904eb12fa44189821420785716b, type: 3}
+    clip: {fileID: 8300000, guid: 78a00b74330fd844f8a49ea430de64d2, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -662,7 +662,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: Water Splash
-    clip: {fileID: 8300000, guid: eadc49b2343592d469c5878a34610ad5, type: 3}
+    clip: {fileID: 8300000, guid: e026577fc942421db66305789fcc92e5, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -670,7 +670,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: StartWallRun
-    clip: {fileID: 8300000, guid: df993d134f25e5f49ac93600c41ecd6b, type: 3}
+    clip: {fileID: 8300000, guid: 9a15b78eb5c84f8094535be6670d8da8, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -678,7 +678,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: WallRun
-    clip: {fileID: 8300000, guid: 6ce5b0c47497df1489eb0b30eb732fb6, type: 3}
+    clip: {fileID: 8300000, guid: 9a15b78eb5c84f8094535be6670d8da8, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -694,7 +694,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: ticking
-    clip: {fileID: 8300000, guid: 1a595ba0fe111fe4d93d67dfee291309, type: 3}
+    clip: {fileID: 8300000, guid: 78a00b74330fd844f8a49ea430de64d2, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -702,7 +702,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: hillchange
-    clip: {fileID: 8300000, guid: e0980ae0ba059c3428a069485a46f2f8, type: 3}
+    clip: {fileID: 8300000, guid: 78a00b74330fd844f8a49ea430de64d2, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -710,7 +710,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: reward_2
-    clip: {fileID: 8300000, guid: dc9786c0c911f7c45812416e692a2ca9, type: 3}
+    clip: {fileID: 8300000, guid: 78a00b74330fd844f8a49ea430de64d2, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -726,7 +726,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: crate_open0
-    clip: {fileID: 8300000, guid: 09ef76811ab630540936a2a485741099, type: 3}
+    clip: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -734,7 +734,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: crate_open1
-    clip: {fileID: 8300000, guid: a4a97661269ef8c4499039efc675c135, type: 3}
+    clip: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -742,7 +742,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: hit0
-    clip: {fileID: 8300000, guid: e9c6839dd71ff364c9020d1d6c78281a, type: 3}
+    clip: {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -750,7 +750,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: hit1
-    clip: {fileID: 8300000, guid: 8e7b0e6a285b19d488229fd85f29fdab, type: 3}
+    clip: {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -758,7 +758,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: hit2
-    clip: {fileID: 8300000, guid: 6564353f563958141bbf8dfe41c152fa, type: 3}
+    clip: {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -766,7 +766,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: hit3
-    clip: {fileID: 8300000, guid: 3736873bfb0666e4697d4caa434a8658, type: 3}
+    clip: {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -774,7 +774,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: hit4
-    clip: {fileID: 8300000, guid: 9f0883e358a20ba41a4e7f136bbbba93, type: 3}
+    clip: {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -790,7 +790,7 @@ MonoBehaviour:
     bypassReverb: 1
     source: {fileID: 0}
   - name: upgrade
-    clip: {fileID: 8300000, guid: da672319b033f8a43bda5fbcca985a29, type: 3}
+    clip: {fileID: 8300000, guid: 78a00b74330fd844f8a49ea430de64d2, type: 3}
     volume: 1
     pitch: 0.7
     loop: 0
@@ -798,7 +798,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: build_up
-    clip: {fileID: 8300000, guid: 59a9c90632e70eb4da9a4af2e6e5e0f3, type: 3}
+    clip: {fileID: 8300000, guid: e0e6739253e04930ad5e363e7f274eaf, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -806,7 +806,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: weapon_buy_station_open
-    clip: {fileID: 8300000, guid: 18f6120270229d54c8a9c62824f8f500, type: 3}
+    clip: {fileID: 8300000, guid: 78a00b74330fd844f8a49ea430de64d2, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -814,7 +814,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: weapon_buy_station_click
-    clip: {fileID: 8300000, guid: 02ad8a6f6b2dbf14e8aec2e567f73393, type: 3}
+    clip: {fileID: 8300000, guid: 78a00b74330fd844f8a49ea430de64d2, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -822,7 +822,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: weapon_bought
-    clip: {fileID: 8300000, guid: a880f7b94aedddf4e89c2535ff00e2e0, type: 3}
+    clip: {fileID: 8300000, guid: 78a00b74330fd844f8a49ea430de64d2, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -830,7 +830,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: metal_hit
-    clip: {fileID: 8300000, guid: 5b7bc7def04d36547b012ce242228146, type: 3}
+    clip: {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -838,7 +838,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: jump_pad_hit
-    clip: {fileID: 8300000, guid: ed5b8fcd5a99d8d4c99fc75b48dcf81d, type: 3}
+    clip: {fileID: 8300000, guid: e0e6739253e04930ad5e363e7f274eaf, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -855,7 +855,7 @@ MonoBehaviour:
     source: {fileID: 0}
   footsteps:
   - name: Walk0
-    clip: {fileID: 8300000, guid: 681a95d9bde5d1b4ea96f17bbfbe7a4f, type: 3}
+    clip: {fileID: 8300000, guid: 9a15b78eb5c84f8094535be6670d8da8, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -863,7 +863,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: Walk1
-    clip: {fileID: 8300000, guid: 424f56531b8a7474eaa3a9f87a417219, type: 3}
+    clip: {fileID: 8300000, guid: d3649ef217b4488e9170ba26f1db54a5, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -871,7 +871,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: Walk2
-    clip: {fileID: 8300000, guid: 90921d38a65efbc4fad0c23278f4f33d, type: 3}
+    clip: {fileID: 8300000, guid: 9a15b78eb5c84f8094535be6670d8da8, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -879,7 +879,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: Walk23
-    clip: {fileID: 8300000, guid: cb295b48ef7a18941b94127a5f480883, type: 3}
+    clip: {fileID: 8300000, guid: d3649ef217b4488e9170ba26f1db54a5, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -887,7 +887,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: Walk5
-    clip: {fileID: 8300000, guid: f03b4a29209fe2d4d93bc7420533f49c, type: 3}
+    clip: {fileID: 8300000, guid: d3649ef217b4488e9170ba26f1db54a5, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -895,7 +895,7 @@ MonoBehaviour:
     bypassReverb: 0
     source: {fileID: 0}
   - name: Walk6
-    clip: {fileID: 8300000, guid: 460a5778c1e460043a7fbecd192b99f5, type: 3}
+    clip: {fileID: 8300000, guid: 9a15b78eb5c84f8094535be6670d8da8, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -904,7 +904,7 @@ MonoBehaviour:
     source: {fileID: 0}
   jumps:
   - name: Jump0
-    clip: {fileID: 8300000, guid: 2bb9a5560f493b3468887eb7c6ebd631, type: 3}
+    clip: {fileID: 8300000, guid: 9a15b78eb5c84f8094535be6670d8da8, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -913,7 +913,7 @@ MonoBehaviour:
     source: {fileID: 0}
   startSlide:
     name: StartSlide
-    clip: {fileID: 8300000, guid: fe1c0eebfd7a40a4987d208341cb9822, type: 3}
+    clip: {fileID: 8300000, guid: e0e6739253e04930ad5e363e7f274eaf, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -922,7 +922,7 @@ MonoBehaviour:
     source: {fileID: 0}
   hitGround:
     name: HitGround
-    clip: {fileID: 8300000, guid: d059af467da54c1459733bce94ff0abe, type: 3}
+    clip: {fileID: 8300000, guid: 9a15b78eb5c84f8094535be6670d8da8, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -931,7 +931,7 @@ MonoBehaviour:
     source: {fileID: 0}
   hitPlayer:
     name: HitPlayer
-    clip: {fileID: 8300000, guid: d059af467da54c1459733bce94ff0abe, type: 3}
+    clip: {fileID: 8300000, guid: 9a15b78eb5c84f8094535be6670d8da8, type: 3}
     volume: 1
     pitch: 1
     loop: 0
@@ -1132,18 +1132,18 @@ MonoBehaviour:
   whatIsHittable:
     serializedVersion: 2
     m_Bits: 1597976
-  pewClip: {fileID: 8300000, guid: e39b8b71fb2935245b01b30dc0248535, type: 3}
+  pewClip: {fileID: 8300000, guid: b18b840562624d168c6b341473eb15e0, type: 3}
   walksSound:
-  - {fileID: 8300000, guid: 681a95d9bde5d1b4ea96f17bbfbe7a4f, type: 3}
-  - {fileID: 8300000, guid: 424f56531b8a7474eaa3a9f87a417219, type: 3}
-  - {fileID: 8300000, guid: 90921d38a65efbc4fad0c23278f4f33d, type: 3}
-  - {fileID: 8300000, guid: cb295b48ef7a18941b94127a5f480883, type: 3}
-  - {fileID: 8300000, guid: f03b4a29209fe2d4d93bc7420533f49c, type: 3}
-  - {fileID: 8300000, guid: 460a5778c1e460043a7fbecd192b99f5, type: 3}
+  - {fileID: 8300000, guid: 9a15b78eb5c84f8094535be6670d8da8, type: 3}
+  - {fileID: 8300000, guid: d3649ef217b4488e9170ba26f1db54a5, type: 3}
+  - {fileID: 8300000, guid: 9a15b78eb5c84f8094535be6670d8da8, type: 3}
+  - {fileID: 8300000, guid: d3649ef217b4488e9170ba26f1db54a5, type: 3}
+  - {fileID: 8300000, guid: d3649ef217b4488e9170ba26f1db54a5, type: 3}
+  - {fileID: 8300000, guid: 9a15b78eb5c84f8094535be6670d8da8, type: 3}
   broadSwordHit:
   - {fileID: 8300000, guid: e46902b43b18c9e40817ef197187ca1a, type: 3}
-  - {fileID: 8300000, guid: 45294b6a465c40c4e9313ae4bb44cb32, type: 3}
-  buttonPress: {fileID: 8300000, guid: 2cf50cea8b30cbf42b549477b8fcc264, type: 3}
+  - {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
+  buttonPress: {fileID: 8300000, guid: 78a00b74330fd844f8a49ea430de64d2, type: 3}
   jackTexture: {fileID: 2800000, guid: eb8806330449d0a409cf3382b396a2d6, type: 3}
   texture:
   - {fileID: 2800000, guid: b4e3887ee9ebc334980dba4e548e9429, type: 3}
@@ -1164,11 +1164,11 @@ MonoBehaviour:
   - {fileID: 2800000, guid: c591c75ed9a8069448a9a1a652d0a421, type: 3}
   - {fileID: 2800000, guid: 736dcf00f88e3cd458f9e2de645d379a, type: 3}
   hitWall:
-  - {fileID: 8300000, guid: e9c6839dd71ff364c9020d1d6c78281a, type: 3}
-  - {fileID: 8300000, guid: 8e7b0e6a285b19d488229fd85f29fdab, type: 3}
-  - {fileID: 8300000, guid: 6564353f563958141bbf8dfe41c152fa, type: 3}
-  - {fileID: 8300000, guid: 3736873bfb0666e4697d4caa434a8658, type: 3}
-  - {fileID: 8300000, guid: 9f0883e358a20ba41a4e7f136bbbba93, type: 3}
+  - {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
+  - {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
+  - {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
+  - {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
+  - {fileID: 8300000, guid: 62bedd330082a554fa3b6a2206138f03, type: 3}
   impactAudio: {fileID: 5103299227588328396, guid: 25b2423f975114045aa7ce9ef0063b1d, type: 3}
   waterVolume: {fileID: 11400000, guid: 462d70048f2163f49a3bbe678ae27bfa, type: 2}
   errorTexture: {fileID: 2800000, guid: 4efca62b245250d4084c7b812e267363, type: 3}

@@ -7,6 +7,7 @@
     <NoWarn>SYSLIB0011;SYSLIB0006;CS0612;CS0618;CS0649</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Assets/Scripts/PlayerCameraController/KillcamHistory.cs" Link="Production/KillcamHistory.cs" />
     <Reference Include="Newtonsoft.Json">
       <HintPath>$(MSBuildSDKsPath)/../Newtonsoft.Json.dll</HintPath>
     </Reference>

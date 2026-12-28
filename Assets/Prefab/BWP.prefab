@@ -524,9 +524,9 @@ MonoBehaviour:
   waitTimeToAttack: 0.2
   muzzlePoint: {fileID: 3752910419922016264}
   muzzleParticle: {fileID: 2044842109279344340}
-  shoot: {fileID: 8300000, guid: 839ec66892b8d1b4493d9b16d6940701, type: 3}
-  reload: {fileID: 8300000, guid: 10d4f6d1ba6b52647ae2d00bc7768a6a, type: 3}
-  reset: {fileID: 8300000, guid: cfe850ff54ef4bc44b410ff26a643157, type: 3}
+  shoot: {fileID: 8300000, guid: f7d77622de014e4d8a0038722f0b5a9e, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
+  reset: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   useGravity: 0
   maxAmmo: 5
   fireRate: 1.4
@@ -584,7 +584,7 @@ MonoBehaviour:
   tip: {fileID: 3752910419922016264}
   spreadAngle: 1.5
   particleSystem: {fileID: 2044842109279344340}
-  shoot: {fileID: 0}
+  shoot: {fileID: 8300000, guid: f7d77622de014e4d8a0038722f0b5a9e, type: 3}
   reload: {fileID: 0}
   reset: {fileID: 0}
   isLocal: 1

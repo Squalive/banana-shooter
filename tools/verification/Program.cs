@@ -22,6 +22,10 @@ partial class Program
     static async Task<int> Main(string[] args)
     {
         Directory.CreateDirectory(Application.persistentDataPath);
+        await Test("killcam history and impact hold", () => {
+            KillcamTests.Run();
+            return Task.CompletedTask;
+        });
         await Test("shorter binary write removes old bytes", async () => {
             var p = Temp(); File.WriteAllBytes(p, new byte[] { 1, 2, 3, 4 });
             await SaveSystem.WriteToFileAsync(p, new byte[] { 9 });

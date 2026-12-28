@@ -15,6 +15,30 @@ MonoBehaviour:
   m_TableCollectionName: UI Text
   m_TableCollectionNameGuidString: e127b2a88bbcce74f9c1575833a0b141
   m_Entries:
+  - m_Id: 281650810000000000
+    m_Key: Juggernaut
+    m_Metadata:
+      m_Items: []
+  - m_Id: 281650810000000001
+    m_Key: KnifeFlight
+    m_Metadata:
+      m_Items: []
+  - m_Id: 281650810000000002
+    m_Key: gm_juggernaut_desc
+    m_Metadata:
+      m_Items: []
+  - m_Id: 281650810000000003
+    m_Key: gm_knifeflight_desc
+    m_Metadata:
+      m_Items: []
+  - m_Id: 281650810000000004
+    m_Key: Juggernaut_Map
+    m_Metadata:
+      m_Items: []
+  - m_Id: 281650810000000005
+    m_Key: KnifeFlight_Map
+    m_Metadata:
+      m_Items: []
   - m_Id: 19192154643996672
     m_Key: About
     m_Metadata:
