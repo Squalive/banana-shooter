@@ -22,6 +22,9 @@ public sealed class GitHubRelease
     [JsonPropertyName("prerelease")]
     public bool Prerelease { get; set; }
 
+    [JsonPropertyName("created_at")]
+    public DateTimeOffset? CreatedAt { get; set; }
+
     [JsonPropertyName("published_at")]
     public DateTimeOffset? PublishedAt { get; set; }
 
@@ -80,6 +83,12 @@ public sealed class InstalledGameState
     public string ExecutableRelativePath { get; set; } = string.Empty;
 }
 
+public sealed class LauncherSettings
+{
+    [JsonPropertyName("selected_channel")]
+    public string SelectedChannel { get; set; } = LauncherConfig.DefaultChannel.Folder;
+}
+
 public enum UpdateStatus
 {
     NotInstalled,
@@ -87,6 +96,7 @@ public enum UpdateStatus
     UpToDate,
     CheckFailed,
     NoReleaseAsset,
+    NoBuildsPublished,
 }
 
 public enum InstallPhase
@@ -110,6 +120,7 @@ public sealed class ReleaseCheckResult
     public bool Succeeded { get; init; }
     public string? ErrorMessage { get; init; }
     public bool IsRateLimited { get; init; }
+    public ReleaseChannel? Channel { get; init; }
     public GitHubRelease? GameRelease { get; init; }
     public GitHubAsset? GameAsset { get; init; }
     public GitHubRelease? LauncherRelease { get; init; }

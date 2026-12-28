@@ -26,18 +26,28 @@ public sealed class MainForm : Form
     private readonly GitHubReleasesClient _releasesClient = new();
     private readonly DownloadAndInstallService _installService = new();
 
+    private ReleaseChannel _selectedChannel;
     private InstalledGameState? _installedState;
     private string? _installedExePath;
+    private string? _installedGameDirectory;
     private ReleaseCheckResult? _lastCheck;
     private UpdateStatus _updateStatus = UpdateStatus.CheckFailed;
-    private bool _isBusy;
+    private bool _isChecking;
+    private bool _isDownloadingOrInstalling;
     private bool _lastOperationFailed;
+    private bool _suppressChannelChanged;
+    private int _checkGeneration;
     private CancellationTokenSource? _activeCts;
 
+    private bool IsBusy => _isChecking || _isDownloadingOrInstalling;
+
     private Label _statusBadgeLabel = null!;
+    private ComboBox _channelComboBox = null!;
     private Panel _launcherUpdateBanner = null!;
     private Label _launcherUpdateLabel = null!;
     private Button _launcherUpdateButton = null!;
+    private Label _installedCaptionLabel = null!;
+    private Label _latestCaptionLabel = null!;
     private Label _installedVersionValue = null!;
     private Label _latestVersionValue = null!;
     private Button _checkAgainButton = null!;
@@ -54,9 +64,12 @@ public sealed class MainForm : Form
     {
         _installRoot = installRoot;
 
+        LegacyInstallMigrator.MigrateIfNeeded(_installRoot);
+        _selectedChannel = LauncherSettingsStore.LoadSelectedChannel(_installRoot);
+
         Text = LauncherConfig.WindowTitle;
-        ClientSize = new Size(640, 540);
-        MinimumSize = new Size(580, 480);
+        ClientSize = new Size(650, 575);
+        MinimumSize = new Size(580, 500);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = BgWindow;
         ForeColor = TextPrimary;
@@ -76,9 +89,12 @@ public sealed class MainForm : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (_activeCts != null && !_activeCts.IsCancellationRequested)
+        try
         {
-            _activeCts.Cancel();
+            _activeCts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
         }
 
         base.OnFormClosing(e);
@@ -88,7 +104,14 @@ public sealed class MainForm : Form
     {
         if (disposing)
         {
-            _activeCts?.Dispose();
+            try
+            {
+                _activeCts?.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+
             _releasesClient.Dispose();
             _installService.Dispose();
         }
@@ -103,11 +126,12 @@ public sealed class MainForm : Form
             Dock = DockStyle.Fill,
             Padding = new Padding(18, 16, 18, 16),
             ColumnCount = 1,
-            RowCount = 6,
+            RowCount = 7,
             BackColor = BgWindow,
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // Header
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // Channel picker bar
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // Optional launcher self-update banner
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // Version card
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f)); // Release notes
@@ -163,7 +187,87 @@ public sealed class MainForm : Form
         headerPanel.SetColumnSpan(steamHintLabel, 2);
         root.Controls.Add(headerPanel, 0, 0);
 
-        // 2. Optional launcher self-update banner
+        // 2. Channel picker + utility buttons bar
+        var channelBar = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            ColumnCount = 3,
+            RowCount = 1,
+            BackColor = BgCard,
+            Padding = new Padding(14, 9, 14, 9),
+            Margin = new Padding(0, 0, 0, 10),
+        };
+        channelBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        channelBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        channelBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+        var channelLabel = new Label
+        {
+            Text = "Version",
+            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+            ForeColor = TextPrimary,
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 5, 10, 0),
+        };
+
+        _channelComboBox = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            FlatStyle = FlatStyle.Flat,
+            DrawMode = DrawMode.OwnerDrawFixed,
+            ItemHeight = 22,
+            Width = 160,
+            BackColor = BgNotes,
+            ForeColor = TextPrimary,
+            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 1, 12, 0),
+        };
+        _channelComboBox.DrawItem += OnDrawChannelComboItem;
+
+        _suppressChannelChanged = true;
+        foreach (ReleaseChannel channel in LauncherConfig.Channels)
+        {
+            _channelComboBox.Items.Add(channel);
+        }
+
+        _channelComboBox.SelectedItem = _selectedChannel;
+        if (_channelComboBox.SelectedIndex < 0 && _channelComboBox.Items.Count > 0)
+        {
+            _channelComboBox.SelectedIndex = 0;
+        }
+        _suppressChannelChanged = false;
+        _channelComboBox.SelectedIndexChanged += async (_, _) => await OnChannelSelectionChangedAsync();
+
+        var utilityFlow = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            Anchor = AnchorStyles.Right,
+            Margin = new Padding(0),
+            BackColor = BgCard,
+        };
+
+        _checkAgainButton = CreateFlatButton("Check Again", ButtonSecondaryBg, TextPrimary, 96, 30);
+        _checkAgainButton.Margin = new Padding(0, 0, 6, 0);
+        _checkAgainButton.Click += async (_, _) => await CheckForUpdatesAsync();
+
+        _openFolderButton = CreateFlatButton("Open Folder", ButtonSecondaryBg, TextPrimary, 94, 30);
+        _openFolderButton.Margin = new Padding(0);
+        _openFolderButton.Click += (_, _) => OpenInstallFolder();
+
+        utilityFlow.Controls.Add(_checkAgainButton);
+        utilityFlow.Controls.Add(_openFolderButton);
+
+        channelBar.Controls.Add(channelLabel, 0, 0);
+        channelBar.Controls.Add(_channelComboBox, 1, 0);
+        channelBar.Controls.Add(utilityFlow, 2, 0);
+        root.Controls.Add(channelBar, 0, 1);
+
+        // 3. Optional launcher self-update banner
         _launcherUpdateBanner = new Panel
         {
             Dock = DockStyle.Top,
@@ -189,24 +293,23 @@ public sealed class MainForm : Form
 
         _launcherUpdateBanner.Controls.Add(_launcherUpdateLabel);
         _launcherUpdateBanner.Controls.Add(_launcherUpdateButton);
-        root.Controls.Add(_launcherUpdateBanner, 0, 1);
+        root.Controls.Add(_launcherUpdateBanner, 0, 2);
 
-        // 3. Version card
+        // 4. Version card
         var versionCard = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
             AutoSize = true,
-            ColumnCount = 3,
+            ColumnCount = 2,
             RowCount = 2,
             BackColor = BgCard,
             Padding = new Padding(14, 12, 14, 12),
             Margin = new Padding(0, 0, 0, 12),
         };
-        versionCard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45f));
-        versionCard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55f));
-        versionCard.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        versionCard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46f));
+        versionCard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54f));
 
-        var installedCaption = new Label
+        _installedCaptionLabel = new Label
         {
             Text = "INSTALLED VERSION",
             Font = new Font("Segoe UI", 7.8f, FontStyle.Bold),
@@ -215,7 +318,7 @@ public sealed class MainForm : Form
             Margin = new Padding(0, 0, 8, 2),
         };
 
-        var latestCaption = new Label
+        _latestCaptionLabel = new Label
         {
             Text = "LATEST GITHUB RELEASE",
             Font = new Font("Segoe UI", 7.8f, FontStyle.Bold),
@@ -227,7 +330,7 @@ public sealed class MainForm : Form
         _installedVersionValue = new Label
         {
             Text = "Not installed",
-            Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
+            Font = new Font("Segoe UI", 11f, FontStyle.Bold),
             ForeColor = TextPrimary,
             AutoSize = true,
             Margin = new Padding(0, 0, 8, 0),
@@ -236,42 +339,19 @@ public sealed class MainForm : Form
         _latestVersionValue = new Label
         {
             Text = "Checking...",
-            Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
+            Font = new Font("Segoe UI", 11f, FontStyle.Bold),
             ForeColor = AccentGold,
             AutoSize = true,
             Margin = new Padding(0, 0, 8, 0),
         };
 
-        var utilityFlow = new FlowLayoutPanel
-        {
-            AutoSize = true,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
-            Anchor = AnchorStyles.Right | AnchorStyles.Top,
-            Margin = new Padding(0),
-            BackColor = BgCard,
-        };
-
-        _checkAgainButton = CreateFlatButton("Check Again", ButtonSecondaryBg, TextPrimary, 96, 30);
-        _checkAgainButton.Margin = new Padding(0, 4, 6, 0);
-        _checkAgainButton.Click += async (_, _) => await CheckForUpdatesAsync();
-
-        _openFolderButton = CreateFlatButton("Open Folder", ButtonSecondaryBg, TextPrimary, 94, 30);
-        _openFolderButton.Margin = new Padding(0, 4, 0, 0);
-        _openFolderButton.Click += (_, _) => OpenInstallFolder();
-
-        utilityFlow.Controls.Add(_checkAgainButton);
-        utilityFlow.Controls.Add(_openFolderButton);
-
-        versionCard.Controls.Add(installedCaption, 0, 0);
-        versionCard.Controls.Add(latestCaption, 1, 0);
+        versionCard.Controls.Add(_installedCaptionLabel, 0, 0);
+        versionCard.Controls.Add(_latestCaptionLabel, 1, 0);
         versionCard.Controls.Add(_installedVersionValue, 0, 1);
         versionCard.Controls.Add(_latestVersionValue, 1, 1);
-        versionCard.Controls.Add(utilityFlow, 2, 0);
-        versionCard.SetRowSpan(utilityFlow, 2);
-        root.Controls.Add(versionCard, 0, 2);
+        root.Controls.Add(versionCard, 0, 3);
 
-        // 4. Release notes container
+        // 5. Release notes container
         var notesPanel = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -306,14 +386,14 @@ public sealed class MainForm : Form
             BackColor = BgNotes,
             ForeColor = TextPrimary,
             Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
-            Text = "Checking GitHub for the latest Potassium Warriors release...",
+            Text = $"Checking GitHub for the latest {_selectedChannel.Name} release...",
         };
 
         notesPanel.Controls.Add(_notesHeaderLabel, 0, 0);
         notesPanel.Controls.Add(_releaseNotesBox, 0, 1);
-        root.Controls.Add(notesPanel, 0, 3);
+        root.Controls.Add(notesPanel, 0, 4);
 
-        // 5. Progress & status area
+        // 6. Progress & status area
         var progressPanel = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
@@ -347,9 +427,9 @@ public sealed class MainForm : Form
 
         progressPanel.Controls.Add(_progressStatusLabel, 0, 0);
         progressPanel.Controls.Add(_progressBar, 0, 1);
-        root.Controls.Add(progressPanel, 0, 4);
+        root.Controls.Add(progressPanel, 0, 5);
 
-        // 6. Action bar
+        // 7. Action bar
         var actionPanel = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
@@ -379,14 +459,60 @@ public sealed class MainForm : Form
         _cancelButton.Margin = new Padding(0);
         _cancelButton.Visible = false;
         _cancelButton.Enabled = false;
-        _cancelButton.Click += (_, _) => _activeCts?.Cancel();
+        _cancelButton.Click += (_, _) =>
+        {
+            try
+            {
+                _activeCts?.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        };
 
         actionPanel.Controls.Add(_primaryButton, 0, 0);
         actionPanel.Controls.Add(_playInstalledButton, 1, 0);
         actionPanel.Controls.Add(_cancelButton, 2, 0);
-        root.Controls.Add(actionPanel, 0, 5);
+        root.Controls.Add(actionPanel, 0, 6);
 
         Controls.Add(root);
+    }
+
+    private void OnDrawChannelComboItem(object? sender, DrawItemEventArgs e)
+    {
+        if (e.Index < 0 || e.Index >= _channelComboBox.Items.Count)
+        {
+            return;
+        }
+
+        bool isEditBox = (e.State & DrawItemState.ComboBoxEdit) == DrawItemState.ComboBoxEdit;
+        bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+        bool disabled = !_channelComboBox.Enabled;
+        Color bg = disabled
+            ? BgCard
+            : (!isEditBox && selected ? AccentGold : BgNotes);
+        Color fg = disabled
+            ? TextMuted
+            : (!isEditBox && selected ? AccentGoldText : TextPrimary);
+
+        using var bgBrush = new SolidBrush(bg);
+        using var fgBrush = new SolidBrush(fg);
+        e.Graphics.FillRectangle(bgBrush, e.Bounds);
+
+        string text = _channelComboBox.Items[e.Index]?.ToString() ?? string.Empty;
+        using var sf = new StringFormat
+        {
+            Alignment = StringAlignment.Near,
+            LineAlignment = StringAlignment.Center,
+            Trimming = StringTrimming.EllipsisCharacter,
+            FormatFlags = StringFormatFlags.NoWrap,
+        };
+        var textRect = new RectangleF(
+            e.Bounds.X + 6,
+            e.Bounds.Y,
+            Math.Max(0, e.Bounds.Width - 8),
+            e.Bounds.Height);
+        e.Graphics.DrawString(text, e.Font ?? _channelComboBox.Font, fgBrush, textRect, sf);
     }
 
     private static Button CreateFlatButton(string text, Color backColor, Color foreColor, int width, int height)
@@ -409,31 +535,110 @@ public sealed class MainForm : Form
 
     private void RefreshLocalInstallationState()
     {
-        _installedState = InstalledStateStore.Load(_installRoot);
-        string gameDir = LauncherConfig.GetGameDirectory(_installRoot);
-        _installedExePath = GamePathFinder.FindGameExecutable(gameDir, LauncherConfig.GameExecutableName);
+        string channelRoot = LauncherConfig.GetChannelRoot(_installRoot, _selectedChannel);
+        string channelGameDir = LauncherConfig.GetGameDirectory(channelRoot);
+        string? channelExe = GamePathFinder.FindGameExecutable(channelGameDir, LauncherConfig.GameExecutableName);
+
+        if (!string.IsNullOrEmpty(channelExe))
+        {
+            _installedState = InstalledStateStore.Load(channelRoot);
+            _installedExePath = channelExe;
+            _installedGameDirectory = channelGameDir;
+            return;
+        }
+
+        // Failure-safe fallback: if legacy migration could not move the old root game\ folder on startup
+        // (e.g. locked file), keep the Main channel playable from the legacy location.
+        if (string.Equals(_selectedChannel.Folder, LauncherConfig.DefaultChannel.Folder, StringComparison.OrdinalIgnoreCase))
+        {
+            string legacyGameDir = LauncherConfig.GetGameDirectory(_installRoot);
+            string? legacyExe = GamePathFinder.FindGameExecutable(legacyGameDir, LauncherConfig.GameExecutableName);
+            if (!string.IsNullOrEmpty(legacyExe))
+            {
+                _installedState = InstalledStateStore.Load(_installRoot);
+                _installedExePath = legacyExe;
+                _installedGameDirectory = legacyGameDir;
+                return;
+            }
+        }
+
+        _installedState = InstalledStateStore.Load(channelRoot);
+        _installedExePath = null;
+        _installedGameDirectory = channelGameDir;
     }
 
-    private async Task CheckForUpdatesAsync()
+    private async Task OnChannelSelectionChangedAsync()
     {
-        if (_isBusy)
+        if (_suppressChannelChanged || _isDownloadingOrInstalling)
         {
             return;
         }
 
-        _isBusy = true;
+        if (_channelComboBox.SelectedItem is not ReleaseChannel chosen
+            || string.Equals(chosen.Folder, _selectedChannel.Folder, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _selectedChannel = chosen;
+        try
+        {
+            LauncherSettingsStore.SaveSelectedChannel(_installRoot, _selectedChannel);
+        }
+        catch
+        {
+            // Best-effort persistence; do not block switching channels if settings cannot be saved.
+        }
+
+        _lastCheck = null;
+        _updateStatus = UpdateStatus.CheckFailed;
         _lastOperationFailed = false;
-        _activeCts?.Dispose();
-        _activeCts = new CancellationTokenSource();
+        _notesHeaderLabel.Text = $"RELEASE NOTES — {_selectedChannel.Name.ToUpperInvariant()}";
+        _releaseNotesBox.Text = $"Checking GitHub for the latest {_selectedChannel.Name} release...";
+        RefreshLocalInstallationState();
+        UpdateUiState();
+
+        await CheckForUpdatesAsync();
+    }
+
+    private async Task CheckForUpdatesAsync()
+    {
+        if (_isDownloadingOrInstalling)
+        {
+            return;
+        }
+
+        int generation = ++_checkGeneration;
+        ReleaseChannel targetChannel = _selectedChannel;
+
+        _isChecking = true;
+        _lastOperationFailed = false;
+
+        CancellationTokenSource? previousCts = _activeCts;
+        var cts = new CancellationTokenSource();
+        _activeCts = cts;
+        try
+        {
+            previousCts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
 
         RefreshLocalInstallationState();
         SetStatusBadge("CHECKING...", ButtonSecondaryBg, TextPrimary);
-        SetProgressMarquee("Checking GitHub Releases...");
+        SetProgressMarquee($"Checking GitHub Releases ({targetChannel.Name})...");
         UpdateUiState();
 
         try
         {
-            _lastCheck = await _releasesClient.CheckForUpdatesAsync(_activeCts.Token);
+            ReleaseCheckResult result = await _releasesClient.CheckForUpdatesAsync(targetChannel, cts.Token);
+            if (generation != _checkGeneration || IsDisposed)
+            {
+                return;
+            }
+
+            _lastCheck = result;
             RefreshLocalInstallationState();
 
             if (_lastCheck.Succeeded)
@@ -442,13 +647,8 @@ public sealed class MainForm : Form
                     _installedState,
                     !string.IsNullOrEmpty(_installedExePath),
                     _lastCheck.GameRelease,
-                    _lastCheck.GameAsset);
-
-                string releaseTitle = !string.IsNullOrWhiteSpace(_lastCheck.GameRelease?.Name)
-                    ? _lastCheck.GameRelease!.Name
-                    : _lastCheck.GameRelease?.TagName ?? "Latest Release";
-                _notesHeaderLabel.Text = $"RELEASE NOTES — {releaseTitle.ToUpperInvariant()}";
-                _releaseNotesBox.Text = ReleaseNotesFormatter.ToPlainText(_lastCheck.GameRelease?.Body);
+                    _lastCheck.GameAsset,
+                    checkSucceeded: true);
 
                 bool selfUpdateAvailable = ReleaseSelector.IsLauncherSelfUpdateAvailable(
                     LauncherConfig.CurrentLauncherVersion,
@@ -460,20 +660,37 @@ public sealed class MainForm : Form
                     _launcherUpdateLabel.Text = $"Launcher update available ({_lastCheck.LauncherRelease.TagName}).";
                 }
 
-                SetProgressIdle(GetIdleStatusLine(), isError: _updateStatus == UpdateStatus.NoReleaseAsset);
+                if (_updateStatus == UpdateStatus.NoBuildsPublished)
+                {
+                    string noBuildsMsg = GetNoBuildsMessage(targetChannel);
+                    _notesHeaderLabel.Text = $"RELEASE NOTES — {targetChannel.Name.ToUpperInvariant()}";
+                    _releaseNotesBox.Text = !string.IsNullOrEmpty(_installedExePath)
+                        ? $"{noBuildsMsg}.\r\n\r\nYour installed {targetChannel.Name} build ({_installedState?.TagName ?? "local build"}) is ready to play."
+                        : $"{noBuildsMsg}.\r\n\r\nSwitch to another version or click Check Again once a new build is published on GitHub.";
+                    SetProgressIdle(GetIdleStatusLine(), isError: false);
+                }
+                else
+                {
+                    string releaseTitle = !string.IsNullOrWhiteSpace(_lastCheck.GameRelease?.Name)
+                        ? _lastCheck.GameRelease!.Name
+                        : _lastCheck.GameRelease?.TagName ?? "Latest Release";
+                    _notesHeaderLabel.Text = $"RELEASE NOTES — {releaseTitle.ToUpperInvariant()}";
+                    _releaseNotesBox.Text = ReleaseNotesFormatter.ToPlainText(_lastCheck.GameRelease?.Body);
+                    SetProgressIdle(GetIdleStatusLine(), isError: _updateStatus == UpdateStatus.NoReleaseAsset);
+                }
             }
             else
             {
                 _updateStatus = UpdateStatus.CheckFailed;
                 _launcherUpdateBanner.Visible = false;
-                _notesHeaderLabel.Text = "RELEASE NOTES";
+                _notesHeaderLabel.Text = $"RELEASE NOTES — {targetChannel.Name.ToUpperInvariant()}";
 
                 if (!string.IsNullOrEmpty(_installedExePath))
                 {
                     string installedTag = _installedState?.TagName ?? "Installed build";
                     _releaseNotesBox.Text =
                         $"Couldn't check GitHub for updates:\r\n{_lastCheck.ErrorMessage}\r\n\r\n"
-                        + $"Your installed build ({installedTag}) is ready to play offline.";
+                        + $"Your installed {targetChannel.Name} build ({installedTag}) is ready to play offline.";
                     SetProgressIdle(
                         $"Couldn't check for updates ({_lastCheck.ErrorMessage}) — you can still Play your installed version.",
                         isError: false);
@@ -490,18 +707,38 @@ public sealed class MainForm : Form
         }
         catch (OperationCanceledException)
         {
-            SetProgressIdle("Update check cancelled.", isError: false);
+            if (generation == _checkGeneration && !IsDisposed)
+            {
+                _lastCheck = null;
+                _updateStatus = UpdateStatus.CheckFailed;
+                SetProgressIdle("Update check cancelled.", isError: false);
+            }
         }
         finally
         {
-            _isBusy = false;
-            UpdateUiState();
+            if (ReferenceEquals(_activeCts, cts))
+            {
+                _activeCts = null;
+            }
+
+            cts.Dispose();
+
+            if (generation == _checkGeneration && !IsDisposed)
+            {
+                _isChecking = false;
+                UpdateUiState();
+            }
         }
     }
 
     private async Task OnPrimaryButtonClickedAsync()
     {
-        if (_isBusy)
+        if (IsBusy)
+        {
+            return;
+        }
+
+        if (_updateStatus == UpdateStatus.NoBuildsPublished)
         {
             return;
         }
@@ -524,6 +761,7 @@ public sealed class MainForm : Form
                 break;
 
             case UpdateStatus.CheckFailed:
+            case UpdateStatus.NoReleaseAsset:
                 if (!string.IsNullOrEmpty(_installedExePath))
                 {
                     LaunchInstalledGame();
@@ -549,16 +787,19 @@ public sealed class MainForm : Form
             return;
         }
 
-        _isBusy = true;
+        ReleaseChannel targetChannel = _selectedChannel;
+        string channelRoot = LauncherConfig.GetChannelRoot(_installRoot, targetChannel);
+
+        _isDownloadingOrInstalling = true;
         _lastOperationFailed = false;
-        _activeCts?.Dispose();
-        _activeCts = new CancellationTokenSource();
+        var cts = new CancellationTokenSource();
+        _activeCts = cts;
 
         SetStatusBadge("DOWNLOADING", AccentBlue, Color.White);
         _progressBar.Style = ProgressBarStyle.Continuous;
         _progressBar.Value = 0;
         _progressStatusLabel.ForeColor = TextPrimary;
-        _progressStatusLabel.Text = "Starting download...";
+        _progressStatusLabel.Text = $"Starting {targetChannel.Name} download...";
         UpdateUiState();
 
         var progress = new Progress<DownloadProgressReport>(report =>
@@ -618,16 +859,16 @@ public sealed class MainForm : Form
         try
         {
             await _installService.DownloadAndInstallAsync(
-                _installRoot,
+                channelRoot,
                 _lastCheck.GameRelease,
                 _lastCheck.GameAsset,
                 progress,
-                _activeCts.Token);
+                cts.Token);
 
             RefreshLocalInstallationState();
             _updateStatus = UpdateStatus.UpToDate;
             _lastOperationFailed = false;
-            SetProgressIdle($"Installed {_installedState?.TagName ?? _lastCheck.GameRelease.TagName}. Ready to play!", isError: false);
+            SetProgressIdle($"Installed {_installedState?.TagName ?? _lastCheck.GameRelease.TagName} ({targetChannel.Name}). Ready to play!", isError: false);
             _progressBar.Value = 1000;
         }
         catch (OperationCanceledException)
@@ -647,14 +888,23 @@ public sealed class MainForm : Form
         }
         finally
         {
-            _isBusy = false;
-            UpdateUiState();
+            if (ReferenceEquals(_activeCts, cts))
+            {
+                _activeCts = null;
+            }
+
+            cts.Dispose();
+            _isDownloadingOrInstalling = false;
+            if (!IsDisposed)
+            {
+                UpdateUiState();
+            }
         }
     }
 
     private async Task RunLauncherSelfUpdateAsync()
     {
-        if (_isBusy || _lastCheck?.LauncherAsset == null)
+        if (IsBusy || _lastCheck?.LauncherAsset == null)
         {
             return;
         }
@@ -666,9 +916,9 @@ public sealed class MainForm : Form
             return;
         }
 
-        _isBusy = true;
-        _activeCts?.Dispose();
-        _activeCts = new CancellationTokenSource();
+        _isDownloadingOrInstalling = true;
+        var cts = new CancellationTokenSource();
+        _activeCts = cts;
         UpdateUiState();
 
         var progress = new Progress<DownloadProgressReport>(report =>
@@ -697,7 +947,7 @@ public sealed class MainForm : Form
                 _installRoot,
                 _lastCheck.LauncherAsset,
                 progress,
-                _activeCts.Token);
+                cts.Token);
             DownloadAndInstallService.LaunchSelfUpdateSwapScript(currentExe, newExe);
             Close();
         }
@@ -711,8 +961,17 @@ public sealed class MainForm : Form
         }
         finally
         {
-            _isBusy = false;
-            UpdateUiState();
+            if (ReferenceEquals(_activeCts, cts))
+            {
+                _activeCts = null;
+            }
+
+            cts.Dispose();
+            _isDownloadingOrInstalling = false;
+            if (!IsDisposed)
+            {
+                UpdateUiState();
+            }
         }
     }
 
@@ -721,15 +980,20 @@ public sealed class MainForm : Form
         RefreshLocalInstallationState();
         if (string.IsNullOrEmpty(_installedExePath) || !File.Exists(_installedExePath))
         {
-            SetProgressIdle($"Could not find {LauncherConfig.GameExecutableName}. Please download the game.", isError: true);
-            _updateStatus = UpdateStatus.NotInstalled;
+            SetProgressIdle($"Could not find {LauncherConfig.GameExecutableName} for {_selectedChannel.Name}. Please download the game.", isError: true);
+            if (_updateStatus != UpdateStatus.NoBuildsPublished)
+            {
+                _updateStatus = UpdateStatus.NotInstalled;
+            }
+
             UpdateUiState();
             return;
         }
 
         try
         {
-            string workDir = Path.GetDirectoryName(_installedExePath) ?? LauncherConfig.GetGameDirectory(_installRoot);
+            string fallbackDir = _installedGameDirectory ?? LauncherConfig.GetChannelGameDirectory(_installRoot, _selectedChannel);
+            string workDir = Path.GetDirectoryName(_installedExePath) ?? fallbackDir;
             Process.Start(new ProcessStartInfo
             {
                 FileName = _installedExePath,
@@ -746,8 +1010,11 @@ public sealed class MainForm : Form
 
     private void OpenInstallFolder()
     {
-        string gameDir = LauncherConfig.GetGameDirectory(_installRoot);
-        string target = Directory.Exists(gameDir) ? gameDir : _installRoot;
+        string gameDir = _installedGameDirectory ?? LauncherConfig.GetChannelGameDirectory(_installRoot, _selectedChannel);
+        string channelRoot = LauncherConfig.GetChannelRoot(_installRoot, _selectedChannel);
+        string target = Directory.Exists(gameDir)
+            ? gameDir
+            : (Directory.Exists(channelRoot) ? channelRoot : _installRoot);
         Directory.CreateDirectory(target);
         try
         {
@@ -766,14 +1033,23 @@ public sealed class MainForm : Form
     private void UpdateUiState()
     {
         bool hasInstalledGame = !string.IsNullOrEmpty(_installedExePath);
+        string channelUpper = _selectedChannel.Name.ToUpperInvariant();
+
+        _installedCaptionLabel.Text = $"INSTALLED VERSION ({channelUpper})";
+        _latestCaptionLabel.Text = $"LATEST RELEASE ({channelUpper})";
 
         _installedVersionValue.Text = hasInstalledGame
             ? (!string.IsNullOrWhiteSpace(_installedState?.TagName) ? _installedState!.TagName : "Installed (unknown version)")
             : "Not installed";
 
-        if (_lastCheck == null)
+        if (_isChecking)
         {
             _latestVersionValue.Text = "Checking...";
+            _latestVersionValue.ForeColor = TextMuted;
+        }
+        else if (_lastCheck == null)
+        {
+            _latestVersionValue.Text = "Not checked";
             _latestVersionValue.ForeColor = TextMuted;
         }
         else if (_lastCheck.Succeeded && _lastCheck.GameRelease != null)
@@ -784,19 +1060,27 @@ public sealed class MainForm : Form
             _latestVersionValue.Text = _lastCheck.GameRelease.TagName + sizeLabel;
             _latestVersionValue.ForeColor = AccentGold;
         }
+        else if (_lastCheck.Succeeded && _lastCheck.GameRelease == null)
+        {
+            _latestVersionValue.Text = GetNoBuildsMessage(_selectedChannel);
+            _latestVersionValue.ForeColor = TextMuted;
+        }
         else
         {
             _latestVersionValue.Text = "Unavailable";
             _latestVersionValue.ForeColor = TextMuted;
         }
 
-        _checkAgainButton.Enabled = !_isBusy;
-        _openFolderButton.Enabled = Directory.Exists(_installRoot);
-        _launcherUpdateButton.Enabled = !_isBusy;
-        _cancelButton.Visible = _isBusy;
-        _cancelButton.Enabled = _isBusy;
+        _channelComboBox.Enabled = !_isDownloadingOrInstalling;
+        _channelComboBox.Invalidate();
+        _checkAgainButton.Enabled = !IsBusy;
+        _openFolderButton.Enabled = Directory.Exists(_installRoot)
+            || (!string.IsNullOrEmpty(_installedGameDirectory) && Directory.Exists(_installedGameDirectory));
+        _launcherUpdateButton.Enabled = !IsBusy;
+        _cancelButton.Visible = IsBusy;
+        _cancelButton.Enabled = IsBusy;
 
-        if (_isBusy)
+        if (IsBusy)
         {
             _primaryButton.Enabled = false;
             _primaryButton.BackColor = ButtonSecondaryBg;
@@ -805,15 +1089,16 @@ public sealed class MainForm : Form
             return;
         }
 
-        _primaryButton.Enabled = true;
-
         if (_lastOperationFailed)
         {
             SetStatusBadge("ERROR", AccentRed, Color.White);
+            _primaryButton.Enabled = true;
             _primaryButton.Text = "Retry";
             _primaryButton.BackColor = AccentGold;
             _primaryButton.ForeColor = AccentGoldText;
+            _playInstalledButton.Text = "Play Installed";
             _playInstalledButton.Visible = hasInstalledGame;
+            _playInstalledButton.Enabled = hasInstalledGame;
             return;
         }
 
@@ -821,6 +1106,7 @@ public sealed class MainForm : Form
         {
             case UpdateStatus.NotInstalled:
                 SetStatusBadge("NOT INSTALLED", AccentGold, AccentGoldText);
+                _primaryButton.Enabled = true;
                 _primaryButton.Text = _lastCheck?.GameRelease != null
                     ? $"Download {_lastCheck.GameRelease.TagName}"
                     : "Download";
@@ -831,23 +1117,39 @@ public sealed class MainForm : Form
 
             case UpdateStatus.UpdateAvailable:
                 SetStatusBadge("UPDATE AVAILABLE", AccentGold, AccentGoldText);
+                _primaryButton.Enabled = true;
                 _primaryButton.Text = _lastCheck?.GameRelease != null
                     ? $"Download Update ({_lastCheck.GameRelease.TagName})"
                     : "Download Update";
                 _primaryButton.BackColor = AccentGold;
                 _primaryButton.ForeColor = AccentGoldText;
+                _playInstalledButton.Text = "Play Installed";
                 _playInstalledButton.Visible = hasInstalledGame;
+                _playInstalledButton.Enabled = hasInstalledGame;
                 break;
 
             case UpdateStatus.UpToDate:
                 SetStatusBadge("READY TO PLAY", AccentGreen, AccentGreenText);
+                _primaryButton.Enabled = true;
                 _primaryButton.Text = "Play";
                 _primaryButton.BackColor = AccentGreen;
                 _primaryButton.ForeColor = AccentGreenText;
                 _playInstalledButton.Visible = false;
                 break;
 
+            case UpdateStatus.NoBuildsPublished:
+                SetStatusBadge("NO BUILDS YET", ButtonSecondaryBg, TextMuted);
+                _primaryButton.Text = "Download";
+                _primaryButton.Enabled = false;
+                _primaryButton.BackColor = ButtonSecondaryBg;
+                _primaryButton.ForeColor = TextMuted;
+                _playInstalledButton.Text = "Play";
+                _playInstalledButton.Visible = hasInstalledGame;
+                _playInstalledButton.Enabled = hasInstalledGame;
+                break;
+
             case UpdateStatus.CheckFailed:
+                _primaryButton.Enabled = true;
                 if (hasInstalledGame)
                 {
                     SetStatusBadge("OFFLINE — READY", ButtonSecondaryBg, AccentGold);
@@ -869,6 +1171,7 @@ public sealed class MainForm : Form
 
             case UpdateStatus.NoReleaseAsset:
                 SetStatusBadge("NO WINDOWS ZIP", AccentRed, Color.White);
+                _primaryButton.Enabled = true;
                 _primaryButton.Text = hasInstalledGame ? "Play (Installed)" : "Check Again";
                 _primaryButton.BackColor = hasInstalledGame ? AccentGreen : AccentGold;
                 _primaryButton.ForeColor = hasInstalledGame ? AccentGreenText : AccentGoldText;
@@ -883,11 +1186,17 @@ public sealed class MainForm : Form
         {
             UpdateStatus.NotInstalled => $"Ready to download {_lastCheck?.GameRelease?.TagName ?? "the latest build"}.",
             UpdateStatus.UpdateAvailable => $"Update available: {_lastCheck?.GameRelease?.TagName} is ready to download.",
-            UpdateStatus.UpToDate => $"You have the latest build ({_installedState?.TagName}). Click Play to start.",
-            UpdateStatus.NoReleaseAsset => "Latest GitHub release has no Windows .zip asset attached yet.",
+            UpdateStatus.UpToDate => $"You have the latest {_selectedChannel.Name} build ({_installedState?.TagName}). Click Play to start.",
+            UpdateStatus.NoBuildsPublished => !string.IsNullOrEmpty(_installedExePath)
+                ? $"{GetNoBuildsMessage(_selectedChannel)} — you can still Play your installed build."
+                : $"{GetNoBuildsMessage(_selectedChannel)}.",
+            UpdateStatus.NoReleaseAsset => $"Latest {_selectedChannel.Name} GitHub release has no Windows .zip asset attached yet.",
             _ => "Ready.",
         };
     }
+
+    private static string GetNoBuildsMessage(ReleaseChannel channel) =>
+        $"No {channel.Name} builds published yet";
 
     private void SetStatusBadge(string text, Color backColor, Color foreColor)
     {

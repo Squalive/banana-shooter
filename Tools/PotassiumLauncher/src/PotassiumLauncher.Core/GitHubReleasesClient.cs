@@ -47,54 +47,59 @@ public sealed class GitHubReleasesClient : IDisposable
     }
 
     /// <summary>
-    /// Queries GitHub Releases in a single unauthenticated API call to discover both the newest
-    /// game release (ignoring launcher-v* tags) and any optional launcher-v* self-update release.
-    /// Falls back to /releases/latest if the list endpoint returns empty.
+    /// Queries GitHub Releases in a single unauthenticated API call for the default channel (Main).
     /// </summary>
-    public async Task<ReleaseCheckResult> CheckForUpdatesAsync(CancellationToken cancellationToken = default)
+    public Task<ReleaseCheckResult> CheckForUpdatesAsync(CancellationToken cancellationToken = default) =>
+        CheckForUpdatesAsync(LauncherConfig.DefaultChannel, cancellationToken);
+
+    /// <summary>
+    /// Queries GitHub Releases in a single unauthenticated API call to discover both the newest
+    /// game release for <paramref name="channel"/> and any optional launcher-v* self-update release.
+    /// Falls back to /releases/latest for unprefixed non-prerelease channels if not found on page 1.
+    /// Returns Succeeded=true with GameRelease=null when the API succeeds but the channel has no releases yet.
+    /// </summary>
+    public async Task<ReleaseCheckResult> CheckForUpdatesAsync(
+        ReleaseChannel channel,
+        CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(channel);
+
         try
         {
             using HttpResponseMessage listResp = await _http.GetAsync(LauncherConfig.ReleasesListUrl, cancellationToken);
             if (!listResp.IsSuccessStatusCode)
             {
-                return BuildHttpErrorResult(listResp);
+                return BuildHttpErrorResult(listResp, channel);
             }
 
             string json = await listResp.Content.ReadAsStringAsync(cancellationToken);
             List<GitHubRelease>? releases = JsonSerializer.Deserialize<List<GitHubRelease>>(json, JsonOptions);
 
-            GitHubRelease? gameRelease = ReleaseSelector.SelectLatestGameRelease(releases);
+            GitHubRelease? gameRelease = ReleaseSelector.SelectLatestGameRelease(releases, channel);
             GitHubRelease? launcherRelease = ReleaseSelector.SelectLatestLauncherRelease(releases);
 
-            if (gameRelease == null)
+            if (gameRelease == null
+                && string.IsNullOrWhiteSpace(channel.TagPrefix)
+                && !channel.AllowPrerelease)
             {
                 using HttpResponseMessage latestResp = await _http.GetAsync(LauncherConfig.LatestReleaseUrl, cancellationToken);
                 if (latestResp.IsSuccessStatusCode)
                 {
                     string latestJson = await latestResp.Content.ReadAsStringAsync(cancellationToken);
                     GitHubRelease? single = JsonSerializer.Deserialize<GitHubRelease>(latestJson, JsonOptions);
-                    if (single != null && !single.Draft && !ReleaseSelector.IsLauncherReleaseTag(single.TagName))
+                    if (ReleaseSelector.IsReleaseInChannel(single, channel))
                     {
                         gameRelease = single;
                     }
                 }
             }
 
-            if (gameRelease == null)
-            {
-                return new ReleaseCheckResult
-                {
-                    Succeeded = false,
-                    ErrorMessage = "No published game releases were found on GitHub.",
-                };
-            }
-
             return new ReleaseCheckResult
             {
                 Succeeded = true,
+                Channel = channel,
                 GameRelease = gameRelease,
-                GameAsset = ReleaseSelector.SelectWindowsAsset(gameRelease.Assets),
+                GameAsset = gameRelease != null ? ReleaseSelector.SelectWindowsAsset(gameRelease.Assets) : null,
                 LauncherRelease = launcherRelease,
                 LauncherAsset = launcherRelease != null ? ReleaseSelector.SelectLauncherAsset(launcherRelease.Assets) : null,
             };
@@ -104,6 +109,7 @@ public sealed class GitHubReleasesClient : IDisposable
             return new ReleaseCheckResult
             {
                 Succeeded = false,
+                Channel = channel,
                 ErrorMessage = "Timed out while contacting GitHub.",
             };
         }
@@ -112,6 +118,7 @@ public sealed class GitHubReleasesClient : IDisposable
             return new ReleaseCheckResult
             {
                 Succeeded = false,
+                Channel = channel,
                 ErrorMessage = $"Could not reach GitHub ({ex.Message}).",
             };
         }
@@ -120,12 +127,13 @@ public sealed class GitHubReleasesClient : IDisposable
             return new ReleaseCheckResult
             {
                 Succeeded = false,
+                Channel = channel,
                 ErrorMessage = $"Unexpected response from GitHub API ({ex.Message}).",
             };
         }
     }
 
-    private static ReleaseCheckResult BuildHttpErrorResult(HttpResponseMessage response)
+    private static ReleaseCheckResult BuildHttpErrorResult(HttpResponseMessage response, ReleaseChannel channel)
     {
         bool rateLimited = response.StatusCode == HttpStatusCode.TooManyRequests
             || (response.StatusCode == HttpStatusCode.Forbidden
@@ -137,6 +145,7 @@ public sealed class GitHubReleasesClient : IDisposable
             return new ReleaseCheckResult
             {
                 Succeeded = false,
+                Channel = channel,
                 IsRateLimited = true,
                 ErrorMessage = "GitHub API rate limit reached. Wait a bit and click Check Again.",
             };
@@ -145,6 +154,7 @@ public sealed class GitHubReleasesClient : IDisposable
         return new ReleaseCheckResult
         {
             Succeeded = false,
+            Channel = channel,
             ErrorMessage = $"GitHub API returned HTTP {(int)response.StatusCode} ({response.ReasonPhrase}).",
         };
     }

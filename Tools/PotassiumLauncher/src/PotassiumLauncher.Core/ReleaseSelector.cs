@@ -13,19 +13,87 @@ public static class ReleaseSelector
     }
 
     /// <summary>
-    /// Selects the newest published, non-prerelease, non-launcher game release.
+    /// Returns true if the given GitHub release belongs to <paramref name="channel"/>:
+    /// - Never matches drafts or launcher-v* self-update tags.
+    /// - Rejects prereleases unless <see cref="ReleaseChannel.AllowPrerelease"/> is true.
+    /// - Prefixed channels require the tag to start with <see cref="ReleaseChannel.TagPrefix"/> (case-insensitive).
+    /// - Unprefixed channels (such as Main) exclude any tag matching another channel's prefix.
+    /// </summary>
+    public static bool IsReleaseInChannel(
+        GitHubRelease? release,
+        ReleaseChannel channel,
+        IReadOnlyList<ReleaseChannel>? allChannels = null)
+    {
+        ArgumentNullException.ThrowIfNull(channel);
+
+        if (release == null || release.Draft)
+        {
+            return false;
+        }
+
+        if (!channel.AllowPrerelease && release.Prerelease)
+        {
+            return false;
+        }
+
+        if (IsLauncherReleaseTag(release.TagName))
+        {
+            return false;
+        }
+
+        string tag = release.TagName?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(tag))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(channel.TagPrefix))
+        {
+            return tag.StartsWith(channel.TagPrefix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        IReadOnlyList<ReleaseChannel> channels = allChannels ?? LauncherConfig.Channels;
+        foreach (ReleaseChannel other in channels)
+        {
+            if (other == null || string.IsNullOrWhiteSpace(other.TagPrefix))
+            {
+                continue;
+            }
+
+            if (tag.StartsWith(other.TagPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Selects the newest published game release for the default channel (Main).
+    /// </summary>
+    public static GitHubRelease? SelectLatestGameRelease(IReadOnlyList<GitHubRelease>? releases) =>
+        SelectLatestGameRelease(releases, LauncherConfig.DefaultChannel);
+
+    /// <summary>
+    /// Selects the newest qualifying game release for <paramref name="channel"/>.
     /// Prefers the newest qualifying release that actually has a Windows .zip asset.
     /// </summary>
-    public static GitHubRelease? SelectLatestGameRelease(IReadOnlyList<GitHubRelease>? releases)
+    public static GitHubRelease? SelectLatestGameRelease(
+        IReadOnlyList<GitHubRelease>? releases,
+        ReleaseChannel channel,
+        IReadOnlyList<ReleaseChannel>? allChannels = null)
     {
+        ArgumentNullException.ThrowIfNull(channel);
+
         if (releases == null || releases.Count == 0)
         {
             return null;
         }
 
         var candidates = releases
-            .Where(r => r != null && !r.Draft && !r.Prerelease && !IsLauncherReleaseTag(r.TagName))
-            .OrderByDescending(r => r.PublishedAt ?? DateTimeOffset.MinValue)
+            .Where(r => IsReleaseInChannel(r, channel, allChannels))
+            .OrderByDescending(r => r.PublishedAt ?? r.CreatedAt ?? DateTimeOffset.MinValue)
             .ToList();
 
         if (candidates.Count == 0)
@@ -116,11 +184,12 @@ public static class ReleaseSelector
         InstalledGameState? installed,
         bool gameExecutableExists,
         GitHubRelease? latestRelease,
-        GitHubAsset? latestAsset)
+        GitHubAsset? latestAsset,
+        bool checkSucceeded = false)
     {
         if (latestRelease == null)
         {
-            return UpdateStatus.CheckFailed;
+            return checkSucceeded ? UpdateStatus.NoBuildsPublished : UpdateStatus.CheckFailed;
         }
 
         if (latestAsset == null)
