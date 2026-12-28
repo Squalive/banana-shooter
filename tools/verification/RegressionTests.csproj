@@ -33,5 +33,6 @@
     <Compile Include="../../Assets/Scripts/Evade/EvadeMapCatalog.cs" Link="Production/EvadeMapCatalog.cs" />
     <Compile Include="../../Assets/Scripts/Evade/EvadeChaserBrain.cs" Link="Production/EvadeChaserBrain.cs" />
     <Compile Include="../../Assets/Scripts/Evade/EvadeProximityMath.cs" Link="Production/EvadeProximityMath.cs" />
+    <Compile Include="../../Assets/Scripts/Evade/EvadeRoundLogic.cs" Link="Production/EvadeRoundLogic.cs" />
   </ItemGroup>
 </Project>

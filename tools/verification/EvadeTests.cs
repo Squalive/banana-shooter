@@ -134,6 +134,68 @@ static class EvadeTests
             "missing Assets/Resources/Evade/Audio/README.txt");
     }
 
+    public static void RunCheckpoint3(DirectoryInfo repoRoot)
+    {
+        // 1. Countdown and 3-minute survival duration constants
+        Assert(Math.Abs(EvadeRoundLogic.DefaultCountdownSeconds - 5f) < 0.001f, "countdown should be 5s");
+        Assert(Math.Abs(EvadeRoundLogic.DefaultSurvivalDurationSeconds - 180f) < 0.001f, "round duration should be 180s (3 min)");
+
+        // 2. Full survival timer completion
+        var survivalRound = new EvadeRoundLogic();
+        survivalRound.BeginRound(1, EvadeRoundLogic.DefaultSurvivalDurationSeconds, new ushort[] { 1, 2 });
+        Assert(!survivalRound.Tick(90f), "round must still be running at 90s");
+        Assert(Math.Abs(survivalRound.RemainingSeconds - 90f) < 0.01f, "remaining time mismatch at 90s");
+        Assert(survivalRound.Tick(90f), "round must end at 180s");
+        Assert(survivalRound.Ended && survivalRound.EndedBySurvivalTimer && !survivalRound.EndedEarlyAllOut,
+            "round should record survival timer completion");
+
+        // 3. Early end when everyone is out (downed or eliminated)
+        var wipeRound = new EvadeRoundLogic();
+        wipeRound.BeginRound(2, EvadeRoundLogic.DefaultSurvivalDurationSeconds, new ushort[] { 1, 2 });
+        Assert(!wipeRound.Tick(10f), "round continues while players stand");
+        wipeRound.SetPlayerStatus(1, EvadeSurvivalStatus.Downed, 1);
+        Assert(!wipeRound.Tick(5f), "round continues while player 2 is still standing");
+        wipeRound.SetPlayerStatus(2, EvadeSurvivalStatus.Eliminated, 3);
+        // Settle delay before stopping
+        Assert(!wipeRound.Tick(1.0f), "round waits brief settle delay after last standing player goes out");
+        Assert(wipeRound.Tick(0.6f), "round must end early once everyone is out past settle delay");
+        Assert(wipeRound.Ended && wipeRound.EndedEarlyAllOut && !wipeRound.EndedBySurvivalTimer,
+            "round should record early all-out end");
+
+        // 4. Reviving before settle delay resets all-out timer and keeps round going
+        var clutchRound = new EvadeRoundLogic();
+        clutchRound.BeginRound(3, 180f, new ushort[] { 10 });
+        clutchRound.Tick(5f);
+        clutchRound.SetPlayerStatus(10, EvadeSurvivalStatus.Downed, 1);
+        Assert(!clutchRound.Tick(1.0f), "should not end before settle delay");
+        clutchRound.SetPlayerStatus(10, EvadeSurvivalStatus.Standing, 1);
+        Assert(!clutchRound.Tick(2.0f), "revived player must cancel early wipe");
+
+        // 5. Empty lobby does not false-trigger early end
+        var emptyRound = new EvadeRoundLogic();
+        emptyRound.BeginRound(1, 180f, Array.Empty<ushort>());
+        Assert(!emptyRound.Tick(5f), "empty round with no participants must not falsely end early");
+
+        // 6. Winner ranking prefers standing > downed > eliminated, then survival time, then fewer downs
+        var rankRound = new EvadeRoundLogic();
+        rankRound.BeginRound(1, 180f, new ushort[] { 1, 2, 3, 4 });
+        rankRound.Tick(20f);
+        rankRound.SetPlayerStatus(4, EvadeSurvivalStatus.Eliminated, 3);
+        rankRound.Tick(40f);
+        rankRound.SetPlayerStatus(3, EvadeSurvivalStatus.Downed, 2);
+        rankRound.SetPlayerStatus(2, EvadeSurvivalStatus.Standing, 1);
+        rankRound.SetPlayerStatus(1, EvadeSurvivalStatus.Standing, 0);
+        rankRound.Tick(10f);
+
+        List<ushort> ranked = rankRound.RankPlayerIds(new ushort[] { 4, 3, 2, 1 });
+        Assert(ranked.SequenceEqual(new ushort[] { 1, 2, 3, 4 }),
+            $"unexpected survival ranking: {string.Join(",", ranked)}");
+
+        // 7. HUD alive status formatting
+        Assert(EvadeRoundLogic.FormatAliveStatus(3, 0, 4) == "ALIVE: 3/4", "unexpected alive status format");
+        Assert(EvadeRoundLogic.FormatAliveStatus(2, 1, 4) == "ALIVE: 2/4  |  DOWNED: 1", "unexpected downed status format");
+    }
+
     private static void VerifyMetaFiles(string rootDir, HashSet<string> seenGuids)
     {
         foreach (string entry in Directory.EnumerateFileSystemEntries(rootDir, "*", SearchOption.AllDirectories))

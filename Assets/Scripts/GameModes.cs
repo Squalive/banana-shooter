@@ -312,6 +312,9 @@ public abstract class GameModes : MonoBehaviour
                     .OrderByDescending(e => e.StayTime).ToArray();
 
                 break;
+            case GameMode.Evade:
+                availablePlayers = Evade.EvadeMode.RankPlayersForRoundEnd(ServerPlayer.list.Values);
+                break;
             default:
                 availablePlayers = ServerPlayer.list.Values.Where(e => !e.Eliminated)
                     .OrderByDescending(e => e.Kills).ToArray();

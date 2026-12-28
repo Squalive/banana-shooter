@@ -252,6 +252,10 @@ partial class Program
             EvadeTests.RunCheckpoint2(root);
             return Task.CompletedTask;
         });
+        await Test("Evade checkpoint 3: round loop, 3-minute timer, early wipe end and survivor ranking", () => {
+            EvadeTests.RunCheckpoint3(root);
+            return Task.CompletedTask;
+        });
     }
     static async Task Test(string name, Func<Task> test)
     {

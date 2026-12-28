@@ -6,6 +6,7 @@ using MapEditor;
 using Menu;
 using Multiplayer;
 using Multiplayer.Entity.Client;
+using Multiplayer.Entity.Interface;
 using Multiplayer.Entity.Server;
 using PlayerCameraController;
 using Riptide;
@@ -15,6 +16,13 @@ using UnityEngine.SceneManagement;
 
 namespace Evade
 {
+    public enum EvadeRoundEndReason : byte
+    {
+        None = 0,
+        Survived = 1,
+        AllOut = 2,
+    }
+
     /// <summary>
     /// Authoritative and client-side coordinator for Evade mode.
     /// Manages nextbot chasers, proximity red filter, round lifecycle, downed/carry/revive,
@@ -22,13 +30,16 @@ namespace Evade
     /// </summary>
     public class EvadeMode : GameModes
     {
-        public const float DefaultRoundDurationSeconds = 180f;
+        public const float DefaultRoundDurationSeconds = EvadeRoundLogic.DefaultSurvivalDurationSeconds;
         private const float ChaserBroadcastIntervalSeconds = 0.06f;
+
+        private static int _sessionRoundCounter;
 
         public static EvadeMode Instance { get; private set; }
 
         private readonly List<EvadeChaserServer> _serverChasers = new List<EvadeChaserServer>();
         private readonly Dictionary<ushort, EvadeChaserVisual> _clientChasers = new Dictionary<ushort, EvadeChaserVisual>();
+        private readonly EvadeRoundLogic _roundLogic = new EvadeRoundLogic();
 
         private EvadeOverlayUI _overlayUI;
         private ushort _nextChaserId = 1;
@@ -36,6 +47,18 @@ namespace Evade
         private float _chaserSpeedMultiplier = 1f;
         private float _chaserVisibilityAlpha = 1f;
         private bool _chasersSpawnedForRound;
+        private byte _lastBroadcastStanding = 255;
+        private byte _lastBroadcastDowned = 255;
+        private byte _lastBroadcastTotal = 255;
+        private byte _activeSpecialModifierId;
+        private EvadeRoundEndReason _roundEndReason = EvadeRoundEndReason.None;
+
+        private int _clientRoundNumber = 1;
+        private byte _clientSpecialModifierId;
+        private byte _clientStandingCount;
+        private byte _clientDownedCount;
+        private byte _clientTotalParticipants;
+        private EvadeRoundEndReason _clientEndReason = EvadeRoundEndReason.None;
 
         private bool IsAuthoritativeServer =>
             NetworkServerManager.Instance != null
@@ -80,7 +103,30 @@ namespace Evade
         protected override void Init()
         {
             base.Init();
-            if (IsAuthoritativeServer && !_chasersSpawnedForRound)
+            if (!IsAuthoritativeServer)
+            {
+                return;
+            }
+
+            _sessionRoundCounter++;
+            _roundEndReason = EvadeRoundEndReason.None;
+
+            List<ushort> standingIds = new List<ushort>();
+            foreach (KeyValuePair<ushort, ServerPlayer> kv in ServerPlayer.list)
+            {
+                ServerPlayer player = kv.Value;
+                if (player == null || player.IsSpecter || player.isDead)
+                {
+                    continue;
+                }
+
+                standingIds.Add(kv.Key);
+            }
+
+            _roundLogic.BeginRound(_sessionRoundCounter, leftTime, standingIds);
+            BroadcastRoundMeta(force: true);
+
+            if (!_chasersSpawnedForRound)
             {
                 SpawnRoundChasers();
             }
@@ -92,6 +138,7 @@ namespace Evade
 
             if (IsAuthoritativeServer)
             {
+                TickServerRound(Time.fixedDeltaTime);
                 TickServerChasers(Time.fixedDeltaTime);
             }
         }
@@ -100,6 +147,7 @@ namespace Evade
         {
 #if !UNITY_SERVER
             UpdateClientRedProximityFilter();
+            UpdateClientRoundHud();
 #endif
         }
 
@@ -114,12 +162,67 @@ namespace Evade
             }
         }
 
+        public static IPlayerServer[] RankPlayersForRoundEnd(IEnumerable<ServerPlayer> serverPlayers)
+        {
+            List<ServerPlayer> candidates = new List<ServerPlayer>();
+            Dictionary<ushort, ServerPlayer> byId = new Dictionary<ushort, ServerPlayer>();
+            if (serverPlayers != null)
+            {
+                foreach (ServerPlayer player in serverPlayers)
+                {
+                    if (player == null || player.Eliminated)
+                    {
+                        continue;
+                    }
+
+                    candidates.Add(player);
+                    byId[player.Id] = player;
+                }
+            }
+
+            if (Instance == null)
+            {
+                candidates.Sort((a, b) => b.StayTime.CompareTo(a.StayTime));
+                IPlayerServer[] fallback = new IPlayerServer[candidates.Count];
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    fallback[i] = candidates[i];
+                }
+
+                return fallback;
+            }
+
+            List<ushort> orderedIds = Instance._roundLogic.RankPlayerIds(byId.Keys);
+            List<IPlayerServer> ranked = new List<IPlayerServer>(orderedIds.Count);
+            for (int i = 0; i < orderedIds.Count; i++)
+            {
+                if (byId.TryGetValue(orderedIds[i], out ServerPlayer sp))
+                {
+                    ranked.Add(sp);
+                }
+            }
+
+            return ranked.ToArray();
+        }
+
         public void SendLateJoinSnapshot(ushort toClient)
         {
             if (!IsAuthoritativeServer)
             {
                 return;
             }
+
+            byte standing = (byte)Mathf.Clamp(_roundLogic.CountByStatus(EvadeSurvivalStatus.Standing), 0, 255);
+            byte downed = (byte)Mathf.Clamp(_roundLogic.CountByStatus(EvadeSurvivalStatus.Downed), 0, 255);
+            byte total = (byte)Mathf.Clamp(_roundLogic.ActiveParticipantCount(), 0, 255);
+            EvadeNetworking.SendRoundMetaToClient(
+                toClient,
+                _roundLogic.RoundNumber > 0 ? _roundLogic.RoundNumber : _sessionRoundCounter + 1,
+                _activeSpecialModifierId,
+                standing,
+                downed,
+                total,
+                (byte)_roundEndReason);
 
             for (int i = 0; i < _serverChasers.Count; i++)
             {
@@ -178,6 +281,16 @@ namespace Evade
                         }
                     }
                     break;
+                case EvadeSyncOpcode.RoundMeta:
+                    {
+                        _clientRoundNumber = message.GetInt();
+                        _clientSpecialModifierId = message.GetByte();
+                        _clientStandingCount = message.GetByte();
+                        _clientDownedCount = message.GetByte();
+                        _clientTotalParticipants = message.GetByte();
+                        _clientEndReason = (EvadeRoundEndReason)message.GetByte();
+                    }
+                    break;
             }
         }
 
@@ -187,6 +300,121 @@ namespace Evade
             {
                 return;
             }
+        }
+
+        private void TickServerRound(float deltaTime)
+        {
+            if (stopped)
+            {
+                if (_roundEndReason == EvadeRoundEndReason.None && _roundLogic.RoundNumber > 0)
+                {
+                    _roundEndReason = EvadeRoundEndReason.Survived;
+                    BroadcastRoundMeta(force: true);
+                }
+
+                return;
+            }
+
+            if (!started || !_roundLogic.IsActive)
+            {
+                return;
+            }
+
+            // Reconcile participants against live ServerPlayer connections.
+            List<ushort> disconnected = null;
+            foreach (KeyValuePair<ushort, EvadeParticipantRecord> kv in _roundLogic.Participants)
+            {
+                if (!ServerPlayer.list.TryGetValue(kv.Key, out ServerPlayer player) || player == null)
+                {
+                    if (disconnected == null)
+                    {
+                        disconnected = new List<ushort>();
+                    }
+
+                    disconnected.Add(kv.Key);
+                    continue;
+                }
+
+                if (player.IsSpecter || player.isDead || player.health <= 0)
+                {
+                    if (kv.Value.Status == EvadeSurvivalStatus.Standing)
+                    {
+                        kv.Value.Status = EvadeSurvivalStatus.Eliminated;
+                    }
+                }
+                else
+                {
+                    player.StayTime = Mathf.RoundToInt(kv.Value.SurvivedSeconds);
+                }
+            }
+
+            if (disconnected != null)
+            {
+                for (int i = 0; i < disconnected.Count; i++)
+                {
+                    _roundLogic.RemoveParticipant(disconnected[i]);
+                }
+            }
+
+            // Also pick up any active non-spectator player who spawned right after Init().
+            foreach (KeyValuePair<ushort, ServerPlayer> kv in ServerPlayer.list)
+            {
+                ServerPlayer player = kv.Value;
+                if (player == null || player.IsSpecter || player.isDead || player.health <= 0)
+                {
+                    continue;
+                }
+
+                if (!_roundLogic.Participants.ContainsKey(kv.Key))
+                {
+                    _roundLogic.RegisterParticipant(kv.Key, EvadeSurvivalStatus.Standing);
+                }
+            }
+
+            bool shouldEndRound = _roundLogic.Tick(deltaTime);
+            if (shouldEndRound)
+            {
+                _roundEndReason = _roundLogic.EndedEarlyAllOut
+                    ? EvadeRoundEndReason.AllOut
+                    : EvadeRoundEndReason.Survived;
+                BroadcastRoundMeta(force: true);
+
+                if (NetworkServerManager.Instance != null)
+                {
+                    NetworkServerManager.Instance.StopGame();
+                }
+
+                return;
+            }
+
+            BroadcastRoundMeta(force: false);
+        }
+
+        private void BroadcastRoundMeta(bool force)
+        {
+            byte standing = (byte)Mathf.Clamp(_roundLogic.CountByStatus(EvadeSurvivalStatus.Standing), 0, 255);
+            byte downed = (byte)Mathf.Clamp(_roundLogic.CountByStatus(EvadeSurvivalStatus.Downed), 0, 255);
+            byte total = (byte)Mathf.Clamp(_roundLogic.ActiveParticipantCount(), 0, 255);
+
+            if (!force
+                && standing == _lastBroadcastStanding
+                && downed == _lastBroadcastDowned
+                && total == _lastBroadcastTotal)
+            {
+                return;
+            }
+
+            _lastBroadcastStanding = standing;
+            _lastBroadcastDowned = downed;
+            _lastBroadcastTotal = total;
+
+            EvadeNetworking.SendRoundMetaToAll(
+                _roundLogic.RoundNumber,
+                _activeSpecialModifierId,
+                standing,
+                downed,
+                total,
+                (byte)_roundEndReason);
         }
 
         private void SpawnRoundChasers()
@@ -270,7 +498,17 @@ namespace Evade
                 return false;
             }
 
-            return !player.IsSpecter && !player.isDead && player.health > 0;
+            if (player.IsSpecter || player.isDead || player.health <= 0)
+            {
+                return false;
+            }
+
+            if (_roundLogic.Participants.TryGetValue(playerId, out EvadeParticipantRecord rec))
+            {
+                return rec.Status == EvadeSurvivalStatus.Standing;
+            }
+
+            return true;
         }
 
         private void ClearServerChasers(bool broadcastDespawn)
@@ -380,6 +618,52 @@ namespace Evade
             _overlayUI.SetRedProximityDistance(nearestDistance);
         }
 
+        private void UpdateClientRoundHud()
+        {
+            if (_overlayUI == null)
+            {
+                return;
+            }
+
+            if (stopped)
+            {
+                if (_clientEndReason == EvadeRoundEndReason.AllOut)
+                {
+                    _overlayUI.SetBanner("EVERYONE IS OUT — ROUND OVER", new Color(1f, 0.25f, 0.22f, 1f));
+                }
+                else
+                {
+                    _overlayUI.SetBanner("SURVIVORS WIN!", new Color(0.28f, 1f, 0.45f, 1f));
+                }
+
+                _overlayUI.SetStatus(string.Empty);
+                return;
+            }
+
+            if (!started)
+            {
+                uint currentTick = NetworkManager.Instance != null ? NetworkManager.Instance.ServerTick : 0;
+                if (StartTick > currentTick)
+                {
+                    int countdown = Mathf.CeilToInt((StartTick - currentTick) * 0.02f);
+                    _overlayUI.SetBanner($"EVADE — GET READY ({countdown})", new Color(1f, 0.88f, 0.25f, 1f));
+                }
+                else
+                {
+                    _overlayUI.SetBanner("EVADE — WAITING FOR ROUND", new Color(1f, 0.88f, 0.25f, 1f));
+                }
+
+                _overlayUI.SetStatus(string.Empty);
+                return;
+            }
+
+            _overlayUI.SetBanner(string.Empty, Color.white);
+            _overlayUI.SetStatus(EvadeRoundLogic.FormatAliveStatus(
+                _clientStandingCount,
+                _clientDownedCount,
+                _clientTotalParticipants));
+        }
+
         private List<Vector3> SelectChaserSpawnPositions(int count)
         {
             List<Vector3> candidates = new List<Vector3>();
@@ -408,7 +692,6 @@ namespace Evade
                 }
             }
 
-            // Sort candidates farthest from standing players first so chasers never pop in on top of a player.
             candidates.Sort((a, b) => MinDistanceToAnyPlayer(b).CompareTo(MinDistanceToAnyPlayer(a)));
 
             List<Vector3> result = new List<Vector3>(count);

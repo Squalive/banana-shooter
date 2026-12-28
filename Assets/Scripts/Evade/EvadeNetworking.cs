@@ -111,6 +111,41 @@ namespace Evade
             NetworkServerManager.Instance.Server.SendToAll(msg);
         }
 
+        public static void SendRoundMetaToAll(int roundNumber, byte specialModifierId, byte standingCount, byte downedCount, byte totalParticipants, byte roundEndReason)
+        {
+            if (NetworkServerManager.Instance == null || NetworkServerManager.Instance.Server == null)
+            {
+                return;
+            }
+
+            Message msg = BuildRoundMetaMessage(roundNumber, specialModifierId, standingCount, downedCount, totalParticipants, roundEndReason);
+            NetworkServerManager.Instance.Server.SendToAll(msg);
+        }
+
+        public static void SendRoundMetaToClient(ushort toClient, int roundNumber, byte specialModifierId, byte standingCount, byte downedCount, byte totalParticipants, byte roundEndReason)
+        {
+            if (NetworkServerManager.Instance == null || NetworkServerManager.Instance.Server == null)
+            {
+                return;
+            }
+
+            Message msg = BuildRoundMetaMessage(roundNumber, specialModifierId, standingCount, downedCount, totalParticipants, roundEndReason);
+            NetworkServerManager.Instance.Server.Send(msg, toClient);
+        }
+
+        private static Message BuildRoundMetaMessage(int roundNumber, byte specialModifierId, byte standingCount, byte downedCount, byte totalParticipants, byte roundEndReason)
+        {
+            Message msg = Message.Create(MessageSendMode.Reliable, (ushort)ServerToClientId.EvadeSync);
+            msg.AddByte((byte)EvadeSyncOpcode.RoundMeta);
+            msg.AddInt(roundNumber);
+            msg.AddByte(specialModifierId);
+            msg.AddByte(standingCount);
+            msg.AddByte(downedCount);
+            msg.AddByte(totalParticipants);
+            msg.AddByte(roundEndReason);
+            return msg;
+        }
+
         private static Message BuildChaserSpawnMessage(ushort chaserId, byte variantIndex, Vector3 position)
         {
             Message msg = Message.Create(MessageSendMode.Reliable, (ushort)ServerToClientId.EvadeSync);
