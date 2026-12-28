@@ -97,7 +97,11 @@ namespace Multiplayer.Entity.Server
 
             if (list.TryGetValue(fromClient, out var player))
             {
-                player.PlayerTransform.position = pos;
+                if (!Evade.EvadeMode.IsPlayerBeingCarriedServer(fromClient))
+                {
+                    player.PlayerTransform.position = pos;
+                }
+
                 player.PlayerTransform.rotation = Quaternion.Euler(0, rot, 0);
 
                 player.Velocity = vel;
@@ -307,6 +311,11 @@ namespace Multiplayer.Entity.Server
                         }
 
                         Spawn(fromClient, data.Name, data.SteamId, data.Desc, data.Exp, data.GroupId, data.DisplayTag, specter, eliminated, data.Weapons, data.CosmeticIndex, data.Perks);
+
+                        if (Evade.EvadeMode.Instance != null)
+                        {
+                            Evade.EvadeMode.Instance.SendLateJoinSnapshot(fromClient);
+                        }
                     }
                     break;
                 case RequestDataType.Init:
@@ -319,16 +328,16 @@ namespace Multiplayer.Entity.Server
                     {
                         serverObject.SendSpawn(fromClient);
                     }
-
-                    if (Evade.EvadeMode.Instance != null)
-                    {
-                        Evade.EvadeMode.Instance.SendLateJoinSnapshot(fromClient);
-                    }
                     break;
                 case RequestDataType.InitRound:
                     if (NetworkServerManager.GameState == GameState.MidMatch)
                     {
                         NetworkServerManager.Instance.StartRound(fromClient);
+                    }
+
+                    if (Evade.EvadeMode.Instance != null)
+                    {
+                        Evade.EvadeMode.Instance.SendLateJoinSnapshot(fromClient);
                     }
                     break;
                 case RequestDataType.DisplayTag:

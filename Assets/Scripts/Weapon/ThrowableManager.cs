@@ -57,7 +57,7 @@ namespace Weapon
             _throwableValueFilled = throwableValueFilled;
             _throwableAmountText = throwableAmountText;
             _throwableKeyText = throwableKeyText;
-            bool visible = NetworkManager.ClientGameMode != GameMode.KnifeFlight;
+            bool visible = NetworkManager.ClientGameMode != GameMode.KnifeFlight && NetworkManager.ClientGameMode != GameMode.Evade;
             throwableIconImage.enabled = throwableValueFilled.enabled = visible;
             throwableAmountText.enabled = throwableKeyText.enabled = visible;
 

@@ -104,7 +104,17 @@ namespace Evade
             return _states.TryGetValue(playerId, out EvadePlayerDownState state) && state.IsStanding;
         }
 
-        public EvadeDownOutcome TryDownPlayer(ushort victimId, out EvadePlayerDownState victimState)
+        public bool IsBeingCarried(ushort playerId)
+        {
+            return _states.TryGetValue(playerId, out EvadePlayerDownState state)
+                && state.IsDowned
+                && state.CarriedByPlayerId != 0;
+        }
+
+        public EvadeDownOutcome TryDownPlayer(
+            ushort victimId,
+            out EvadePlayerDownState victimState,
+            List<ushort> affectedPartnersOut = null)
         {
             victimState = EnsurePlayer(victimId);
             if (!victimState.IsStanding || victimState.PostReviveGraceRemaining > 0f)
@@ -115,13 +125,13 @@ namespace Evade
             // If victim was carrying a downed teammate, set them down automatically.
             if (victimState.CarryingPlayerId != 0)
             {
-                ReleaseCarry(victimId);
+                ReleaseCarry(victimId, affectedPartnersOut);
             }
 
             // If victim was reviving someone, cancel that revive.
             if (victimState.RevivingTargetId != 0)
             {
-                CancelReviveByActor(victimId);
+                CancelReviveByActor(victimId, affectedPartnersOut);
             }
 
             victimState.DownCount++;
@@ -139,6 +149,34 @@ namespace Evade
         }
 
         /// <summary>
+        /// Forces a player into Eliminated status (e.g. void fall) while cleanly releasing
+        /// any carry or revive links and reporting affected partner IDs for network sync.
+        /// </summary>
+        public EvadePlayerDownState ForceEliminate(ushort playerId, List<ushort> affectedPlayersOut = null)
+        {
+            EvadePlayerDownState state = EnsurePlayer(playerId);
+            ReleaseAllLinks(playerId, state, affectedPlayersOut);
+            state.Status = EvadeSurvivalStatus.Eliminated;
+            state.ReviveProgress = 0f;
+            state.PostReviveGraceRemaining = 0f;
+            return state;
+        }
+
+        /// <summary>
+        /// Transitions a player into Spectating status while cleanly releasing any carry or
+        /// revive links and reporting affected partner IDs for network sync.
+        /// </summary>
+        public EvadePlayerDownState SetSpectating(ushort playerId, List<ushort> affectedPlayersOut = null)
+        {
+            EvadePlayerDownState state = EnsurePlayer(playerId);
+            ReleaseAllLinks(playerId, state, affectedPlayersOut);
+            state.Status = EvadeSurvivalStatus.Spectating;
+            state.ReviveProgress = 0f;
+            state.PostReviveGraceRemaining = 0f;
+            return state;
+        }
+
+        /// <summary>
         /// Q toggles carry: if already carrying a downed teammate, sets them down;
         /// otherwise picks up the nearest uncarried downed teammate within InteractRange.
         /// </summary>
@@ -146,7 +184,8 @@ namespace Evade
             ushort actorId,
             IReadOnlyList<EvadePlayerPosition> positions,
             out ushort affectedTargetId,
-            out bool nowCarrying)
+            out bool nowCarrying,
+            List<ushort> affectedOtherPlayersOut = null)
         {
             affectedTargetId = 0;
             nowCarrying = false;
@@ -159,7 +198,7 @@ namespace Evade
             if (actor.CarryingPlayerId != 0)
             {
                 affectedTargetId = actor.CarryingPlayerId;
-                ReleaseCarry(actorId);
+                ReleaseCarry(actorId, affectedOtherPlayersOut);
                 nowCarrying = false;
                 return true;
             }
@@ -204,11 +243,11 @@ namespace Evade
 
             if (actor.RevivingTargetId != 0)
             {
-                CancelReviveByActor(actorId);
+                CancelReviveByActor(actorId, affectedOtherPlayersOut);
             }
 
             // Moving a downed player interrupts any active revive on them.
-            CancelRevivesOnTarget(bestTargetId);
+            CancelRevivesOnTarget(bestTargetId, affectedOtherPlayersOut);
 
             EvadePlayerDownState target = _states[bestTargetId];
             actor.CarryingPlayerId = bestTargetId;
@@ -223,6 +262,16 @@ namespace Evade
         /// </summary>
         public bool SetReviveHold(ushort actorId, bool holding, IReadOnlyList<EvadePlayerPosition> positions)
         {
+            return SetReviveHold(actorId, holding, positions, out _);
+        }
+
+        public bool SetReviveHold(
+            ushort actorId,
+            bool holding,
+            IReadOnlyList<EvadePlayerPosition> positions,
+            out ushort affectedTargetId)
+        {
+            affectedTargetId = 0;
             if (!_states.TryGetValue(actorId, out EvadePlayerDownState actor))
             {
                 return false;
@@ -232,7 +281,8 @@ namespace Evade
             {
                 if (actor.RevivingTargetId != 0)
                 {
-                    CancelReviveByActor(actorId);
+                    affectedTargetId = actor.RevivingTargetId;
+                    CancelReviveByActor(actorId, null);
                     return true;
                 }
 
@@ -246,6 +296,7 @@ namespace Evade
 
             if (actor.RevivingTargetId != 0)
             {
+                affectedTargetId = actor.RevivingTargetId;
                 return true;
             }
 
@@ -288,6 +339,7 @@ namespace Evade
             }
 
             actor.RevivingTargetId = bestTargetId;
+            affectedTargetId = bestTargetId;
             return true;
         }
 
@@ -376,33 +428,44 @@ namespace Evade
             }
         }
 
-        public void HandleDisconnect(ushort playerId)
+        public void HandleDisconnect(ushort playerId, List<ushort> affectedPlayersOut = null)
         {
             if (!_states.TryGetValue(playerId, out EvadePlayerDownState state))
             {
                 return;
             }
 
+            ReleaseAllLinks(playerId, state, affectedPlayersOut);
+            _states.Remove(playerId);
+        }
+
+        private void ReleaseAllLinks(ushort playerId, EvadePlayerDownState state, List<ushort> affectedPlayersOut)
+        {
             if (state.CarryingPlayerId != 0)
             {
-                ReleaseCarry(playerId);
+                ReleaseCarry(playerId, affectedPlayersOut);
             }
 
-            if (state.CarriedByPlayerId != 0 && _states.TryGetValue(state.CarriedByPlayerId, out EvadePlayerDownState carrier))
+            if (state.CarriedByPlayerId != 0)
             {
-                carrier.CarryingPlayerId = 0;
+                ushort carrierId = state.CarriedByPlayerId;
+                state.CarriedByPlayerId = 0;
+                if (_states.TryGetValue(carrierId, out EvadePlayerDownState carrier) && carrier.CarryingPlayerId == playerId)
+                {
+                    carrier.CarryingPlayerId = 0;
+                    AddUnique(affectedPlayersOut, carrierId);
+                }
             }
 
             if (state.RevivingTargetId != 0)
             {
-                CancelReviveByActor(playerId);
+                CancelReviveByActor(playerId, affectedPlayersOut);
             }
 
-            CancelRevivesOnTarget(playerId);
-            _states.Remove(playerId);
+            CancelRevivesOnTarget(playerId, affectedPlayersOut);
         }
 
-        private void ReleaseCarry(ushort carrierId)
+        private void ReleaseCarry(ushort carrierId, List<ushort> affectedPlayersOut = null)
         {
             if (!_states.TryGetValue(carrierId, out EvadePlayerDownState carrier))
             {
@@ -416,11 +479,12 @@ namespace Evade
                 if (carried.CarriedByPlayerId == carrierId)
                 {
                     carried.CarriedByPlayerId = 0;
+                    AddUnique(affectedPlayersOut, carriedId);
                 }
             }
         }
 
-        private void CancelReviveByActor(ushort actorId)
+        private void CancelReviveByActor(ushort actorId, List<ushort> affectedPlayersOut = null)
         {
             if (!_states.TryGetValue(actorId, out EvadePlayerDownState actor))
             {
@@ -444,23 +508,38 @@ namespace Evade
                 if (!anotherReviverExists)
                 {
                     target.ReviveProgress = 0f;
+                    AddUnique(affectedPlayersOut, targetId);
                 }
             }
         }
 
-        private void CancelRevivesOnTarget(ushort targetId)
+        private void CancelRevivesOnTarget(ushort targetId, List<ushort> affectedPlayersOut = null)
         {
             foreach (EvadePlayerDownState state in _states.Values)
             {
                 if (state.RevivingTargetId == targetId)
                 {
                     state.RevivingTargetId = 0;
+                    AddUnique(affectedPlayersOut, state.PlayerId);
                 }
             }
 
             if (_states.TryGetValue(targetId, out EvadePlayerDownState target))
             {
                 target.ReviveProgress = 0f;
+            }
+        }
+
+        private static void AddUnique(List<ushort> list, ushort playerId)
+        {
+            if (list == null || playerId == 0)
+            {
+                return;
+            }
+
+            if (!list.Contains(playerId))
+            {
+                list.Add(playerId);
             }
         }
 

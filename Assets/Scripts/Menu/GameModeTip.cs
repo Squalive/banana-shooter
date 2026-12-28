@@ -50,7 +50,15 @@ namespace Menu
         {
             yield return new WaitForSeconds(1f);
 
-            text.SetEntry(entry);
+            if (NetworkManager.ClientGameMode == GameMode.Evade)
+            {
+                Evade.EvadeVoteDisplay.ApplyTextFallback(text, Evade.EvadeVoteDisplay.ModeTipDescription);
+            }
+            else
+            {
+                Evade.EvadeVoteDisplay.RestoreLocalization(text);
+                text.SetEntry(entry);
+            }
 
             _desiredAlpha = 1f;
             _desiredSize = 447;

@@ -82,7 +82,7 @@ namespace Evade
 
         public static bool CanSpot(in EvadeChaserCandidate candidate)
         {
-            if (!candidate.CanBeTargeted)
+            if (!candidate.CanBeTargeted || float.IsNaN(candidate.Distance) || float.IsInfinity(candidate.Distance) || candidate.Distance < 0f)
             {
                 return false;
             }
@@ -107,7 +107,7 @@ namespace Evade
 
         public void TriggerStagger(float durationSeconds)
         {
-            if (durationSeconds <= 0f)
+            if (float.IsNaN(durationSeconds) || float.IsInfinity(durationSeconds) || durationSeconds <= 0f)
             {
                 return;
             }
@@ -122,7 +122,9 @@ namespace Evade
 
         public float GetMoveSpeed(float speedMultiplier)
         {
-            float clampedMultiplier = speedMultiplier > 0.1f ? speedMultiplier : 0.1f;
+            float clampedMultiplier = !float.IsNaN(speedMultiplier) && !float.IsInfinity(speedMultiplier) && speedMultiplier > 0.1f
+                ? speedMultiplier
+                : 0.1f;
             switch (State)
             {
                 case EvadeChaserState.Chase:
@@ -141,7 +143,7 @@ namespace Evade
             out bool requestNewWanderPoint)
         {
             requestNewWanderPoint = false;
-            if (deltaTime < 0f)
+            if (float.IsNaN(deltaTime) || float.IsInfinity(deltaTime) || deltaTime < 0f)
             {
                 deltaTime = 0f;
             }

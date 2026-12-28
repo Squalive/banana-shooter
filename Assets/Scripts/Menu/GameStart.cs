@@ -52,8 +52,17 @@ namespace Menu
         {
             GameMode gameMode = NetworkManager.ClientGameMode;
             // icon.texture = texture[(int) (gameMode - 3)];
-            icon.texture = PrefabManager.Instance.GetTexture2D($"gm_{gameMode.ToString().ToLower()}");
-            text.SetEntry(gameMode.ToString());
+            if (gameMode == GameMode.Evade)
+            {
+                icon.texture = Evade.EvadeAssetLibrary.GetVoteIcon();
+                Evade.EvadeVoteDisplay.ApplyTextFallback(text, Evade.EvadeVoteDisplay.ModeDisplayName);
+            }
+            else
+            {
+                Evade.EvadeVoteDisplay.RestoreLocalization(text);
+                icon.texture = PrefabManager.Instance.GetTexture2D($"gm_{gameMode.ToString().ToLower()}");
+                text.SetEntry(gameMode.ToString());
+            }
 
             item.localScale = Vector3.one * 1000f;
             desiredAlpha = 1f;

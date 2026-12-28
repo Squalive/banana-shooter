@@ -165,7 +165,7 @@ namespace Evade
                 return false;
             }
 
-            if (deltaTime < 0f)
+            if (float.IsNaN(deltaTime) || float.IsInfinity(deltaTime) || deltaTime < 0f)
             {
                 deltaTime = 0f;
             }
@@ -173,8 +173,14 @@ namespace Evade
             ElapsedSeconds += deltaTime;
 
             int standingCount = 0;
+            int activeCount = 0;
             foreach (EvadeParticipantRecord rec in _participants.Values)
             {
+                if (rec.Status != EvadeSurvivalStatus.Spectating)
+                {
+                    activeCount++;
+                }
+
                 if (rec.Status == EvadeSurvivalStatus.Standing)
                 {
                     rec.SurvivedSeconds += deltaTime;
@@ -196,7 +202,7 @@ namespace Evade
                 return true;
             }
 
-            if (HadParticipants && ElapsedSeconds >= StartGraceSeconds)
+            if (HadParticipants && activeCount > 0 && ElapsedSeconds >= StartGraceSeconds)
             {
                 if (standingCount == 0)
                 {
@@ -213,6 +219,10 @@ namespace Evade
                 {
                     AllOutSeconds = 0f;
                 }
+            }
+            else if (activeCount == 0)
+            {
+                AllOutSeconds = 0f;
             }
 
             return false;

@@ -2024,6 +2024,7 @@ namespace Multiplayer
             ServerRandomMap = false;
             ServerRandomGameMode = false;
             ServerGameMode = GameMode.None;
+            Evade.EvadeMode.ResetSessionState();
 
             for (int i = 0; i < weaponInfo.Count; i++)
             {

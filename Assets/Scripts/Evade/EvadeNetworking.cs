@@ -13,6 +13,7 @@ namespace Evade
         RoundMeta = 4,
         PlayerState = 5,
         KnockbackEffect = 6,
+        PlayerRemoved = 7,
     }
 
     public enum EvadeActionOpcode : byte
@@ -144,6 +145,19 @@ namespace Evade
             msg.AddByte(totalParticipants);
             msg.AddByte(roundEndReason);
             return msg;
+        }
+
+        public static void SendPlayerRemovedToAll(ushort playerId)
+        {
+            if (NetworkServerManager.Instance == null || NetworkServerManager.Instance.Server == null)
+            {
+                return;
+            }
+
+            Message msg = Message.Create(MessageSendMode.Reliable, (ushort)ServerToClientId.EvadeSync);
+            msg.AddByte((byte)EvadeSyncOpcode.PlayerRemoved);
+            msg.AddUShort(playerId);
+            NetworkServerManager.Instance.Server.SendToAll(msg);
         }
 
         public static void SendPlayerStateToAll(EvadePlayerDownState state)

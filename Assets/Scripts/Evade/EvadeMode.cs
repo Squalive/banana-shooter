@@ -64,6 +64,8 @@ namespace Evade
         private readonly List<EvadeShoveTarget> _shoveTargetScratch = new List<EvadeShoveTarget>(16);
         private readonly List<ushort> _revivedScratch = new List<ushort>(8);
         private readonly List<ushort> _changedScratch = new List<ushort>(16);
+        private readonly List<ushort> _affectedScratch = new List<ushort>(8);
+        private readonly HashSet<ushort> _broadcastDedupScratch = new HashSet<ushort>();
 
         private EvadeOverlayUI _overlayUI;
         private ushort _nextChaserId = 1;
@@ -73,6 +75,11 @@ namespace Evade
         private float _chaserVisibilityAlpha = 1f;
         private float _specialJumpMultiplier = 1f;
         private bool _chasersSpawnedForRound;
+        private bool _serverRoundEndCleanedUp;
+        private bool _clientRoundEndCleanedUp;
+        private bool _appliedCrawlCameraOffset;
+        private bool _localGravityDisabledForCarry;
+        private bool _spectateTransitionPending;
         private byte _lastBroadcastStanding = 255;
         private byte _lastBroadcastDowned = 255;
         private byte _lastBroadcastTotal = 255;
@@ -140,6 +147,7 @@ namespace Evade
 
             _sessionRoundCounter++;
             _roundEndReason = EvadeRoundEndReason.None;
+            _serverRoundEndCleanedUp = false;
             _downedSystem.Reset();
             _knockbackSystem.Reset();
 
@@ -192,6 +200,10 @@ namespace Evade
                 TickServerDownedAndCarry(Time.fixedDeltaTime);
                 TickServerChasers(Time.fixedDeltaTime);
             }
+
+#if !UNITY_SERVER
+            FixedUpdateClientCarryPhysics();
+#endif
         }
 
         private void Update()
@@ -200,6 +212,7 @@ namespace Evade
             UpdateClientRedProximityFilter();
             UpdateClientLocalMovementAndActions();
             _specialEffects.UpdateFlashlightAttachment();
+            _specialEffects.UpdateDarknessFlicker(Time.time);
             UpdateClientRoundHud();
 #endif
         }
@@ -207,7 +220,14 @@ namespace Evade
         private void OnDestroy()
         {
             _specialEffects.RestoreAll();
+            _specialJumpMultiplier = 1f;
             RestoreLocalMovementOverrides();
+#if !UNITY_SERVER
+            if (GameUIManager.Instance != null && GameUIManager.Instance.gameModeMap != null)
+            {
+                EvadeVoteDisplay.RestoreLocalization(GameUIManager.Instance.gameModeMap);
+            }
+#endif
             ClearServerChasers(broadcastDespawn: false);
             ClearClientChasers();
             _clientPlayerStatuses.Clear();
@@ -216,6 +236,22 @@ namespace Evade
             {
                 Instance = null;
             }
+        }
+
+        public static void ResetSessionState()
+        {
+            _sessionRoundCounter = 0;
+            _lastSpecialRound = EvadeSpecialRoundType.None;
+        }
+
+        public static bool IsPlayerBeingCarriedServer(ushort playerId)
+        {
+            if (Instance == null || !Instance.IsAuthoritativeServer)
+            {
+                return false;
+            }
+
+            return Instance._downedSystem.IsBeingCarried(playerId);
         }
 
         public static bool IsPlayerEliminatedForRound(ushort playerId)
@@ -390,6 +426,22 @@ namespace Evade
                         status.CarryingPlayerId = message.GetUShort();
                         status.ReviveProgress = message.GetFloat();
                         ApplyClientPlayerVisualMarker(status);
+                        MaybeScheduleSpectateForLocalElimination(status);
+                    }
+                    break;
+                case EvadeSyncOpcode.PlayerRemoved:
+                    {
+                        ushort removedPlayerId = message.GetUShort();
+                        _clientPlayerStatuses.Remove(removedPlayerId);
+#if !UNITY_SERVER
+                        if (ClientPlayer.list.TryGetValue(removedPlayerId, out ClientPlayer removedCp)
+                            && removedCp != null
+                            && !removedCp.IsLocal
+                            && removedCp.playerState != null)
+                        {
+                            removedCp.playerState.ClearOutline();
+                        }
+#endif
                     }
                     break;
                 case EvadeSyncOpcode.KnockbackEffect:
@@ -442,26 +494,28 @@ namespace Evade
             {
                 case EvadeActionOpcode.ToggleCarry:
                     {
-                        if (_downedSystem.TryToggleCarry(fromClient, _positionScratch, out ushort targetId, out _))
+                        _affectedScratch.Clear();
+                        if (_downedSystem.TryToggleCarry(fromClient, _positionScratch, out ushort targetId, out _, _affectedScratch))
                         {
-                            BroadcastPlayerDownState(fromClient);
+                            _affectedScratch.Add(fromClient);
                             if (targetId != 0)
                             {
-                                BroadcastPlayerDownState(targetId);
+                                _affectedScratch.Add(targetId);
                             }
+
+                            BroadcastAffectedPlayerStates(_affectedScratch);
                         }
                     }
                     break;
                 case EvadeActionOpcode.SetReviveHold:
                     {
                         bool holding = message.GetBool();
-                        if (_downedSystem.SetReviveHold(fromClient, holding, _positionScratch))
+                        if (_downedSystem.SetReviveHold(fromClient, holding, _positionScratch, out ushort affectedTargetId))
                         {
                             BroadcastPlayerDownState(fromClient);
-                            if (_downedSystem.TryGetState(fromClient, out EvadePlayerDownState actorState)
-                                && actorState.RevivingTargetId != 0)
+                            if (affectedTargetId != 0)
                             {
-                                BroadcastPlayerDownState(actorState.RevivingTargetId);
+                                BroadcastPlayerDownState(affectedTargetId);
                             }
                         }
                     }
@@ -543,11 +597,16 @@ namespace Evade
         {
             if (stopped)
             {
-                _specialEffects.RestoreAll();
-                if (_roundEndReason == EvadeRoundEndReason.None && _roundLogic.RoundNumber > 0)
+                if (!_serverRoundEndCleanedUp)
                 {
-                    _roundEndReason = EvadeRoundEndReason.Survived;
-                    BroadcastRoundMeta(force: true);
+                    _serverRoundEndCleanedUp = true;
+                    _specialEffects.RestoreAll();
+                    _specialJumpMultiplier = 1f;
+                    if (_roundEndReason == EvadeRoundEndReason.None && _roundLogic.RoundNumber > 0)
+                    {
+                        _roundEndReason = EvadeRoundEndReason.Survived;
+                        BroadcastRoundMeta(force: true);
+                    }
                 }
 
                 return;
@@ -572,14 +631,26 @@ namespace Evade
                     continue;
                 }
 
-                if (player.specting || player.Dead || player.Health <= 0)
+                if (player.specting)
+                {
+                    if (kv.Value.Status != EvadeSurvivalStatus.Spectating)
+                    {
+                        _affectedScratch.Clear();
+                        EvadePlayerDownState ds = _downedSystem.SetSpectating(kv.Key, _affectedScratch);
+                        _roundLogic.SetPlayerStatus(kv.Key, EvadeSurvivalStatus.Spectating, ds.DownCount);
+                        EvadeNetworking.SendPlayerStateToAll(ds);
+                        BroadcastAffectedPlayerStates(_affectedScratch);
+                    }
+                }
+                else if (player.Dead || player.Health <= 0)
                 {
                     if (kv.Value.Status != EvadeSurvivalStatus.Eliminated)
                     {
-                        kv.Value.Status = EvadeSurvivalStatus.Eliminated;
-                        EvadePlayerDownState ds = _downedSystem.EnsurePlayer(kv.Key);
-                        ds.Status = EvadeSurvivalStatus.Eliminated;
+                        _affectedScratch.Clear();
+                        EvadePlayerDownState ds = _downedSystem.ForceEliminate(kv.Key, _affectedScratch);
+                        _roundLogic.SetPlayerStatus(kv.Key, EvadeSurvivalStatus.Eliminated, ds.DownCount);
                         EvadeNetworking.SendPlayerStateToAll(ds);
+                        BroadcastAffectedPlayerStates(_affectedScratch);
                     }
                 }
                 else
@@ -594,8 +665,11 @@ namespace Evade
                 {
                     ushort dcId = disconnected[i];
                     _roundLogic.RemoveParticipant(dcId);
-                    _downedSystem.HandleDisconnect(dcId);
+                    _affectedScratch.Clear();
+                    _downedSystem.HandleDisconnect(dcId, _affectedScratch);
                     _knockbackSystem.RemovePlayer(dcId);
+                    BroadcastAffectedPlayerStates(_affectedScratch);
+                    EvadeNetworking.SendPlayerRemovedToAll(dcId);
                 }
             }
 
@@ -706,6 +780,24 @@ namespace Evade
             if (_downedSystem.TryGetState(playerId, out EvadePlayerDownState state))
             {
                 EvadeNetworking.SendPlayerStateToAll(state);
+            }
+        }
+
+        private void BroadcastAffectedPlayerStates(List<ushort> affectedIds)
+        {
+            if (affectedIds == null || affectedIds.Count == 0)
+            {
+                return;
+            }
+
+            _broadcastDedupScratch.Clear();
+            for (int i = 0; i < affectedIds.Count; i++)
+            {
+                ushort id = affectedIds[i];
+                if (id != 0 && _broadcastDedupScratch.Add(id))
+                {
+                    BroadcastPlayerDownState(id);
+                }
             }
         }
 
@@ -852,22 +944,14 @@ namespace Evade
                     continue;
                 }
 
-                ushort prevCarrying = 0;
-                if (_downedSystem.TryGetState(kv.Key, out EvadePlayerDownState beforeState))
-                {
-                    prevCarrying = beforeState.CarryingPlayerId;
-                }
-
-                EvadeDownOutcome outcome = _downedSystem.TryDownPlayer(kv.Key, out EvadePlayerDownState afterState);
+                _affectedScratch.Clear();
+                EvadeDownOutcome outcome = _downedSystem.TryDownPlayer(kv.Key, out EvadePlayerDownState afterState, _affectedScratch);
                 if (outcome == EvadeDownOutcome.Ignored)
                 {
                     continue;
                 }
 
-                if (prevCarrying != 0)
-                {
-                    BroadcastPlayerDownState(prevCarrying);
-                }
+                BroadcastAffectedPlayerStates(_affectedScratch);
 
                 if (outcome == EvadeDownOutcome.Downed)
                 {
@@ -985,6 +1069,102 @@ namespace Evade
 #endif
         }
 
+        private void MaybeScheduleSpectateForLocalElimination(EvadeClientPlayerStatus status)
+        {
+#if UNITY_SERVER
+            return;
+#else
+            if (_spectateTransitionPending
+                || stopped
+                || status == null
+                || status.Status != EvadeSurvivalStatus.Eliminated
+                || NetworkManager.Instance == null
+                || NetworkManager.Instance.Client == null
+                || status.PlayerId != NetworkManager.Instance.Client.Id)
+            {
+                return;
+            }
+
+            _spectateTransitionPending = true;
+            StartCoroutine(StartSpectateAfterEliminationRoutine());
+#endif
+        }
+
+        private IEnumerator StartSpectateAfterEliminationRoutine()
+        {
+#if !UNITY_SERVER
+            yield return new WaitForSeconds(1.25f);
+            _spectateTransitionPending = false;
+
+            if (stopped || ClientPlayer.LocalPlayer == null || !ClientPlayer.LocalPlayer.Dead || ClientPlayer.LocalPlayer.specting)
+            {
+                yield break;
+            }
+
+            if (SpectateMovement.Instance != null)
+            {
+                SpectateMovement.Instance.StartSpect();
+            }
+#else
+            yield break;
+#endif
+        }
+
+        private void FixedUpdateClientCarryPhysics()
+        {
+#if UNITY_SERVER
+            return;
+#else
+            PlayerMovement pm = PlayerMovement.Instance;
+            if (pm == null)
+            {
+                return;
+            }
+
+            Rigidbody rb = pm.GetComponent<Rigidbody>();
+            if (rb == null)
+            {
+                return;
+            }
+
+            bool carriedNow = false;
+            if (!stopped
+                && NetworkManager.Instance != null
+                && NetworkManager.Instance.Client != null
+                && ClientPlayer.LocalPlayer != null
+                && !ClientPlayer.LocalPlayer.Dead
+                && !ClientPlayer.LocalPlayer.specting
+                && _clientPlayerStatuses.TryGetValue(NetworkManager.Instance.Client.Id, out EvadeClientPlayerStatus localStatus)
+                && localStatus.Status == EvadeSurvivalStatus.Downed
+                && localStatus.CarriedByPlayerId != 0
+                && ClientPlayer.list.TryGetValue(localStatus.CarriedByPlayerId, out ClientPlayer carrier)
+                && carrier != null
+                && carrier.player != null)
+            {
+                carriedNow = true;
+                Vector3 carryPos = ComputeSafeCarryPosition(
+                    carrier.player.transform.position,
+                    carrier.player.transform.forward,
+                    0.55f);
+
+                if (rb.useGravity)
+                {
+                    rb.useGravity = false;
+                    _localGravityDisabledForCarry = true;
+                }
+
+                rb.velocity = Vector3.zero;
+                rb.MovePosition(Vector3.Lerp(rb.position, carryPos, Mathf.Clamp01(Time.fixedDeltaTime * 22f)));
+            }
+
+            if (!carriedNow && _localGravityDisabledForCarry)
+            {
+                rb.useGravity = true;
+                _localGravityDisabledForCarry = false;
+            }
+#endif
+        }
+
         private void UpdateClientLocalMovementAndActions()
         {
 #if UNITY_SERVER
@@ -992,6 +1172,24 @@ namespace Evade
 #else
             if (NetworkManager.Instance == null || NetworkManager.Instance.Client == null || ClientPlayer.LocalPlayer == null)
             {
+                return;
+            }
+
+            if (stopped)
+            {
+                if (!_clientRoundEndCleanedUp)
+                {
+                    _clientRoundEndCleanedUp = true;
+                    _specialEffects.RestoreAll();
+                    _specialJumpMultiplier = 1f;
+                    RestoreLocalMovementOverrides();
+                    if (_localHoldingRevive)
+                    {
+                        _localHoldingRevive = false;
+                        EvadeNetworking.SendReviveHoldToServer(false);
+                    }
+                }
+
                 return;
             }
 
@@ -1006,36 +1204,22 @@ namespace Evade
             {
                 if (survival == EvadeSurvivalStatus.Downed)
                 {
-                    pm.moveSpeedFactor = EvadeDownedSystem.CrawlSpeedFactor;
+                    bool isCarried = localStatus != null && localStatus.CarriedByPlayerId != 0;
+                    pm.moveSpeedFactor = isCarried ? 0f : EvadeDownedSystem.CrawlSpeedFactor;
                     pm.jumpFactor = 0f;
 
-                    if (localStatus.CarriedByPlayerId != 0
-                        && ClientPlayer.list.TryGetValue(localStatus.CarriedByPlayerId, out ClientPlayer carrier)
-                        && carrier != null && carrier.player != null)
+                    if (isCarried)
                     {
-                        Rigidbody rb = pm.GetComponent<Rigidbody>();
-                        Vector3 carryPos = ComputeSafeCarryPosition(
-                            carrier.player.transform.position,
-                            carrier.player.transform.forward,
-                            0.55f);
-                        if (rb != null)
-                        {
-                            rb.velocity = Vector3.zero;
-                            rb.position = Vector3.Lerp(rb.position, carryPos, Mathf.Clamp01(Time.deltaTime * 20f));
-                        }
-                        else
-                        {
-                            pm.transform.position = carryPos;
-                        }
-
-                        if (MoveCamera.Instance != null)
+                        if (_appliedCrawlCameraOffset && MoveCamera.Instance != null)
                         {
                             MoveCamera.Instance.vaultOffset = Vector3.zero;
+                            _appliedCrawlCameraOffset = false;
                         }
                     }
                     else if (MoveCamera.Instance != null)
                     {
                         MoveCamera.Instance.vaultOffset = new Vector3(0f, -0.75f, 0f);
+                        _appliedCrawlCameraOffset = true;
                     }
                 }
                 else
@@ -1043,9 +1227,10 @@ namespace Evade
                     bool carrying = localStatus != null && localStatus.CarryingPlayerId != 0;
                     pm.moveSpeedFactor = carrying ? EvadeDownedSystem.CarrySpeedFactor : 1f;
                     pm.jumpFactor = baseJump;
-                    if (MoveCamera.Instance != null)
+                    if (_appliedCrawlCameraOffset && MoveCamera.Instance != null)
                     {
                         MoveCamera.Instance.vaultOffset = Vector3.zero;
+                        _appliedCrawlCameraOffset = false;
                     }
                 }
             }
@@ -1055,12 +1240,17 @@ namespace Evade
                 _localShoveCooldownRemaining = Mathf.Max(0f, _localShoveCooldownRemaining - Time.deltaTime);
             }
 
+            bool scoreboardOpen = GameUIManager.Instance != null
+                && GameUIManager.Instance.scoreBoard != null
+                && GameUIManager.Instance.scoreBoard.activeSelf;
+
             // Standing player inputs: Q to carry / set down, hold E to revive, LMB/F to shove chasers.
             bool canAct = started
                 && !stopped
                 && survival == EvadeSurvivalStatus.Standing
                 && !ClientPlayer.LocalPlayer.Dead
                 && !ClientPlayer.LocalPlayer.specting
+                && !scoreboardOpen
                 && !NetworkManager.Instance.CantPlay();
 
             if (!canAct)
@@ -1082,9 +1272,16 @@ namespace Evade
             if (_localShoveCooldownRemaining <= 0f
                 && (Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.F)))
             {
-                Vector3 aimDir = MoveCamera.Instance != null && MoveCamera.Instance.camTransform != null
-                    ? MoveCamera.Instance.camTransform.forward
-                    : ClientPlayer.LocalPlayer.player.transform.forward;
+                Vector3 aimDir = Vector3.forward;
+                if (MoveCamera.Instance != null && MoveCamera.Instance.camTransform != null)
+                {
+                    aimDir = MoveCamera.Instance.camTransform.forward;
+                }
+                else if (ClientPlayer.LocalPlayer.player != null)
+                {
+                    aimDir = ClientPlayer.LocalPlayer.player.transform.forward;
+                }
+
                 _localShoveCooldownRemaining = EvadeKnockbackSystem.ShoveCooldownSeconds;
                 EvadeNetworking.SendShoveToServer(aimDir);
             }
@@ -1115,11 +1312,22 @@ namespace Evade
             {
                 PlayerMovement.Instance.moveSpeedFactor = 1f;
                 PlayerMovement.Instance.jumpFactor = PerkManager.Instance != null && PerkManager.Instance.HasPerk(Perk.Forg) ? 1.35f : 1f;
+                if (_localGravityDisabledForCarry)
+                {
+                    Rigidbody rb = PlayerMovement.Instance.GetComponent<Rigidbody>();
+                    if (rb != null)
+                    {
+                        rb.useGravity = true;
+                    }
+
+                    _localGravityDisabledForCarry = false;
+                }
             }
 
-            if (MoveCamera.Instance != null)
+            if (_appliedCrawlCameraOffset && MoveCamera.Instance != null)
             {
                 MoveCamera.Instance.vaultOffset = Vector3.zero;
+                _appliedCrawlCameraOffset = false;
             }
 #endif
         }
@@ -1182,9 +1390,13 @@ namespace Evade
                 return;
             }
 
+            bool hideOverlay = (LoadingManager.Instance != null && LoadingManager.Instance.isLoading)
+                || (GameUIManager.Instance != null && GameUIManager.Instance.scoreBoard != null && GameUIManager.Instance.scoreBoard.activeSelf)
+                || (NetworkManager.Instance != null && NetworkManager.Instance.CantPlay());
+            _overlayUI.SetHudVisible(!hideOverlay);
+
             if (stopped)
             {
-                _specialEffects.RestoreAll();
                 if (_clientEndReason == EvadeRoundEndReason.AllOut)
                 {
                     _overlayUI.SetBanner("EVERYONE IS OUT — ROUND OVER", new Color(1f, 0.25f, 0.22f, 1f));
@@ -1342,16 +1554,29 @@ namespace Evade
         private List<Vector3> SelectChaserSpawnPositions(int count)
         {
             List<Vector3> candidates = new List<Vector3>();
+            List<Vector3> rawSpawns = new List<Vector3>();
             if (MapBound.Instance != null && MapBound.Instance.spawnPos != null)
             {
                 for (int i = 0; i < MapBound.Instance.spawnPos.Count; i++)
                 {
                     Transform t = MapBound.Instance.spawnPos[i];
-                    if (t != null && NavMesh.SamplePosition(t.position, out NavMeshHit hit, 8f, NavMesh.AllAreas))
+                    if (t == null)
+                    {
+                        continue;
+                    }
+
+                    rawSpawns.Add(t.position);
+                    if (NavMesh.SamplePosition(t.position, out NavMeshHit hit, 8f, NavMesh.AllAreas))
                     {
                         candidates.Add(hit.position);
                     }
                 }
+            }
+
+            // On NavMesh-less maps (e.g. IMALL, KARLSON), keep using the map's spawn points so chasers stay spread out.
+            if (candidates.Count == 0 && rawSpawns.Count > 0)
+            {
+                candidates.AddRange(rawSpawns);
             }
 
             if (candidates.Count == 0)

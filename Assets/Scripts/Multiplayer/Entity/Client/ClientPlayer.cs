@@ -1462,6 +1462,11 @@ namespace Multiplayer.Entity.Client
                         KillMessage.Instance.AddKillMessage(enemy.enemyState.enemyType.ToString(), Chat.Instance.GetPlayerNameNetwork(playerState.Username, playerState.SteamId, DisplayTag), 40, false, false, false);
                         DemoManager.Instance.AddPlayerState(demoPlayer.Id, Dead, playerState.IsInfected, enemy.demoEnemy.Id, weaponIndex);
                     }
+                    else if (NetworkManager.ClientGameMode == GameMode.Evade)
+                    {
+                        KillMessage.Instance.AddKillMessage("Nextbot", Chat.Instance.GetPlayerNameNetwork(playerState.Username, playerState.SteamId, DisplayTag), 40, false, false, false);
+                        DemoManager.Instance.AddPlayerState(demoPlayer.Id, Dead, playerState.IsInfected, -1, weaponIndex);
+                    }
                     else
                     {
                         KillMessage.Instance.AddKillMessage("ENEMY -" + fromClient, Chat.Instance.GetPlayerNameNetwork(playerState.Username, playerState.SteamId, DisplayTag), 40, false, false, false);
@@ -1805,13 +1810,23 @@ namespace Multiplayer.Entity.Client
                             var transform1 = enemy.transform;
                             DeadCamera.GetInstance().Dead(transform1.position, enemy.headOffset, transform1);
                         }
+                        else if (NetworkManager.ClientGameMode == GameMode.Evade)
+                        {
+                            if (DeadCamera.GetInstance() != null)
+                            {
+                                DeadCamera.GetInstance().Dead(Vector3.zero, Vector3.zero);
+                            }
+                        }
                         else
                         {
                             _gameUi.SetDeath(fromClient, "Jack", PrefabManager.Instance.jackTexture, NetworkManager.Instance.GetWeaponTexture("Vector"));
                         }
                         break;
                     case ServerPlayer.DamageType.Void:
-                        _gameUi.SetDeath(fromClient, null);
+                        if (NetworkManager.ClientGameMode != GameMode.Evade)
+                        {
+                            _gameUi.SetDeath(fromClient, null);
+                        }
                         DeadCamera.GetInstance().Dead(Vector3.zero, Vector3.zero);
                         break;
                 }

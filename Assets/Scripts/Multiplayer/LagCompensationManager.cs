@@ -66,6 +66,7 @@ namespace Multiplayer
         [MessageHandler((ushort)ClientToServerId.Shoot, NetworkServerManager.PlayerHostedDemoMessageHandlerGroupId)]
         private static void Shoot(ushort fromClient, Message message)
         {
+            if (NetworkServerManager.ServerGameMode == GameMode.Evade) return;
             if (Instance == null || Instance._shootQueue.Count >= MaxPendingShots) return;
 
             if (ServerPlayer.list.TryGetValue(fromClient, out var player))

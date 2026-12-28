@@ -101,13 +101,25 @@ namespace Evade
                 return hits;
             }
 
-            float aimLen = (float)Math.Sqrt(aimForwardX * aimForwardX + aimForwardZ * aimForwardZ);
-            float normAimX = aimLen > 0.0001f ? aimForwardX / aimLen : 0f;
-            float normAimZ = aimLen > 0.0001f ? aimForwardZ / aimLen : 1f;
+            if (!IsFinite(originX) || !IsFinite(originY) || !IsFinite(originZ))
+            {
+                return hits;
+            }
+
+            float safeAimX = IsFinite(aimForwardX) ? aimForwardX : 0f;
+            float safeAimZ = IsFinite(aimForwardZ) ? aimForwardZ : 1f;
+            float aimLen = (float)Math.Sqrt(safeAimX * safeAimX + safeAimZ * safeAimZ);
+            float normAimX = IsFinite(aimLen) && aimLen > 0.0001f ? safeAimX / aimLen : 0f;
+            float normAimZ = IsFinite(aimLen) && aimLen > 0.0001f ? safeAimZ / aimLen : 1f;
 
             for (int i = 0; i < chasers.Count; i++)
             {
                 EvadeShoveTarget target = chasers[i];
+                if (!IsFinite(target.X) || !IsFinite(target.Y) || !IsFinite(target.Z))
+                {
+                    continue;
+                }
+
                 float dx = target.X - originX;
                 float dy = target.Y - originY;
                 float dz = target.Z - originZ;
@@ -161,6 +173,11 @@ namespace Evade
             }
 
             return hits;
+        }
+
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
         }
     }
 }

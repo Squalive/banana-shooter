@@ -50,6 +50,7 @@ public class PowerInGameMenu : MonoBehaviour
             default:
                 if (NetworkManager.ClientGameMode == GameMode.Randomizer ||
                     NetworkManager.ClientGameMode == GameMode.KnifeFlight ||
+                    NetworkManager.ClientGameMode == GameMode.Evade ||
                     NetworkManager.ClientGameMode == GameMode.GunGame)
                 {
                     active = false;
