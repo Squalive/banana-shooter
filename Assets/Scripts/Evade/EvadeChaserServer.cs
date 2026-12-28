@@ -38,6 +38,7 @@ namespace Evade
         private bool _isClimbing;
         private bool _isDropping;
         private float _climbElapsed;
+        private float _climbStartY;
         private float _dropElapsed;
         private float _dropVelocityY;
         private float _climbCooldown;
@@ -103,6 +104,7 @@ namespace Evade
             _isClimbing = false;
             _isDropping = false;
             _climbElapsed = 0f;
+            _climbStartY = startPos.y;
             _dropElapsed = 0f;
             _dropVelocityY = 0f;
             _climbCooldown = 0f;
@@ -422,6 +424,7 @@ namespace Evade
             _isClimbing = true;
             _isDropping = false;
             _climbElapsed = 0f;
+            _climbStartY = transform.position.y;
             _isStuckWhileChasing = false;
             _chaseStuckTimer = 0f;
             _lastChaseProgressPos = transform.position;
@@ -501,24 +504,31 @@ namespace Evade
                 transform.forward = horizDir;
             }
 
-            Vector3 nextPos = new Vector3(cur.x + horizMove.x, cur.y + moveY, cur.z + horizMove.z);
+            float maxAllowedY = _climbStartY + EvadeChaserBrain.MaxClimbHeight;
+            float clampedNextY = Mathf.Min(cur.y + moveY, maxAllowedY);
+            Vector3 nextPos = new Vector3(cur.x + horizMove.x, clampedNextY, cur.z + horizMove.z);
             transform.position = nextPos;
 
             bool hasWalkableBelow = HasWalkableSurfaceBelow(nextPos, out Vector3 groundPoint);
+            bool hitClimbHeightCap = (nextPos.y - _climbStartY) >= EvadeChaserBrain.MaxClimbHeight - 0.001f;
             if (EvadeChaserBrain.ShouldFinishClimb(
                 _climbElapsed,
                 nextPos.y,
                 targetPos.y,
                 obstacleAhead,
                 ceilingBlocked,
-                hasWalkableBelow))
+                hasWalkableBelow,
+                _climbStartY))
             {
                 if (hasWalkableBelow && Mathf.Abs(groundPoint.y - nextPos.y) <= 1.25f)
                 {
                     transform.position = new Vector3(nextPos.x, groundPoint.y, nextPos.z);
+                    FinishClimb(reattachNavMesh: true, abortedAtHeightCap: false);
                 }
-
-                FinishClimb(reattachNavMesh: true);
+                else
+                {
+                    FinishClimb(reattachNavMesh: true, abortedAtHeightCap: hitClimbHeightCap);
+                }
             }
         }
 
@@ -599,11 +609,13 @@ namespace Evade
             }
         }
 
-        private void FinishClimb(bool reattachNavMesh)
+        private void FinishClimb(bool reattachNavMesh, bool abortedAtHeightCap = false)
         {
             _isClimbing = false;
             _climbElapsed = 0f;
-            _climbCooldown = EvadeChaserBrain.ClimbCooldownSeconds;
+            _climbCooldown = abortedAtHeightCap
+                ? EvadeChaserBrain.ClimbAbortCooldownSeconds
+                : EvadeChaserBrain.ClimbCooldownSeconds;
             _isStuckWhileChasing = false;
             _chaseStuckTimer = 0f;
             _lastChaseProgressPos = transform.position;
@@ -617,6 +629,17 @@ namespace Evade
                 && Mathf.Abs(groundPoint.y - transform.position.y) <= 2.0f)
             {
                 transform.position = new Vector3(transform.position.x, groundPoint.y, transform.position.z);
+                TryReattachNavMeshAtCurrentElevation();
+                return;
+            }
+
+            if (abortedAtHeightCap)
+            {
+                // Fall back down cleanly onto the floor NavMesh instead of hanging mid-wall on tall buildings.
+                _isDropping = true;
+                _dropElapsed = 0f;
+                _dropVelocityY = -2.0f;
+                return;
             }
 
             TryReattachNavMeshAtCurrentElevation();
@@ -627,7 +650,7 @@ namespace Evade
             _isDropping = false;
             _dropElapsed = 0f;
             _dropVelocityY = 0f;
-            _climbCooldown = EvadeChaserBrain.DropCooldownSeconds;
+            _climbCooldown = Mathf.Max(_climbCooldown, EvadeChaserBrain.DropCooldownSeconds);
             _isStuckWhileChasing = false;
             _chaseStuckTimer = 0f;
             _lastChaseProgressPos = transform.position;
@@ -660,8 +683,10 @@ namespace Evade
             }
 
             _navMeshReattachTimer = 0f;
-            // Stay on direct steering while chasing someone above us until we land near a NavMesh at our elevation.
-            if (referenceTarget.y - transform.position.y > EvadeChaserBrain.ClimbMinHeightDelta)
+            // Only defer reattach while finishing a short climbable-crate pursuit;
+            // if the target is a full floor above (> MaxClimbHeight), reattach immediately so NavMesh routes via ramps/stairs.
+            float targetDeltaY = referenceTarget.y - transform.position.y;
+            if (targetDeltaY > EvadeChaserBrain.ClimbMinHeightDelta && targetDeltaY <= EvadeChaserBrain.MaxClimbHeight)
             {
                 return;
             }

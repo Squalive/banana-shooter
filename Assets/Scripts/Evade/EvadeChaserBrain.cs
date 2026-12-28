@@ -27,8 +27,9 @@ namespace Evade
     }
 
     /// <summary>
-    /// Pure C# state machine for Evade nextbot chasers: aggressively hunts standing players
-    /// faster than plain sprint (19.5 vs 16.0), forcing bhop, slides, grapples, and shoves.
+    /// Pure C# state machine for Evade nextbot chasers: hunts standing players at 15.8 m/s
+    /// (just below plain 16.0 sprint) while 4-6 bots with ledge drops and airborne tracking
+    /// punish mistakes, corner players, and reward bhop/slide/grapple/shove mastery.
     /// </summary>
     public sealed class EvadeChaserBrain
     {
@@ -37,11 +38,12 @@ namespace Evade
 
         /// <summary>
         /// Banana Shooter plain sprint top speed (Movement.maxSpeed) is 16.0.
-        /// Base chase speed exceeds plain sprint so players must bhop, slide, grapple, and shove to survive.
+        /// Base chase speed sits just below plain sprint (15.8) so skilled running, bhopping,
+        /// and grappling can survive while multi-bot pursuit and ledge drops punish mistakes.
         /// </summary>
         public const float PlayerSprintReferenceSpeed = 16f;
-        public const float BaseChaseSpeed = 19.5f;
-        public const float BaseWanderSpeed = 11.5f;
+        public const float BaseChaseSpeed = 15.8f;
+        public const float BaseWanderSpeed = 9.5f;
 
         public const float SightRange = 55f;
         public const float CloseSenseRange = 12f;
@@ -53,6 +55,7 @@ namespace Evade
         public const float ContactDownMaxBelowY = 1.6f;
 
         public const float ClimbMinHeightDelta = 1.2f;
+        public const float MaxClimbHeight = 3.5f;
         public const float ClimbMaxHorizontalTriggerRange = 28f;
         public const float ClimbCloseHorizontalTriggerRange = 7.5f;
         public const float ClimbBaseVerticalSpeed = 13.5f;
@@ -61,6 +64,7 @@ namespace Evade
         public const float ClimbMaxDurationSeconds = 3.2f;
         public const float ClimbMinDurationSeconds = 0.25f;
         public const float ClimbCooldownSeconds = 0.45f;
+        public const float ClimbAbortCooldownSeconds = 1.25f;
         public const float ClimbNavMeshReattachMaxVerticalDelta = 1.5f;
 
         public const float DropMinHeightDelta = -1.0f;
@@ -175,7 +179,14 @@ namespace Evade
                 return false;
             }
 
-            // Target is significantly higher (crate, ledge, grapple spot, roof, or leaping up to tag a close airborne player).
+            // Cap climb height so bots hop crates, counters, and low walls (<= 3.5m)
+            // instead of scaling full-sized buildings or skipping straight up to a second floor.
+            if (heightDeltaY > MaxClimbHeight)
+            {
+                return false;
+            }
+
+            // Target is moderately higher (crate, counter, low ledge, railing, or leaping up to tag a close airborne player).
             if (heightDeltaY > ClimbMinHeightDelta && horizontalDistance <= ClimbMaxHorizontalTriggerRange)
             {
                 if (targetIsAirborne)
@@ -288,6 +299,7 @@ namespace Evade
 
         /// <summary>
         /// Determines whether an active climb/jump should end and transition back to ground / NavMesh movement.
+        /// Aborts immediately if the chaser has already risen MaxClimbHeight (3.5m) above its climb start Y.
         /// </summary>
         public static bool ShouldFinishClimb(
             float elapsedClimbSeconds,
@@ -295,9 +307,16 @@ namespace Evade
             float targetY,
             bool obstacleAhead,
             bool ceilingBlocked,
-            bool hasWalkableSurfaceBelow)
+            bool hasWalkableSurfaceBelow,
+            float climbStartY = float.NaN)
         {
             if (ceilingBlocked || elapsedClimbSeconds >= ClimbMaxDurationSeconds)
+            {
+                return true;
+            }
+
+            if (!float.IsNaN(climbStartY) && !float.IsInfinity(climbStartY)
+                && (chaserY - climbStartY) >= MaxClimbHeight)
             {
                 return true;
             }
