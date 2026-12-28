@@ -1,0 +1,10 @@
+# Allow .csproj and .sln files inside Tools/PotassiumLauncher despite root Unity .gitignore
+!*.csproj
+!*.sln
+
+# Ignore build and publish outputs
+bin/
+obj/
+dist/
+publish/
+*.user
