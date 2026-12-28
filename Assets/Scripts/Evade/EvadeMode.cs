@@ -4,6 +4,7 @@ using CodingDaniel.MapEditor.MEEditor.MESave;
 using Manager;
 using MapEditor;
 using Menu;
+using Movement;
 using Multiplayer;
 using Multiplayer.Entity.Client;
 using Multiplayer.Entity.Interface;
@@ -12,6 +13,7 @@ using PlayerCameraController;
 using Riptide;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
 namespace Evade
@@ -23,6 +25,16 @@ namespace Evade
         AllOut = 2,
     }
 
+    public sealed class EvadeClientPlayerStatus
+    {
+        public ushort PlayerId;
+        public EvadeSurvivalStatus Status = EvadeSurvivalStatus.Standing;
+        public byte DownCount;
+        public ushort CarriedByPlayerId;
+        public ushort CarryingPlayerId;
+        public float ReviveProgress;
+    }
+
     /// <summary>
     /// Authoritative and client-side coordinator for Evade mode.
     /// Manages nextbot chasers, proximity red filter, round lifecycle, downed/carry/revive,
@@ -32,6 +44,7 @@ namespace Evade
     {
         public const float DefaultRoundDurationSeconds = EvadeRoundLogic.DefaultSurvivalDurationSeconds;
         private const float ChaserBroadcastIntervalSeconds = 0.06f;
+        private const float ReviveProgressBroadcastInterval = 0.1f;
 
         private static int _sessionRoundCounter;
 
@@ -40,12 +53,19 @@ namespace Evade
         private readonly List<EvadeChaserServer> _serverChasers = new List<EvadeChaserServer>();
         private readonly Dictionary<ushort, EvadeChaserVisual> _clientChasers = new Dictionary<ushort, EvadeChaserVisual>();
         private readonly EvadeRoundLogic _roundLogic = new EvadeRoundLogic();
+        private readonly EvadeDownedSystem _downedSystem = new EvadeDownedSystem();
+        private readonly Dictionary<ushort, EvadeClientPlayerStatus> _clientPlayerStatuses = new Dictionary<ushort, EvadeClientPlayerStatus>();
+        private readonly List<EvadePlayerPosition> _positionScratch = new List<EvadePlayerPosition>(32);
+        private readonly List<ushort> _revivedScratch = new List<ushort>(8);
+        private readonly List<ushort> _changedScratch = new List<ushort>(16);
 
         private EvadeOverlayUI _overlayUI;
         private ushort _nextChaserId = 1;
         private float _chaserBroadcastTimer;
+        private float _reviveSyncTimer;
         private float _chaserSpeedMultiplier = 1f;
         private float _chaserVisibilityAlpha = 1f;
+        private float _specialJumpMultiplier = 1f;
         private bool _chasersSpawnedForRound;
         private byte _lastBroadcastStanding = 255;
         private byte _lastBroadcastDowned = 255;
@@ -59,6 +79,9 @@ namespace Evade
         private byte _clientDownedCount;
         private byte _clientTotalParticipants;
         private EvadeRoundEndReason _clientEndReason = EvadeRoundEndReason.None;
+        private bool _localHoldingRevive;
+        private float _reviveRetryTimer;
+        private static int _worldObstacleMask = -1;
 
         private bool IsAuthoritativeServer =>
             NetworkServerManager.Instance != null
@@ -110,17 +133,20 @@ namespace Evade
 
             _sessionRoundCounter++;
             _roundEndReason = EvadeRoundEndReason.None;
+            _downedSystem.Reset();
 
             List<ushort> standingIds = new List<ushort>();
             foreach (KeyValuePair<ushort, ServerPlayer> kv in ServerPlayer.list)
             {
                 ServerPlayer player = kv.Value;
-                if (player == null || player.IsSpecter || player.isDead)
+                if (player == null || player.specting || player.Dead)
                 {
                     continue;
                 }
 
                 standingIds.Add(kv.Key);
+                EvadePlayerDownState state = _downedSystem.EnsurePlayer(kv.Key);
+                EvadeNetworking.SendPlayerStateToAll(state);
             }
 
             _roundLogic.BeginRound(_sessionRoundCounter, leftTime, standingIds);
@@ -139,6 +165,7 @@ namespace Evade
             if (IsAuthoritativeServer)
             {
                 TickServerRound(Time.fixedDeltaTime);
+                TickServerDownedAndCarry(Time.fixedDeltaTime);
                 TickServerChasers(Time.fixedDeltaTime);
             }
         }
@@ -147,19 +174,44 @@ namespace Evade
         {
 #if !UNITY_SERVER
             UpdateClientRedProximityFilter();
+            UpdateClientLocalMovementAndActions();
             UpdateClientRoundHud();
 #endif
         }
 
         private void OnDestroy()
         {
+            RestoreLocalMovementOverrides();
             ClearServerChasers(broadcastDespawn: false);
             ClearClientChasers();
+            _clientPlayerStatuses.Clear();
 
             if (Instance == this)
             {
                 Instance = null;
             }
+        }
+
+        public static bool IsPlayerEliminatedForRound(ushort playerId)
+        {
+            if (Instance == null)
+            {
+                return false;
+            }
+
+            return Instance._downedSystem.IsEliminated(playerId);
+        }
+
+        public static bool IsLocalPlayerDownedOrCarried()
+        {
+            if (Instance == null || NetworkManager.Instance == null || NetworkManager.Instance.Client == null)
+            {
+                return false;
+            }
+
+            ushort localId = NetworkManager.Instance.Client.Id;
+            return Instance._clientPlayerStatuses.TryGetValue(localId, out EvadeClientPlayerStatus status)
+                && status.Status != EvadeSurvivalStatus.Standing;
         }
 
         public static IPlayerServer[] RankPlayersForRoundEnd(IEnumerable<ServerPlayer> serverPlayers)
@@ -223,6 +275,11 @@ namespace Evade
                 downed,
                 total,
                 (byte)_roundEndReason);
+
+            foreach (EvadePlayerDownState state in _downedSystem.States.Values)
+            {
+                EvadeNetworking.SendPlayerStateToClient(toClient, state);
+            }
 
             for (int i = 0; i < _serverChasers.Count; i++)
             {
@@ -291,14 +348,63 @@ namespace Evade
                         _clientEndReason = (EvadeRoundEndReason)message.GetByte();
                     }
                     break;
+                case EvadeSyncOpcode.PlayerState:
+                    {
+                        ushort playerId = message.GetUShort();
+                        if (!_clientPlayerStatuses.TryGetValue(playerId, out EvadeClientPlayerStatus status))
+                        {
+                            status = new EvadeClientPlayerStatus { PlayerId = playerId };
+                            _clientPlayerStatuses[playerId] = status;
+                        }
+
+                        status.Status = (EvadeSurvivalStatus)message.GetByte();
+                        status.DownCount = message.GetByte();
+                        status.CarriedByPlayerId = message.GetUShort();
+                        status.CarryingPlayerId = message.GetUShort();
+                        status.ReviveProgress = message.GetFloat();
+                        ApplyClientPlayerVisualMarker(status);
+                    }
+                    break;
             }
         }
 
         public void HandleServerActionMessage(ushort fromClient, EvadeActionOpcode opcode, Message message)
         {
-            if (!IsAuthoritativeServer)
+            if (!IsAuthoritativeServer || !started || stopped)
             {
                 return;
+            }
+
+            GatherServerPlayerPositions(_positionScratch);
+
+            switch (opcode)
+            {
+                case EvadeActionOpcode.ToggleCarry:
+                    {
+                        if (_downedSystem.TryToggleCarry(fromClient, _positionScratch, out ushort targetId, out _))
+                        {
+                            BroadcastPlayerDownState(fromClient);
+                            if (targetId != 0)
+                            {
+                                BroadcastPlayerDownState(targetId);
+                            }
+                        }
+                    }
+                    break;
+                case EvadeActionOpcode.SetReviveHold:
+                    {
+                        bool holding = message.GetBool();
+                        if (_downedSystem.SetReviveHold(fromClient, holding, _positionScratch))
+                        {
+                            BroadcastPlayerDownState(fromClient);
+                            if (_downedSystem.TryGetState(fromClient, out EvadePlayerDownState actorState)
+                                && actorState.RevivingTargetId != 0)
+                            {
+                                BroadcastPlayerDownState(actorState.RevivingTargetId);
+                            }
+                        }
+                    }
+                    break;
             }
         }
 
@@ -320,7 +426,6 @@ namespace Evade
                 return;
             }
 
-            // Reconcile participants against live ServerPlayer connections.
             List<ushort> disconnected = null;
             foreach (KeyValuePair<ushort, EvadeParticipantRecord> kv in _roundLogic.Participants)
             {
@@ -335,11 +440,14 @@ namespace Evade
                     continue;
                 }
 
-                if (player.IsSpecter || player.isDead || player.health <= 0)
+                if (player.specting || player.Dead || player.Health <= 0)
                 {
-                    if (kv.Value.Status == EvadeSurvivalStatus.Standing)
+                    if (kv.Value.Status != EvadeSurvivalStatus.Eliminated)
                     {
                         kv.Value.Status = EvadeSurvivalStatus.Eliminated;
+                        EvadePlayerDownState ds = _downedSystem.EnsurePlayer(kv.Key);
+                        ds.Status = EvadeSurvivalStatus.Eliminated;
+                        EvadeNetworking.SendPlayerStateToAll(ds);
                     }
                 }
                 else
@@ -352,15 +460,16 @@ namespace Evade
             {
                 for (int i = 0; i < disconnected.Count; i++)
                 {
-                    _roundLogic.RemoveParticipant(disconnected[i]);
+                    ushort dcId = disconnected[i];
+                    _roundLogic.RemoveParticipant(dcId);
+                    _downedSystem.HandleDisconnect(dcId);
                 }
             }
 
-            // Also pick up any active non-spectator player who spawned right after Init().
             foreach (KeyValuePair<ushort, ServerPlayer> kv in ServerPlayer.list)
             {
                 ServerPlayer player = kv.Value;
-                if (player == null || player.IsSpecter || player.isDead || player.health <= 0)
+                if (player == null || player.specting || player.Dead || player.Health <= 0)
                 {
                     continue;
                 }
@@ -368,6 +477,8 @@ namespace Evade
                 if (!_roundLogic.Participants.ContainsKey(kv.Key))
                 {
                     _roundLogic.RegisterParticipant(kv.Key, EvadeSurvivalStatus.Standing);
+                    EvadePlayerDownState ds = _downedSystem.EnsurePlayer(kv.Key);
+                    EvadeNetworking.SendPlayerStateToAll(ds);
                 }
             }
 
@@ -388,6 +499,97 @@ namespace Evade
             }
 
             BroadcastRoundMeta(force: false);
+        }
+
+        private void TickServerDownedAndCarry(float deltaTime)
+        {
+            if (!started || stopped)
+            {
+                return;
+            }
+
+            // Mirror carried players onto their carrier's server transform (wall-safe).
+            foreach (EvadePlayerDownState state in _downedSystem.States.Values)
+            {
+                if (state.IsDowned && state.CarriedByPlayerId != 0)
+                {
+                    if (ServerPlayer.list.TryGetValue(state.CarriedByPlayerId, out ServerPlayer carrier)
+                        && carrier != null && carrier.PlayerTransform != null
+                        && ServerPlayer.list.TryGetValue(state.PlayerId, out ServerPlayer carried)
+                        && carried != null && carried.PlayerTransform != null)
+                    {
+                        carried.PlayerTransform.position = ComputeSafeCarryPosition(
+                            carrier.PlayerTransform.position,
+                            carrier.PlayerTransform.forward,
+                            0.45f);
+                    }
+                }
+            }
+
+            GatherServerPlayerPositions(_positionScratch);
+            _revivedScratch.Clear();
+            _changedScratch.Clear();
+            _downedSystem.Tick(deltaTime, _positionScratch, _revivedScratch, _changedScratch);
+
+            for (int i = 0; i < _revivedScratch.Count; i++)
+            {
+                ushort revivedId = _revivedScratch[i];
+                if (_downedSystem.TryGetState(revivedId, out EvadePlayerDownState revivedState))
+                {
+                    _roundLogic.SetPlayerStatus(revivedId, EvadeSurvivalStatus.Standing, revivedState.DownCount);
+                }
+            }
+
+            if (_changedScratch.Count > 0)
+            {
+                HashSet<ushort> sent = new HashSet<ushort>();
+                for (int i = 0; i < _changedScratch.Count; i++)
+                {
+                    ushort id = _changedScratch[i];
+                    if (sent.Add(id))
+                    {
+                        BroadcastPlayerDownState(id);
+                    }
+                }
+            }
+
+            // Periodically sync active revive progress bars to clients.
+            _reviveSyncTimer += deltaTime;
+            if (_reviveSyncTimer >= ReviveProgressBroadcastInterval)
+            {
+                _reviveSyncTimer = 0f;
+                foreach (EvadePlayerDownState state in _downedSystem.States.Values)
+                {
+                    if (state.IsDowned && state.ReviveProgress > 0f)
+                    {
+                        EvadeNetworking.SendPlayerStateToAll(state);
+                    }
+                }
+            }
+        }
+
+        private void BroadcastPlayerDownState(ushort playerId)
+        {
+            if (_downedSystem.TryGetState(playerId, out EvadePlayerDownState state))
+            {
+                EvadeNetworking.SendPlayerStateToAll(state);
+            }
+        }
+
+        private void GatherServerPlayerPositions(List<EvadePlayerPosition> output)
+        {
+            output.Clear();
+            foreach (KeyValuePair<ushort, ServerPlayer> kv in ServerPlayer.list)
+            {
+                ServerPlayer player = kv.Value;
+                if (player == null || player.PlayerTransform == null || player.specting || player.Dead)
+                {
+                    continue;
+                }
+
+                Vector3 p = player.PlayerTransform.position;
+                output.Add(new EvadePlayerPosition(kv.Key, p.x, p.y, p.z));
+            }
         }
 
         private void BroadcastRoundMeta(bool force)
@@ -481,6 +683,11 @@ namespace Evade
                 }
 
                 chaser.TickServer(deltaTime, chasingAllowed, CanChaserTargetPlayer);
+
+                if (chasingAllowed && chaser.Brain.State != EvadeChaserState.Staggered)
+                {
+                    CheckChaserPlayerContacts(chaser);
+                }
             }
 
             _chaserBroadcastTimer += deltaTime;
@@ -491,6 +698,60 @@ namespace Evade
             }
         }
 
+        private void CheckChaserPlayerContacts(EvadeChaserServer chaser)
+        {
+            foreach (KeyValuePair<ushort, ServerPlayer> kv in ServerPlayer.list)
+            {
+                ServerPlayer player = kv.Value;
+                if (player == null || player.PlayerTransform == null || player.specting || player.Dead || player.Health <= 0)
+                {
+                    continue;
+                }
+
+                if (!_downedSystem.IsStanding(kv.Key))
+                {
+                    continue;
+                }
+
+                if (!chaser.IsTouchingPosition(player.PlayerTransform.position))
+                {
+                    continue;
+                }
+
+                ushort prevCarrying = 0;
+                if (_downedSystem.TryGetState(kv.Key, out EvadePlayerDownState beforeState))
+                {
+                    prevCarrying = beforeState.CarryingPlayerId;
+                }
+
+                EvadeDownOutcome outcome = _downedSystem.TryDownPlayer(kv.Key, out EvadePlayerDownState afterState);
+                if (outcome == EvadeDownOutcome.Ignored)
+                {
+                    continue;
+                }
+
+                if (prevCarrying != 0)
+                {
+                    BroadcastPlayerDownState(prevCarrying);
+                }
+
+                if (outcome == EvadeDownOutcome.Downed)
+                {
+                    _roundLogic.SetPlayerStatus(kv.Key, EvadeSurvivalStatus.Downed, afterState.DownCount);
+                    EvadeNetworking.SendPlayerStateToAll(afterState);
+                }
+                else if (outcome == EvadeDownOutcome.Eliminated)
+                {
+                    _roundLogic.SetPlayerStatus(kv.Key, EvadeSurvivalStatus.Eliminated, afterState.DownCount);
+                    EvadeNetworking.SendPlayerStateToAll(afterState);
+                    player.Kill(3000, false, false, false, 1000, ServerPlayer.DamageType.Enemy);
+                    player.CancelInvoke(nameof(ServerPlayer.Respawn));
+                }
+
+                BroadcastRoundMeta(force: true);
+            }
+        }
+
         private bool CanChaserTargetPlayer(ushort playerId)
         {
             if (!ServerPlayer.list.TryGetValue(playerId, out ServerPlayer player) || player == null)
@@ -498,17 +759,12 @@ namespace Evade
                 return false;
             }
 
-            if (player.IsSpecter || player.isDead || player.health <= 0)
+            if (player.specting || player.Dead || player.Health <= 0)
             {
                 return false;
             }
 
-            if (_roundLogic.Participants.TryGetValue(playerId, out EvadeParticipantRecord rec))
-            {
-                return rec.Status == EvadeSurvivalStatus.Standing;
-            }
-
-            return true;
+            return _downedSystem.IsStanding(playerId);
         }
 
         private void ClearServerChasers(bool broadcastDespawn)
@@ -567,6 +823,158 @@ namespace Evade
             }
         }
 
+        private void ApplyClientPlayerVisualMarker(EvadeClientPlayerStatus status)
+        {
+#if UNITY_SERVER
+            return;
+#else
+            if (!ClientPlayer.list.TryGetValue(status.PlayerId, out ClientPlayer cp) || cp == null || cp.playerState == null)
+            {
+                return;
+            }
+
+            if (status.Status == EvadeSurvivalStatus.Downed)
+            {
+                if (!cp.IsLocal)
+                {
+                    cp.playerState.OutlineDisplay(new Color(1f, 0.45f, 0.1f, 1f), Outline.Mode.OutlineAll);
+                }
+                else if (cp.playerState.grappling != null && cp.playerState.grappling.IsGrappling())
+                {
+                    cp.playerState.grappling.StopGrapple(new InputAction.CallbackContext());
+                }
+            }
+            else if (!cp.IsLocal)
+            {
+                cp.playerState.ClearOutline();
+            }
+#endif
+        }
+
+        private void UpdateClientLocalMovementAndActions()
+        {
+#if UNITY_SERVER
+            return;
+#else
+            if (NetworkManager.Instance == null || NetworkManager.Instance.Client == null || ClientPlayer.LocalPlayer == null)
+            {
+                return;
+            }
+
+            ushort localId = NetworkManager.Instance.Client.Id;
+            _clientPlayerStatuses.TryGetValue(localId, out EvadeClientPlayerStatus localStatus);
+            EvadeSurvivalStatus survival = localStatus != null ? localStatus.Status : EvadeSurvivalStatus.Standing;
+
+            PlayerMovement pm = PlayerMovement.Instance;
+            float baseJump = (PerkManager.Instance != null && PerkManager.Instance.HasPerk(Perk.Forg) ? 1.35f : 1f) * _specialJumpMultiplier;
+
+            if (pm != null && !ClientPlayer.LocalPlayer.Dead && !ClientPlayer.LocalPlayer.specting)
+            {
+                if (survival == EvadeSurvivalStatus.Downed)
+                {
+                    pm.moveSpeedFactor = EvadeDownedSystem.CrawlSpeedFactor;
+                    pm.jumpFactor = 0f;
+
+                    if (localStatus.CarriedByPlayerId != 0
+                        && ClientPlayer.list.TryGetValue(localStatus.CarriedByPlayerId, out ClientPlayer carrier)
+                        && carrier != null && carrier.player != null)
+                    {
+                        Rigidbody rb = pm.GetComponent<Rigidbody>();
+                        Vector3 carryPos = ComputeSafeCarryPosition(
+                            carrier.player.transform.position,
+                            carrier.player.transform.forward,
+                            0.55f);
+                        if (rb != null)
+                        {
+                            rb.velocity = Vector3.zero;
+                            rb.position = Vector3.Lerp(rb.position, carryPos, Mathf.Clamp01(Time.deltaTime * 20f));
+                        }
+                        else
+                        {
+                            pm.transform.position = carryPos;
+                        }
+
+                        if (MoveCamera.Instance != null)
+                        {
+                            MoveCamera.Instance.vaultOffset = Vector3.zero;
+                        }
+                    }
+                    else if (MoveCamera.Instance != null)
+                    {
+                        MoveCamera.Instance.vaultOffset = new Vector3(0f, -0.75f, 0f);
+                    }
+                }
+                else
+                {
+                    bool carrying = localStatus != null && localStatus.CarryingPlayerId != 0;
+                    pm.moveSpeedFactor = carrying ? EvadeDownedSystem.CarrySpeedFactor : 1f;
+                    pm.jumpFactor = baseJump;
+                    if (MoveCamera.Instance != null)
+                    {
+                        MoveCamera.Instance.vaultOffset = Vector3.zero;
+                    }
+                }
+            }
+
+            // Standing player inputs: Q to carry / set down, hold E to revive.
+            bool canAct = started
+                && !stopped
+                && survival == EvadeSurvivalStatus.Standing
+                && !ClientPlayer.LocalPlayer.Dead
+                && !ClientPlayer.LocalPlayer.specting
+                && !NetworkManager.Instance.CantPlay();
+
+            if (!canAct)
+            {
+                if (_localHoldingRevive)
+                {
+                    _localHoldingRevive = false;
+                    EvadeNetworking.SendReviveHoldToServer(false);
+                }
+
+                return;
+            }
+
+            if (Input.GetKeyDown(KeyCode.Q))
+            {
+                EvadeNetworking.SendToggleCarryToServer();
+            }
+
+            bool holdingE = Input.GetKey(KeyCode.E);
+            if (holdingE != _localHoldingRevive)
+            {
+                _localHoldingRevive = holdingE;
+                _reviveRetryTimer = 0f;
+                EvadeNetworking.SendReviveHoldToServer(holdingE);
+            }
+            else if (holdingE)
+            {
+                _reviveRetryTimer += Time.deltaTime;
+                if (_reviveRetryTimer >= 0.25f)
+                {
+                    _reviveRetryTimer = 0f;
+                    EvadeNetworking.SendReviveHoldToServer(true);
+                }
+            }
+#endif
+        }
+
+        private void RestoreLocalMovementOverrides()
+        {
+#if !UNITY_SERVER
+            if (PlayerMovement.Instance != null)
+            {
+                PlayerMovement.Instance.moveSpeedFactor = 1f;
+                PlayerMovement.Instance.jumpFactor = PerkManager.Instance != null && PerkManager.Instance.HasPerk(Perk.Forg) ? 1.35f : 1f;
+            }
+
+            if (MoveCamera.Instance != null)
+            {
+                MoveCamera.Instance.vaultOffset = Vector3.zero;
+            }
+#endif
+        }
+
         private void UpdateClientRedProximityFilter()
         {
             if (_overlayUI == null)
@@ -581,9 +989,9 @@ namespace Evade
             }
 
             Vector3 viewerPos;
-            if (ClientPlayer.LocalPlayer != null && ClientPlayer.LocalPlayer.playerState != null && !ClientPlayer.LocalPlayer.IsSpecter)
+            if (ClientPlayer.LocalPlayer != null && ClientPlayer.LocalPlayer.player != null && !ClientPlayer.LocalPlayer.specting && !ClientPlayer.LocalPlayer.Dead)
             {
-                viewerPos = ClientPlayer.LocalPlayer.transform.position;
+                viewerPos = ClientPlayer.LocalPlayer.player.transform.position;
             }
             else if (ListenerManager.Instance != null && ListenerManager.Instance.cameraTransform != null)
             {
@@ -636,6 +1044,7 @@ namespace Evade
                     _overlayUI.SetBanner("SURVIVORS WIN!", new Color(0.28f, 1f, 0.45f, 1f));
                 }
 
+                _overlayUI.SetPrompt(string.Empty);
                 _overlayUI.SetStatus(string.Empty);
                 return;
             }
@@ -653,6 +1062,7 @@ namespace Evade
                     _overlayUI.SetBanner("EVADE — WAITING FOR ROUND", new Color(1f, 0.88f, 0.25f, 1f));
                 }
 
+                _overlayUI.SetPrompt(string.Empty);
                 _overlayUI.SetStatus(string.Empty);
                 return;
             }
@@ -662,6 +1072,91 @@ namespace Evade
                 _clientStandingCount,
                 _clientDownedCount,
                 _clientTotalParticipants));
+            _overlayUI.SetPrompt(BuildLocalInteractionPrompt());
+        }
+
+        private string BuildLocalInteractionPrompt()
+        {
+            if (NetworkManager.Instance == null || NetworkManager.Instance.Client == null || ClientPlayer.LocalPlayer == null)
+            {
+                return string.Empty;
+            }
+
+            ushort localId = NetworkManager.Instance.Client.Id;
+            _clientPlayerStatuses.TryGetValue(localId, out EvadeClientPlayerStatus localStatus);
+
+            if (localStatus != null)
+            {
+                if (localStatus.Status == EvadeSurvivalStatus.Eliminated)
+                {
+                    return "ELIMINATED (3RD DOWN) — SPECTATING UNTIL NEXT ROUND";
+                }
+
+                if (localStatus.Status == EvadeSurvivalStatus.Downed)
+                {
+                    int downsLeft = Mathf.Max(0, EvadeDownedSystem.MaxDownsBeforeElimination - localStatus.DownCount);
+                    if (localStatus.ReviveProgress > 0.01f)
+                    {
+                        int pct = Mathf.Clamp(Mathf.RoundToInt(localStatus.ReviveProgress * 100f), 0, 100);
+                        return $"BEING REVIVED... {pct}%";
+                    }
+
+                    if (localStatus.CarriedByPlayerId != 0)
+                    {
+                        return $"BEING CARRIED TO SAFETY  ({downsLeft} DOWN{(downsLeft == 1 ? string.Empty : "S")} LEFT)";
+                    }
+
+                    return $"DOWNED — CRAWL TO TEAMMATES  (DOWN {localStatus.DownCount}/{EvadeDownedSystem.MaxDownsBeforeElimination})";
+                }
+
+                if (localStatus.CarryingPlayerId != 0)
+                {
+                    return "[Q] SET DOWN TEAMMATE";
+                }
+            }
+
+            if (ClientPlayer.LocalPlayer.player == null)
+            {
+                return string.Empty;
+            }
+
+            Vector3 localPos = ClientPlayer.LocalPlayer.player.transform.position;
+            EvadeClientPlayerStatus nearestDowned = null;
+            float nearestDist = EvadeDownedSystem.InteractRange;
+
+            foreach (KeyValuePair<ushort, EvadeClientPlayerStatus> kv in _clientPlayerStatuses)
+            {
+                EvadeClientPlayerStatus other = kv.Value;
+                if (other == null || other.PlayerId == localId || other.Status != EvadeSurvivalStatus.Downed || other.CarriedByPlayerId != 0)
+                {
+                    continue;
+                }
+
+                if (!ClientPlayer.list.TryGetValue(other.PlayerId, out ClientPlayer cp) || cp == null || cp.player == null)
+                {
+                    continue;
+                }
+
+                float d = Vector3.Distance(localPos, cp.player.transform.position);
+                if (d <= nearestDist)
+                {
+                    nearestDist = d;
+                    nearestDowned = other;
+                }
+            }
+
+            if (nearestDowned == null)
+            {
+                return string.Empty;
+            }
+
+            if (nearestDowned.ReviveProgress > 0.01f)
+            {
+                int pct = Mathf.Clamp(Mathf.RoundToInt(nearestDowned.ReviveProgress * 100f), 0, 100);
+                return $"REVIVING TEAMMATE... {pct}%  (HOLD [E])";
+            }
+
+            return "[HOLD E] REVIVE   |   [Q] CARRY";
         }
 
         private List<Vector3> SelectChaserSpawnPositions(int count)
@@ -713,6 +1208,34 @@ namespace Evade
             return result;
         }
 
+        private static Vector3 ComputeSafeCarryPosition(Vector3 carrierPosition, Vector3 carrierForward, float verticalOffset)
+        {
+            if (_worldObstacleMask < 0)
+            {
+                _worldObstacleMask = LayerMask.GetMask("Default", "Ground", "Grapple");
+            }
+
+            Vector3 flatForward = new Vector3(carrierForward.x, 0f, carrierForward.z);
+            if (flatForward.sqrMagnitude < 0.0001f)
+            {
+                flatForward = Vector3.forward;
+            }
+            else
+            {
+                flatForward.Normalize();
+            }
+
+            const float desiredForward = 0.9f;
+            float clampedForward = desiredForward;
+            Vector3 origin = carrierPosition + Vector3.up * 0.8f;
+            if (Physics.Raycast(origin, flatForward, out RaycastHit hit, desiredForward + 0.35f, _worldObstacleMask, QueryTriggerInteraction.Ignore))
+            {
+                clampedForward = Mathf.Max(0f, hit.distance - 0.35f);
+            }
+
+            return carrierPosition + flatForward * clampedForward + Vector3.up * verticalOffset;
+        }
+
         private static float MinDistanceToAnyPlayer(Vector3 point)
         {
             if (ServerPlayer.list == null || ServerPlayer.list.Count == 0)
@@ -723,12 +1246,12 @@ namespace Evade
             float minDist = float.MaxValue;
             foreach (ServerPlayer player in ServerPlayer.list.Values)
             {
-                if (player == null)
+                if (player == null || player.PlayerTransform == null)
                 {
                     continue;
                 }
 
-                float d = Vector3.Distance(point, player.transform.position);
+                float d = Vector3.Distance(point, player.PlayerTransform.position);
                 if (d < minDist)
                 {
                     minDist = d;

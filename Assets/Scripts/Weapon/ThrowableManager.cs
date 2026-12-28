@@ -173,7 +173,7 @@ namespace Weapon
 
         private void ThrowTactical(InputAction.CallbackContext obj)
         {
-            if (NetworkManager.ClientGameMode == GameMode.KnifeFlight || TabHolder.Instance != null) return;
+            if (NetworkManager.ClientGameMode == GameMode.KnifeFlight || NetworkManager.ClientGameMode == GameMode.Evade || TabHolder.Instance != null) return;
             if (!_currentPlayer.selfControlled) return;
             if (NetworkManager.Instance.CantPlay() || NetworkManager.Instance.CheckMultiplayerGameModeStarted() || _currentPlayer.Health <= 0 || !IsThrowing) return;
             if (TacticalThrowCount <= 0 && NetworkManager.ClientGameMode != GameMode.SpecialGameMode) return;
@@ -206,7 +206,7 @@ namespace Weapon
 
         private void ThrowStart(InputAction.CallbackContext obj)
         {
-            if (NetworkManager.ClientGameMode == GameMode.KnifeFlight || TabHolder.Instance != null) return;
+            if (NetworkManager.ClientGameMode == GameMode.KnifeFlight || NetworkManager.ClientGameMode == GameMode.Evade || TabHolder.Instance != null) return;
             if (!_currentPlayer.selfControlled) return;
 
             if (NetworkManager.Instance.CantPlay() || TacticalThrowCount <= 0 || NetworkManager.Instance.CheckMultiplayerGameModeStarted() || _currentPlayer.Health <= 0) return;

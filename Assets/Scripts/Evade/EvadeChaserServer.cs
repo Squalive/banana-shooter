@@ -163,12 +163,13 @@ namespace Evade
             if (Brain.State == EvadeChaserState.Chase && Brain.HasTarget)
             {
                 if (ServerPlayer.list.TryGetValue(Brain.TargetPlayerId, out ServerPlayer targetPlayer)
-                    && targetPlayer != null)
+                    && targetPlayer != null
+                    && targetPlayer.PlayerTransform != null)
                 {
                     if (_destinationTimer <= 0f)
                     {
                         _destinationTimer = DestinationUpdateInterval;
-                        Vector3 targetPos = targetPlayer.transform.position;
+                        Vector3 targetPos = targetPlayer.PlayerTransform.position;
                         if (NavMesh.SamplePosition(targetPos, out NavMeshHit targetHit, 4f, NavMesh.AllAreas))
                         {
                             _agent.SetDestination(targetHit.position);
@@ -220,18 +221,18 @@ namespace Evade
             foreach (KeyValuePair<ushort, ServerPlayer> kv in ServerPlayer.list)
             {
                 ServerPlayer player = kv.Value;
-                if (player == null)
+                if (player == null || player.PlayerTransform == null)
                 {
                     continue;
                 }
 
-                bool targetable = !player.IsSpecter && !player.isDead && player.health > 0;
+                bool targetable = !player.specting && !player.Dead && player.Health > 0;
                 if (targetable && canTargetPlayer != null)
                 {
                     targetable = canTargetPlayer(kv.Key);
                 }
 
-                Vector3 playerPos = player.transform.position;
+                Vector3 playerPos = player.PlayerTransform.position;
                 float distance = Vector3.Distance(transform.position, playerPos);
                 bool hasLos = false;
 

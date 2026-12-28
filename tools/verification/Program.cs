@@ -256,6 +256,10 @@ partial class Program
             EvadeTests.RunCheckpoint3(root);
             return Task.CompletedTask;
         });
+        await Test("Evade checkpoint 4: downed/crawl, Q carry/set down, hold E revive and 3rd-down elimination", () => {
+            EvadeTests.RunCheckpoint4(root);
+            return Task.CompletedTask;
+        });
     }
     static async Task Test(string name, Func<Task> test)
     {

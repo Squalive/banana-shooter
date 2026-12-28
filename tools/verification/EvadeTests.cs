@@ -196,6 +196,95 @@ static class EvadeTests
         Assert(EvadeRoundLogic.FormatAliveStatus(2, 1, 4) == "ALIVE: 2/4  |  DOWNED: 1", "unexpected downed status format");
     }
 
+    public static void RunCheckpoint4(DirectoryInfo repoRoot)
+    {
+        var sys = new EvadeDownedSystem();
+        sys.EnsurePlayer(1);
+        sys.EnsurePlayer(2);
+        sys.EnsurePlayer(3);
+
+        var closePositions = new[]
+        {
+            new EvadePlayerPosition(1, 0f, 0f, 0f),
+            new EvadePlayerPosition(2, 1.5f, 0f, 0f),
+            new EvadePlayerPosition(3, 12f, 0f, 0f),
+        };
+
+        // 1. Contact downs instead of kills (1st down -> Downed, DownCount == 1)
+        EvadeDownOutcome d1 = sys.TryDownPlayer(1, out EvadePlayerDownState p1);
+        Assert(d1 == EvadeDownOutcome.Downed && p1.IsDowned && p1.DownCount == 1,
+            "1st contact must down player instead of killing");
+        Assert(EvadeDownedSystem.CrawlSpeedFactor > 0.1f && EvadeDownedSystem.CrawlSpeedFactor < 0.4f,
+            "crawl speed factor must be slow crawl");
+
+        // Downed player cannot be downed again while already downed
+        Assert(sys.TryDownPlayer(1, out _) == EvadeDownOutcome.Ignored,
+            "already downed player must ignore additional chaser contact");
+
+        // 2. Q carry picks up nearby downed teammate; Q again sets them down
+        Assert(sys.TryToggleCarry(2, closePositions, out ushort carriedId, out bool carrying)
+            && carriedId == 1 && carrying, "Q must pick up nearby downed teammate");
+        Assert(sys.TryGetState(2, out EvadePlayerDownState p2) && p2.CarryingPlayerId == 1 && p1.CarriedByPlayerId == 2,
+            "carry links must be symmetric");
+
+        // Player 3 too far away cannot pick up already-carried player
+        Assert(!sys.TryToggleCarry(3, closePositions, out _, out _),
+            "far/already-carried target must not be picked up");
+
+        // Q again sets down
+        Assert(sys.TryToggleCarry(2, closePositions, out ushort droppedId, out bool stillCarrying)
+            && droppedId == 1 && !stillCarrying, "Q again must set down carried teammate");
+        Assert(p2.CarryingPlayerId == 0 && p1.CarriedByPlayerId == 0 && p1.IsDowned,
+            "set down must clear carry links while keeping player downed");
+
+        // 3. Hold E revive progresses over 3 seconds and cancels if released early
+        Assert(sys.SetReviveHold(2, true, closePositions), "holding E near downed teammate must start revive");
+        var revived = new List<ushort>();
+        var changed = new List<ushort>();
+        sys.Tick(1.5f, closePositions, revived, changed);
+        Assert(revived.Count == 0 && p1.ReviveProgress >= 0.49f && p1.ReviveProgress <= 0.51f,
+            $"halfway revive progress expected ~0.5, got {p1.ReviveProgress}");
+
+        // Releasing E cancels revive and resets progress
+        Assert(sys.SetReviveHold(2, false, closePositions), "releasing E must cancel revive");
+        Assert(p1.ReviveProgress == 0f && p1.IsDowned, "canceling revive must reset progress");
+
+        // Hold E for full duration completes revive and grants post-revive grace
+        Assert(sys.SetReviveHold(2, true, closePositions), "restarting revive must succeed");
+        sys.Tick(3.1f, closePositions, revived, changed);
+        Assert(revived.Count == 1 && revived[0] == 1 && p1.IsStanding && p1.PostReviveGraceRemaining > 0f,
+            "holding E for full duration must revive player with brief grace window");
+        Assert(sys.TryDownPlayer(1, out _) == EvadeDownOutcome.Ignored,
+            "post-revive grace must prevent instant re-down");
+
+        // 4. Advance past grace -> 2nd down -> carry -> carrier gets downed (auto-drops!) -> revive -> 3rd down eliminates
+        sys.Tick(2.5f, closePositions, revived, changed);
+        EvadeDownOutcome d2 = sys.TryDownPlayer(1, out _);
+        Assert(d2 == EvadeDownOutcome.Downed && p1.DownCount == 2, "2nd down must still allow crawl/revive");
+
+        Assert(sys.TryToggleCarry(2, closePositions, out _, out bool nowCarrying2) && nowCarrying2, "carry before drop test");
+        Assert(sys.TryDownPlayer(2, out _) == EvadeDownOutcome.Downed, "carrier can be downed");
+        Assert(p2.CarryingPlayerId == 0 && p1.CarriedByPlayerId == 0, "downing carrier must automatically set carried player down");
+
+        // Player 3 moves closest to player 1 and revives player 1
+        var p3Close = new[]
+        {
+            new EvadePlayerPosition(1, 0f, 0f, 0f),
+            new EvadePlayerPosition(2, 2.5f, 0f, 0f),
+            new EvadePlayerPosition(3, -0.5f, 0f, 0f),
+        };
+        revived.Clear();
+        Assert(sys.SetReviveHold(3, true, p3Close), "player 3 should start reviving player 1");
+        sys.Tick(3.1f, p3Close, revived, changed);
+        Assert(revived.Contains(1) && p1.IsStanding, "player 1 should be standing after 2nd revive");
+
+        // Expire grace and take 3rd down -> ELIMINATED for the round!
+        sys.Tick(2.5f, p3Close, revived, changed);
+        EvadeDownOutcome d3 = sys.TryDownPlayer(1, out _);
+        Assert(d3 == EvadeDownOutcome.Eliminated && p1.IsEliminated && p1.DownCount == 3 && sys.IsEliminated(1),
+            "3rd down must eliminate player for the round");
+    }
+
     private static void VerifyMetaFiles(string rootDir, HashSet<string> seenGuids)
     {
         foreach (string entry in Directory.EnumerateFileSystemEntries(rootDir, "*", SearchOption.AllDirectories))

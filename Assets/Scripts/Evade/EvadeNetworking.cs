@@ -146,6 +146,64 @@ namespace Evade
             return msg;
         }
 
+        public static void SendPlayerStateToAll(EvadePlayerDownState state)
+        {
+            if (state == null || NetworkServerManager.Instance == null || NetworkServerManager.Instance.Server == null)
+            {
+                return;
+            }
+
+            NetworkServerManager.Instance.Server.SendToAll(BuildPlayerStateMessage(state));
+        }
+
+        public static void SendPlayerStateToClient(ushort toClient, EvadePlayerDownState state)
+        {
+            if (state == null || NetworkServerManager.Instance == null || NetworkServerManager.Instance.Server == null)
+            {
+                return;
+            }
+
+            NetworkServerManager.Instance.Server.Send(BuildPlayerStateMessage(state), toClient);
+        }
+
+        private static Message BuildPlayerStateMessage(EvadePlayerDownState state)
+        {
+            Message msg = Message.Create(MessageSendMode.Reliable, (ushort)ServerToClientId.EvadeSync);
+            msg.AddByte((byte)EvadeSyncOpcode.PlayerState);
+            msg.AddUShort(state.PlayerId);
+            msg.AddByte((byte)state.Status);
+            msg.AddByte((byte)Mathf.Clamp(state.DownCount, 0, 255));
+            msg.AddUShort(state.CarriedByPlayerId);
+            msg.AddUShort(state.CarryingPlayerId);
+            msg.AddFloat(state.ReviveProgress);
+            return msg;
+        }
+
+        public static void SendToggleCarryToServer()
+        {
+            if (NetworkManager.Instance == null || NetworkManager.Instance.Client == null || !NetworkManager.Instance.Client.IsConnected)
+            {
+                return;
+            }
+
+            Message msg = Message.Create(MessageSendMode.Reliable, (ushort)ClientToServerId.EvadeAction);
+            msg.AddByte((byte)EvadeActionOpcode.ToggleCarry);
+            NetworkManager.Instance.Client.Send(msg);
+        }
+
+        public static void SendReviveHoldToServer(bool holding)
+        {
+            if (NetworkManager.Instance == null || NetworkManager.Instance.Client == null || !NetworkManager.Instance.Client.IsConnected)
+            {
+                return;
+            }
+
+            Message msg = Message.Create(MessageSendMode.Reliable, (ushort)ClientToServerId.EvadeAction);
+            msg.AddByte((byte)EvadeActionOpcode.SetReviveHold);
+            msg.AddBool(holding);
+            NetworkManager.Instance.Client.Send(msg);
+        }
+
         private static Message BuildChaserSpawnMessage(ushort chaserId, byte variantIndex, Vector3 position)
         {
             Message msg = Message.Create(MessageSendMode.Reliable, (ushort)ServerToClientId.EvadeSync);

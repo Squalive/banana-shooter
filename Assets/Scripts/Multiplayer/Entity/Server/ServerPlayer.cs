@@ -586,6 +586,8 @@ namespace Multiplayer.Entity.Server
         [MessageHandler((ushort)ClientToServerId.Respawn, NetworkServerManager.PlayerHostedDemoMessageHandlerGroupId)]
         private static void PlayerRespawn(ushort fromClient, Message message)
         {
+            if (NetworkServerManager.ServerGameMode == GameMode.Evade && Evade.EvadeMode.IsPlayerEliminatedForRound(fromClient))
+                return;
             if (list.ContainsKey(fromClient))
             {
                 if (list[fromClient].Dead)
@@ -605,7 +607,7 @@ namespace Multiplayer.Entity.Server
         [MessageHandler((ushort)ClientToServerId.ThrowObj, NetworkServerManager.PlayerHostedDemoMessageHandlerGroupId)]
         private static void ThrowObj(ushort fromClient, Message message)
         {
-            if (NetworkServerManager.ServerGameMode == GameMode.KnifeFlight) return;
+            if (NetworkServerManager.ServerGameMode == GameMode.KnifeFlight || NetworkServerManager.ServerGameMode == GameMode.Evade) return;
             if (list.TryGetValue(fromClient, out var player))
             {
                 if (player.Dead) return;
@@ -1464,6 +1466,7 @@ namespace Multiplayer.Entity.Server
 
         public bool CanDamage(ushort attacker, DamageType damageType)
         {
+            if (NetworkServerManager.ServerGameMode == GameMode.Evade && damageType != DamageType.Void) return false;
             if (NetworkServerManager.ServerGameMode == GameMode.Infected &&
                 (!NetworkServerManager.Instance.game.GetComponent<Infected>().infected ||
                 (damageType == DamageType.Player && !((IPlayerServer)NetworkServerManager.Entity.Entities[attacker]).IsInfected && !IsInfected))) return false;
@@ -1786,6 +1789,7 @@ namespace Multiplayer.Entity.Server
         public void Respawn()
         {
             if (!Dead || specting || Eliminated) return;
+            if (NetworkServerManager.ServerGameMode == GameMode.Evade && Evade.EvadeMode.IsPlayerEliminatedForRound(Id)) return;
             CancelInvoke(nameof(Respawn));
             invincible = true;
             Invoke(nameof(DisableInvincible), 3f);

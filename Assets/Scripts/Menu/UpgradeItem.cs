@@ -34,6 +34,7 @@ namespace Menu
         public void Upgrade(InputAction.CallbackContext ctx)
         {
             if (!GameManager.Instance.CanInput()) return;
+            if (NetworkManager.ClientGameMode == GameMode.Evade) return;
             if (InfectedHand.Instance.isInfected) return;
             string upgradeKey = GameManager.Instance.upgrades[index];
             uint i = 0;
