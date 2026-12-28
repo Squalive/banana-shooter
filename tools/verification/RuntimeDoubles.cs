@@ -150,6 +150,7 @@ namespace Riptide
 }
 namespace Multiplayer
 {
+    public enum GameMode { None = 0, Brawl = 7, Evade = 17 }
     public enum ServerToClientId { Shoot }
     public enum ClientToServerId { Shoot }
     public class FakeServer
@@ -162,6 +163,7 @@ namespace Multiplayer
     public class NetworkServerManager
     {
         public const byte PlayerHostedDemoMessageHandlerGroupId = 255;
+        public static GameMode ServerGameMode = GameMode.None;
         public static NetworkServerManager Instance = new NetworkServerManager();
         public static NetworkServerManager Iinstance => Instance;
         public FakeServer Server = new FakeServer();

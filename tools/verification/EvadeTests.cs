@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Evade;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 static class EvadeTests
 {
@@ -37,10 +39,14 @@ static class EvadeTests
         string protocolSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Multiplayer", "NetworkProtocol.cs"));
         Assert(protocolSrc.Contains("public const int Version = 2;"), "NetworkProtocol.Version must remain 2");
 
-        // 4. Placeholder vote icon asset exists under Assets/Resources/Evade and all Evade files have unique .meta GUIDs
+        // 4. Placeholder vote icon asset exists under Assets/Resources/Evade as RGBA PNG and all Evade files have unique .meta GUIDs
         string resourcesEvade = Path.Combine(repoRoot.FullName, "Assets", "Resources", "Evade");
         string scriptsEvade = Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Evade");
-        Assert(File.Exists(Path.Combine(resourcesEvade, "VoteIcon.bmp")), "missing VoteIcon.bmp placeholder");
+        string voteIconPath = Path.Combine(resourcesEvade, "VoteIcon.png");
+        Assert(File.Exists(voteIconPath), "missing VoteIcon.png placeholder");
+        VerifyRgbaPng(voteIconPath);
+        Assert(Directory.GetFiles(resourcesEvade, "*.bmp", SearchOption.AllDirectories).Length == 0,
+            "legacy .bmp placeholder files must be replaced with RGBA .png files");
         Assert(File.Exists(Path.Combine(resourcesEvade, "README.txt")), "missing Assets/Resources/Evade/README.txt");
 
         var seenGuids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -126,10 +132,14 @@ static class EvadeTests
         Assert(alphaNear > 0.25f && alphaNear <= EvadeProximityMath.MaxTotalAlpha,
             $"near overlay alpha out of range: {alphaNear}");
 
-        // 5. Placeholder chaser BMP assets exist in Assets/Resources/Evade/Chasers
+        // 5. Placeholder chaser RGBA PNG assets exist in Assets/Resources/Evade/Chasers
         string chasersDir = Path.Combine(repoRoot.FullName, "Assets", "Resources", "Evade", "Chasers");
-        string[] chaserFiles = Directory.GetFiles(chasersDir, "*.bmp");
-        Assert(chaserFiles.Length >= 4, $"expected at least 4 placeholder chaser images, found {chaserFiles.Length}");
+        string[] chaserFiles = Directory.GetFiles(chasersDir, "*.png");
+        Assert(chaserFiles.Length >= 4, $"expected at least 4 placeholder chaser PNG images, found {chaserFiles.Length}");
+        foreach (string pngPath in chaserFiles)
+        {
+            VerifyRgbaPng(pngPath);
+        }
         Assert(File.Exists(Path.Combine(repoRoot.FullName, "Assets", "Resources", "Evade", "Audio", "README.txt")),
             "missing Assets/Resources/Evade/Audio/README.txt");
     }
@@ -357,6 +367,256 @@ static class EvadeTests
         string grapplingSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Grappling.cs"));
         Assert(grapplingSrc.Contains("IsLocalPlayerDownedOrCarried"),
             "Grappling.cs must keep grapple active while standing in Evade and only block while downed");
+    }
+
+    public static void RunDisconnectAndEdgeCaseTests()
+    {
+        var positions = new[]
+        {
+            new EvadePlayerPosition(1, 0f, 0f, 0f),
+            new EvadePlayerPosition(2, 1.0f, 0f, 0f),
+            new EvadePlayerPosition(3, 1.4f, 0f, 0f),
+            new EvadePlayerPosition(4, 1.8f, 0f, 0f),
+        };
+        var affected = new List<ushort>();
+        var revived = new List<ushort>();
+        var changed = new List<ushort>();
+
+        // 1. Carrier disconnects mid-carry -> carried player is released and reported in affectedPlayers
+        var sys = new EvadeDownedSystem();
+        sys.EnsurePlayer(1);
+        sys.EnsurePlayer(2);
+        sys.EnsurePlayer(3);
+        Assert(sys.TryDownPlayer(1, out EvadePlayerDownState p1) == EvadeDownOutcome.Downed, "setup down failed");
+        Assert(sys.TryToggleCarry(2, positions, out ushort cId, out bool carrying) && cId == 1 && carrying, "carry start failed");
+        Assert(sys.IsBeingCarried(1), "IsBeingCarried must be true while carried");
+
+        affected.Clear();
+        sys.HandleDisconnect(2, affected);
+        Assert(!sys.IsBeingCarried(1) && p1.CarriedByPlayerId == 0 && p1.IsDowned, "disconnecting carrier must drop carried player cleanly");
+        Assert(affected.Contains(1), "dropped player must be reported in affectedPlayers for network broadcast");
+
+        // Another teammate can now carry or revive the dropped player
+        Assert(sys.TryToggleCarry(3, positions, out ushort cId2, out bool carrying2) && cId2 == 1 && carrying2,
+            "another teammate must be able to pick up dropped player after carrier disconnects");
+
+        // 2. Carried player disconnects mid-carry -> carrier is freed and reported in affectedPlayers
+        affected.Clear();
+        sys.HandleDisconnect(1, affected);
+        Assert(sys.TryGetState(3, out EvadePlayerDownState p3) && p3.CarryingPlayerId == 0,
+            "disconnecting carried player must clear carrier's CarryingPlayerId");
+        Assert(affected.Contains(3), "freed carrier must be reported in affectedPlayers");
+
+        // 3. Releasing E returns affectedTargetId so server resets client progress bar
+        sys.EnsurePlayer(10);
+        sys.EnsurePlayer(11);
+        sys.EnsurePlayer(12);
+        var revPositions = new[]
+        {
+            new EvadePlayerPosition(10, 0f, 0f, 0f),
+            new EvadePlayerPosition(11, 1.0f, 0f, 0f),
+            new EvadePlayerPosition(12, 1.2f, 0f, 0f),
+        };
+        Assert(sys.TryDownPlayer(10, out EvadePlayerDownState p10) == EvadeDownOutcome.Downed, "p10 down failed");
+        Assert(sys.SetReviveHold(11, true, revPositions, out ushort startedTarget) && startedTarget == 10, "revive start failed");
+        sys.Tick(1.2f, revPositions, revived, changed);
+        Assert(p10.ReviveProgress > 0.35f, "revive progress did not advance");
+        Assert(sys.SetReviveHold(11, false, revPositions, out ushort canceledTarget) && canceledTarget == 10,
+            "releasing E must return canceled target ID for broadcast");
+        Assert(p10.ReviveProgress == 0f, "revive progress must reset on release");
+
+        // 4. Chaser downing an active reviver cancels revive and reports target in affectedPlayers
+        Assert(sys.SetReviveHold(11, true, revPositions, out _), "revive restart failed");
+        sys.Tick(1.0f, revPositions, revived, changed);
+        affected.Clear();
+        Assert(sys.TryDownPlayer(11, out _, affected) == EvadeDownOutcome.Downed, "downing reviver failed");
+        Assert(p10.ReviveProgress == 0f && affected.Contains(10),
+            "downing reviver must reset target revive progress and report target in affectedPlayers");
+
+        // 5. Picking up a downed player being revived by a 3rd player cancels that revive and reports the 3rd player
+        sys.EnsurePlayer(13);
+        var fourPos = new[]
+        {
+            new EvadePlayerPosition(10, 0f, 0f, 0f),
+            new EvadePlayerPosition(12, 1.0f, 0f, 0f),
+            new EvadePlayerPosition(13, 1.1f, 0f, 0f),
+        };
+        Assert(sys.SetReviveHold(12, true, fourPos, out _), "p12 revive start failed");
+        sys.Tick(1.0f, fourPos, revived, changed);
+        affected.Clear();
+        Assert(sys.TryToggleCarry(13, fourPos, out ushort pickedUp, out bool nowCarrying, affected) && pickedUp == 10 && nowCarrying,
+            "p13 carry should pick up p10");
+        Assert(p10.ReviveProgress == 0f && affected.Contains(12)
+            && sys.TryGetState(12, out EvadePlayerDownState p12) && p12.RevivingTargetId == 0,
+            "picking up a player being revived must cancel the reviver and report them in affectedPlayers");
+
+        // 6. Void death (ForceEliminate) and entering spectator (SetSpectating) mid-carry release carried partner
+        affected.Clear();
+        sys.ForceEliminate(13, affected);
+        Assert(p10.CarriedByPlayerId == 0 && affected.Contains(10) && sys.IsEliminated(13),
+            "ForceEliminate on carrier must release carried player");
+
+        Assert(sys.TryToggleCarry(12, fourPos, out ushort pickedUp2, out bool nowCarrying2) && pickedUp2 == 10 && nowCarrying2,
+            "p12 carry failed");
+        affected.Clear();
+        EvadePlayerDownState specState = sys.SetSpectating(12, affected);
+        Assert(specState.Status == EvadeSurvivalStatus.Spectating && p10.CarriedByPlayerId == 0 && affected.Contains(10),
+            "SetSpectating on carrier must release carried player and set Spectating status");
+
+        // 7. Spectators do not count as active participants or trigger false early all-out wipes
+        var specRound = new EvadeRoundLogic();
+        specRound.BeginRound(1, 180f, new ushort[] { 1, 2 });
+        specRound.SetPlayerStatus(1, EvadeSurvivalStatus.Spectating, 0);
+        specRound.SetPlayerStatus(2, EvadeSurvivalStatus.Spectating, 0);
+        Assert(specRound.ActiveParticipantCount() == 0, "spectators must not count toward ActiveParticipantCount");
+        Assert(!specRound.Tick(5f), "all-spectating lobby must not falsely end early as AllOut");
+
+        // 8. NaN / Infinity / negative inputs cannot corrupt state machines
+        Assert(!specRound.Tick(float.NaN) && !specRound.Tick(float.PositiveInfinity) && !specRound.Tick(-10f),
+            "EvadeRoundLogic.Tick must ignore non-finite and negative deltaTime");
+        var brain = new EvadeChaserBrain();
+        brain.TriggerStagger(float.NaN);
+        Assert(brain.State == EvadeChaserState.Wander, "NaN stagger must be ignored");
+        brain.Update(float.NaN, new[] { new EvadeChaserCandidate(1, float.NaN, true, true) }, false, out _);
+        Assert(brain.State == EvadeChaserState.Wander && !brain.HasTarget, "NaN candidate distance must not trigger Chase");
+        Assert(brain.GetMoveSpeed(float.NaN) > 0f, "NaN speed multiplier must fall back to 1f");
+        List<EvadeShoveHit> badHits = EvadeKnockbackSystem.EvaluateShoveHits(
+            float.NaN, 0f, 0f, 0f, 1f, new[] { new EvadeShoveTarget(1, 0f, 0f, 2f) });
+        Assert(badHits.Count == 0, "NaN actor origin must return 0 shove hits");
+        List<EvadeShoveHit> badTargetHits = EvadeKnockbackSystem.EvaluateShoveHits(
+            0f, 0f, 0f, float.NaN, float.NaN,
+            new[] { new EvadeShoveTarget(1, float.PositiveInfinity, 0f, 2f), new EvadeShoveTarget(2, 0f, 0f, 1.5f) });
+        Assert(badTargetHits.Count == 1 && badTargetHits[0].ChaserId == 2,
+            "non-finite target skipped while valid close target still hit safely");
+    }
+
+    public static void RunUnityRuntimeAndProtocolAudit(DirectoryInfo repoRoot)
+    {
+        string evadeDir = Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Evade");
+        string chaserServerSrc = File.ReadAllText(Path.Combine(evadeDir, "EvadeChaserServer.cs"));
+        string chaserVisualSrc = File.ReadAllText(Path.Combine(evadeDir, "EvadeChaserVisual.cs"));
+        string specialFxSrc = File.ReadAllText(Path.Combine(evadeDir, "EvadeSpecialEffects.cs"));
+        string networkingSrc = File.ReadAllText(Path.Combine(evadeDir, "EvadeNetworking.cs"));
+        string evadeModeSrc = File.ReadAllText(Path.Combine(evadeDir, "EvadeMode.cs"));
+        string serverPlayerSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Multiplayer", "Entity", "Server", "ServerPlayer.cs"));
+        string clientPlayerSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Multiplayer", "Entity", "Client", "ClientPlayer.cs"));
+        string nsmSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Multiplayer", "NetworkServerManager.cs"));
+        string localWeaponSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Weapon", "LocalWeaponManager.cs"));
+        string throwableSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Weapon", "ThrowableManager.cs"));
+        string powerMenuSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "PowerInGameMenu.cs"));
+        string gameStartSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Menu", "GameStart.cs"));
+        string gameModeTipSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Menu", "GameModeTip.cs"));
+        string graphicsSettings = File.ReadAllText(Path.Combine(repoRoot.FullName, "ProjectSettings", "GraphicsSettings.asset"));
+
+        // 1. NavMesh-less map fallback exists in both EvadeChaserServer and EvadeMode spawn selection
+        Assert(chaserServerSrc.Contains("_useNavMesh") && chaserServerSrc.Contains("SteerDirectlyToward") && chaserServerSrc.Contains("ProjectToGround"),
+            "EvadeChaserServer must support direct-steering fallback on NavMesh-less maps");
+        Assert(evadeModeSrc.Contains("rawSpawns"),
+            "EvadeMode.SelectChaserSpawnPositions must fall back to raw map spawns on NavMesh-less maps");
+
+        // 2. URP 12.1.15 shader availability, transparency setup, custom 3D audio rolloff, and flicker light
+        Assert(graphicsSettings.Contains("fileID: 10753"),
+            "ProjectSettings/GraphicsSettings.asset must keep Sprites/Default (10753) in m_AlwaysIncludedShaders");
+        Assert(chaserVisualSrc.Contains("Shader.Find(\"Sprites/Default\")")
+            && chaserVisualSrc.Contains("Universal Render Pipeline/Unlit")
+            && chaserVisualSrc.Contains("_SURFACE_TYPE_TRANSPARENT")
+            && chaserVisualSrc.Contains("if (shader != null)"),
+            "EvadeChaserVisual must safely configure URP 12.1 transparency and guard null shaders");
+        Assert(chaserVisualSrc.Contains("AudioRolloffMode.Custom")
+            && chaserVisualSrc.Contains("new Keyframe(1f, 0f)")
+            && chaserVisualSrc.Contains("_audioSource.Stop();"),
+            "EvadeChaserVisual must decay 3D audio cleanly to 0 at maxDistance and stop on destroy");
+        Assert(chaserVisualSrc.Contains("BuildFlickerLight") && chaserVisualSrc.Contains("LightType.Point"),
+            "EvadeChaserVisual must include flickering horror point light");
+
+        // 3. Special effects restore baseline cleanly and never dim chaser lights
+        Assert(specialFxSrc.Contains("_capturedBaseline = false;")
+            && specialFxSrc.Contains("GetComponentInParent<EvadeChaserVisual>()"),
+            "EvadeSpecialEffects must reset baseline on RestoreAll and skip chaser flicker lights");
+
+        // 4. Late-join snapshot sent after InitNetwork (InitRound/PlayerSpawn) and carried movement guarded
+        int initCaseIdx = serverPlayerSrc.IndexOf("case RequestDataType.Init:", StringComparison.Ordinal);
+        int initRoundCaseIdx = serverPlayerSrc.IndexOf("case RequestDataType.InitRound:", StringComparison.Ordinal);
+        Assert(initCaseIdx > 0 && initRoundCaseIdx > initCaseIdx, "RequestData cases missing in ServerPlayer.cs");
+        string initCaseBody = serverPlayerSrc.Substring(initCaseIdx, initRoundCaseIdx - initCaseIdx);
+        Assert(!initCaseBody.Contains("SendLateJoinSnapshot"),
+            "SendLateJoinSnapshot must NOT be called in RequestDataType.Init (before EvadeMode is instantiated)");
+        Assert(serverPlayerSrc.Substring(initRoundCaseIdx).Contains("SendLateJoinSnapshot"),
+            "SendLateJoinSnapshot must be called in RequestDataType.InitRound");
+        Assert(serverPlayerSrc.Contains("IsPlayerBeingCarriedServer"),
+            "ServerPlayer.PlayerMovement must avoid overwriting position of carried players");
+        Assert(nsmSrc.Contains("EvadeMode.ResetSessionState()"),
+            "NetworkServerManager.ResetProperties must reset Evade session round counter");
+
+        // 5. Mode switching UI cleanup & clean 3rd-down elimination camera
+        Assert(gameStartSrc.Contains("GameMode.Evade") && gameStartSrc.Contains("RestoreLocalization"),
+            "GameStart must handle Evade icon/title and restore localization for other modes");
+        Assert(gameModeTipSrc.Contains("GameMode.Evade") && gameModeTipSrc.Contains("RestoreLocalization"),
+            "GameModeTip must handle Evade description and restore localization for other modes");
+        Assert(clientPlayerSrc.Contains("NetworkManager.ClientGameMode == GameMode.Evade")
+            && clientPlayerSrc.Contains("\"Nextbot\""),
+            "ClientPlayer must show Nextbot killfeed and invoke DeadCamera cleanly on Evade elimination");
+        Assert(localWeaponSrc.Contains("GameMode.Evade")
+            && throwableSrc.Contains("NetworkManager.ClientGameMode != GameMode.Evade")
+            && powerMenuSrc.Contains("GameMode.Evade"),
+            "LocalWeaponManager, ThrowableManager, and PowerInGameMenu must cleanly disable guns/throwables/powers in Evade");
+
+        // 6. Packet opcode read/write symmetry across EvadeNetworking.cs and EvadeMode.cs
+        foreach (string syncOpcode in new[]
+        {
+            "ChaserSpawn", "ChaserPositions", "ChaserDespawn",
+            "RoundMeta", "PlayerState", "KnockbackEffect", "PlayerRemoved",
+        })
+        {
+            Assert(networkingSrc.Contains($"EvadeSyncOpcode.{syncOpcode}"),
+                $"EvadeNetworking missing writer for EvadeSyncOpcode.{syncOpcode}");
+            Assert(evadeModeSrc.Contains($"case EvadeSyncOpcode.{syncOpcode}:"),
+                $"EvadeMode missing reader for EvadeSyncOpcode.{syncOpcode}");
+        }
+
+        foreach (string actionOpcode in new[] { "ToggleCarry", "SetReviveHold", "ShoveChaser" })
+        {
+            Assert(networkingSrc.Contains($"EvadeActionOpcode.{actionOpcode}"),
+                $"EvadeNetworking missing writer for EvadeActionOpcode.{actionOpcode}");
+            Assert(evadeModeSrc.Contains($"case EvadeActionOpcode.{actionOpcode}:"),
+                $"EvadeMode missing reader for EvadeActionOpcode.{actionOpcode}");
+        }
+
+        // 7. Dedicated server (UNITY_SERVER) C# 9 parse check & zero .NET 5+ APIs in Evade scripts
+        var serverSymbols = new[]
+        {
+            "UNITY_SERVER", "UNITY_STANDALONE_LINUX", "UNITY_2021_3_OR_NEWER", "UNITY_2021_2_OR_NEWER",
+            "UNITY_2021_1_OR_NEWER", "UNITY_2020_3_OR_NEWER", "STEAMWORKS_LIN_OSX",
+        };
+        var parseOpts = new CSharpParseOptions(LanguageVersion.CSharp9, preprocessorSymbols: serverSymbols);
+        foreach (string file in Directory.EnumerateFiles(evadeDir, "*.cs", SearchOption.AllDirectories))
+        {
+            string code = File.ReadAllText(file);
+            SyntaxTree tree = CSharpSyntaxTree.ParseText(code, parseOpts, file);
+            Diagnostic[] errors = tree.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+            Assert(errors.Length == 0, $"UNITY_SERVER C# 9 parse errors in {file}: {string.Join("; ", errors.Select(e => e.ToString()))}");
+            Assert(!code.Contains("float.IsFinite") && !code.Contains("double.IsFinite") && !code.Contains("Random.Shared"),
+                $"Unsupported .NET 5+ API found in Unity 2021 script: {file}");
+        }
+    }
+
+    private static void VerifyRgbaPng(string filePath)
+    {
+        byte[] data = File.ReadAllBytes(filePath);
+        Assert(data.Length >= 33, $"PNG too small: {filePath}");
+        byte[] sig = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+        for (int i = 0; i < sig.Length; i++)
+        {
+            Assert(data[i] == sig[i], $"invalid PNG signature in {filePath}");
+        }
+
+        // IHDR chunk starts at byte 8: length (4), 'IHDR' (4), width (4), height (4), bitDepth (1), colorType (1)
+        Assert(data[12] == 'I' && data[13] == 'H' && data[14] == 'D' && data[15] == 'R',
+            $"missing IHDR chunk in {filePath}");
+        byte bitDepth = data[24];
+        byte colorType = data[25];
+        Assert(bitDepth == 8 && colorType == 6,
+            $"expected 8-bit RGBA PNG (bitDepth=8, colorType=6) in {filePath}, got bitDepth={bitDepth}, colorType={colorType}");
     }
 
     private static void VerifyMetaFiles(string rootDir, HashSet<string> seenGuids)
