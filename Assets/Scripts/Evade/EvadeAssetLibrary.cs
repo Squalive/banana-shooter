@@ -15,7 +15,10 @@ namespace Evade
 
         private static Texture2D _cachedVoteIcon;
         private static Texture2D[] _cachedChaserTextures;
+        private static string[] _cachedChaserNames;
         private static AudioClip[] _cachedAudioClips;
+        private static string[] _cachedAudioNames;
+        private static bool _audioClipsLoaded;
         private static AudioClip[] _proceduralAudioClips;
         private static Texture2D _cachedRedVignette;
 
@@ -49,6 +52,7 @@ namespace Evade
             {
                 Array.Sort(loaded, (a, b) => string.CompareOrdinal(a != null ? a.name : string.Empty, b != null ? b.name : string.Empty));
                 _cachedChaserTextures = loaded;
+                _cachedChaserNames = ExtractNames(loaded);
                 return _cachedChaserTextures;
             }
 
@@ -59,7 +63,24 @@ namespace Evade
                 BuildProceduralChaserTexture(2),
                 BuildProceduralChaserTexture(3),
             };
+            _cachedChaserNames = ExtractNames(_cachedChaserTextures);
             return _cachedChaserTextures;
+        }
+
+        private static string[] ExtractNames<T>(T[] items) where T : UnityEngine.Object
+        {
+            if (items == null || items.Length == 0)
+            {
+                return Array.Empty<string>();
+            }
+
+            string[] names = new string[items.Length];
+            for (int i = 0; i < items.Length; i++)
+            {
+                names[i] = items[i] != null ? items[i].name : string.Empty;
+            }
+
+            return names;
         }
 
         private static bool HasValidCachedEntries<T>(T[] items) where T : UnityEngine.Object
@@ -91,36 +112,44 @@ namespace Evade
 
         public static AudioClip GetChaserAudioClip(int variantIndex, string pairedTextureName)
         {
-            if (_cachedAudioClips == null)
+            // Always resolve the paired texture name if omitted so image and sound stay strictly 1-to-1 by stem.
+            if (string.IsNullOrEmpty(pairedTextureName))
             {
+                GetChaserTexture(variantIndex, out pairedTextureName);
+            }
+            else if (!HasValidCachedEntries(_cachedChaserTextures))
+            {
+                GetChaserTextures();
+            }
+
+            if (!_audioClipsLoaded || (_cachedAudioClips != null && _cachedAudioClips.Length > 0 && !HasValidCachedEntries(_cachedAudioClips)))
+            {
+                _audioClipsLoaded = true;
                 AudioClip[] loaded = Resources.LoadAll<AudioClip>(AudioResourceFolder);
                 if (loaded != null && loaded.Length > 0)
                 {
                     Array.Sort(loaded, (a, b) => string.CompareOrdinal(a != null ? a.name : string.Empty, b != null ? b.name : string.Empty));
                     _cachedAudioClips = loaded;
+                    _cachedAudioNames = ExtractNames(loaded);
                 }
                 else
                 {
                     _cachedAudioClips = Array.Empty<AudioClip>();
+                    _cachedAudioNames = Array.Empty<string>();
                 }
             }
 
             if (_cachedAudioClips.Length > 0)
             {
-                if (!string.IsNullOrEmpty(pairedTextureName))
+                int clipIndex = EvadeAssetPairing.ResolveClipIndex(
+                    pairedTextureName,
+                    _cachedAudioNames,
+                    _cachedChaserNames,
+                    variantIndex);
+                if (clipIndex >= 0 && clipIndex < _cachedAudioClips.Length)
                 {
-                    for (int i = 0; i < _cachedAudioClips.Length; i++)
-                    {
-                        AudioClip clip = _cachedAudioClips[i];
-                        if (clip != null && string.Equals(clip.name, pairedTextureName, StringComparison.OrdinalIgnoreCase))
-                        {
-                            return clip;
-                        }
-                    }
+                    return _cachedAudioClips[clipIndex];
                 }
-
-                int safeIndex = ((variantIndex % _cachedAudioClips.Length) + _cachedAudioClips.Length) % _cachedAudioClips.Length;
-                return _cachedAudioClips[safeIndex];
             }
 
             if (!HasValidCachedEntries(_proceduralAudioClips))

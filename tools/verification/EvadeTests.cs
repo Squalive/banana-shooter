@@ -132,15 +132,68 @@ static class EvadeTests
         Assert(alphaNear > 0.25f && alphaNear <= EvadeProximityMath.MaxTotalAlpha,
             $"near overlay alpha out of range: {alphaNear}");
 
-        // 5. Placeholder chaser RGBA PNG assets exist in Assets/Resources/Evade/Chasers
+        // 5. Real 4 nextbot RGBA PNG + MP3 pairs exist in Assets/Resources/Evade/{Chasers,Audio} with zero placeholders left
         string chasersDir = Path.Combine(repoRoot.FullName, "Assets", "Resources", "Evade", "Chasers");
+        string audioDir = Path.Combine(repoRoot.FullName, "Assets", "Resources", "Evade", "Audio");
+        string[] expectedStems = { "01_whistle", "02_saul", "03_yippee", "04_heheheha" };
+
         string[] chaserFiles = Directory.GetFiles(chasersDir, "*.png");
-        Assert(chaserFiles.Length >= 4, $"expected at least 4 placeholder chaser PNG images, found {chaserFiles.Length}");
-        foreach (string pngPath in chaserFiles)
+        Assert(chaserFiles.Length >= expectedStems.Length,
+            $"expected at least {expectedStems.Length} nextbot chaser PNG images, found {chaserFiles.Length}");
+        Assert(Directory.GetFiles(chasersDir, "placeholder_*").Length == 0,
+            "placeholder chaser images must be removed once real nextbots are installed");
+
+        foreach (string stem in expectedStems)
         {
+            string pngPath = Path.Combine(chasersDir, stem + ".png");
+            string pngMetaPath = pngPath + ".meta";
+            string mp3Path = Path.Combine(audioDir, stem + ".mp3");
+            string mp3MetaPath = mp3Path + ".meta";
+
+            Assert(File.Exists(pngPath), $"missing nextbot chaser image: {pngPath}");
+            Assert(File.Exists(pngMetaPath), $"missing nextbot chaser image meta: {pngMetaPath}");
             VerifyRgbaPng(pngPath);
+            string pngMeta = File.ReadAllText(pngMetaPath);
+            Assert(pngMeta.Contains("alphaIsTransparency: 1") && pngMeta.Contains("nPOTScale: 0"),
+                $"chaser PNG meta must preserve alpha and NPOT dimensions: {pngMetaPath}");
+
+            Assert(File.Exists(mp3Path), $"missing nextbot chaser audio: {mp3Path}");
+            Assert(File.Exists(mp3MetaPath), $"missing nextbot chaser audio meta: {mp3MetaPath}");
+            VerifyMp3File(mp3Path);
+            string mp3Meta = File.ReadAllText(mp3MetaPath);
+            Assert(mp3Meta.Contains("AudioImporter:") && mp3Meta.Contains("3D: 1") && mp3Meta.Contains("preloadAudioData: 1"),
+                $"chaser MP3 meta must be a valid 3D AudioImporter: {mp3MetaPath}");
         }
-        Assert(File.Exists(Path.Combine(repoRoot.FullName, "Assets", "Resources", "Evade", "Audio", "README.txt")),
+
+        // Verify strict 1-to-1 stem-based image-to-audio pairing (even when clip list order is shuffled or extra assets exist)
+        string[] shuffledClips = { "04_heheheha", "02_saul", "01_whistle", "03_yippee" };
+        for (int i = 0; i < expectedStems.Length; i++)
+        {
+            int resolved = EvadeAssetPairing.ResolveClipIndex(expectedStems[i], shuffledClips, expectedStems, i);
+            Assert(resolved >= 0 && string.Equals(shuffledClips[resolved], expectedStems[i], StringComparison.OrdinalIgnoreCase),
+                $"expected 1-to-1 stem pairing for {expectedStems[i]}, got index {resolved}");
+        }
+
+        // Extra dropped-in image without a matching stem picks an unclaimed clip first instead of stealing a paired clip
+        var extendedTextures = new[] { "01_whistle", "02_saul", "03_yippee", "04_heheheha", "05_custom_bot" };
+        var extendedClips = new[] { "01_whistle", "02_saul", "03_yippee", "04_heheheha", "bonus_unpaired_loop" };
+        int customClipIdx = EvadeAssetPairing.ResolveClipIndex("05_custom_bot", extendedClips, extendedTextures, 4);
+        Assert(customClipIdx == 4 && extendedClips[customClipIdx] == "bonus_unpaired_loop",
+            $"extra unpaired image should prefer unclaimed audio clip, got index {customClipIdx}");
+
+        // Verify short-clip looping policy & billboard aspect ratio sizing
+        Assert(EvadeAssetPairing.ShouldUseNativeLoop(8.04f), "01_whistle (8.04s) should use native seamless loop");
+        Assert(EvadeAssetPairing.ShouldUseNativeLoop(18.75f), "02_saul (18.75s) should use native seamless loop");
+        Assert(!EvadeAssetPairing.ShouldUseNativeLoop(1.358f), "03_yippee (1.36s) should use short-clip repeat breath");
+        Assert(EvadeAssetPairing.ShouldUseNativeLoop(1.968f), "04_heheheha (1.97s with 0.5s tail) should use native loop");
+
+        EvadeAssetPairing.ComputeBillboardScale(264, 377, 2.65f, out float saulW, out float saulH);
+        Assert(saulH > saulW && saulH <= EvadeAssetPairing.MaxBillboardHeight,
+            $"portrait texture (02_saul) should keep taller aspect ratio within ceiling clamp: {saulW}x{saulH}");
+        EvadeAssetPairing.ComputeBillboardScale(320, 240, 2.65f, out float yipW, out float yipH);
+        Assert(yipW > yipH, $"landscape texture (03_yippee) should keep wider aspect ratio: {yipW}x{yipH}");
+
+        Assert(File.Exists(Path.Combine(audioDir, "README.txt")),
             "missing Assets/Resources/Evade/Audio/README.txt");
     }
 
@@ -617,6 +670,15 @@ static class EvadeTests
         byte colorType = data[25];
         Assert(bitDepth == 8 && colorType == 6,
             $"expected 8-bit RGBA PNG (bitDepth=8, colorType=6) in {filePath}, got bitDepth={bitDepth}, colorType={colorType}");
+    }
+
+    private static void VerifyMp3File(string filePath)
+    {
+        byte[] data = File.ReadAllBytes(filePath);
+        Assert(data.Length >= 4096, $"MP3 unexpectedly small ({data.Length} bytes): {filePath}");
+        bool hasId3 = data[0] == 'I' && data[1] == 'D' && data[2] == '3';
+        bool hasMpegSync = data[0] == 0xFF && (data[1] & 0xE0) == 0xE0;
+        Assert(hasId3 || hasMpegSync, $"invalid MP3 header in {filePath}");
     }
 
     private static void VerifyMetaFiles(string rootDir, HashSet<string> seenGuids)

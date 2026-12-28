@@ -23,6 +23,8 @@ namespace Evade
         private Renderer _quadRenderer;
         private Material _material;
         private AudioSource _audioSource;
+        private bool _useNativeAudioLoop = true;
+        private float _shortClipReplayTimer;
         private Light _flickerLight;
         private float _flickerSeed;
         private Vector3 _targetPosition;
@@ -137,6 +139,16 @@ namespace Evade
                 float baseIntensity = CurrentState == EvadeChaserState.Chase ? 2.8f : 1.65f;
                 _flickerLight.intensity = Mathf.Max(0.25f, baseIntensity * pulse);
             }
+
+            if (!_useNativeAudioLoop && _audioSource != null && _audioSource.clip != null && !_audioSource.isPlaying)
+            {
+                _shortClipReplayTimer -= Time.deltaTime;
+                if (_shortClipReplayTimer <= 0f)
+                {
+                    _audioSource.Play();
+                    _shortClipReplayTimer = EvadeAssetPairing.GetShortClipRepeatGap(CurrentState == EvadeChaserState.Chase);
+                }
+            }
         }
 
         private void LateUpdate()
@@ -195,6 +207,13 @@ namespace Evade
             _quadRenderer = quad.GetComponent<Renderer>();
 
             Texture2D texture = EvadeAssetLibrary.GetChaserTexture(VariantIndex, out _);
+            if (texture != null)
+            {
+                EvadeAssetPairing.ComputeBillboardScale(texture.width, texture.height, BillboardSize, out float quadWidth, out float quadHeight);
+                quad.transform.localScale = new Vector3(quadWidth, quadHeight, 1f);
+                quad.transform.localPosition = new Vector3(0f, (quadHeight * 0.5f) + 0.22f, 0f);
+            }
+
             Shader shader = Shader.Find("Sprites/Default");
             bool isUrpUnlit = false;
             if (shader == null)
@@ -288,7 +307,9 @@ namespace Evade
             }
 
             _audioSource.clip = clip;
-            _audioSource.loop = true;
+            _useNativeAudioLoop = clip == null || EvadeAssetPairing.ShouldUseNativeLoop(clip.length);
+            _audioSource.loop = _useNativeAudioLoop;
+            _shortClipReplayTimer = EvadeAssetPairing.GetShortClipRepeatGap(false);
             _audioSource.spatialBlend = 1f;
             _audioSource.minDistance = 4f;
             _audioSource.maxDistance = 42f;

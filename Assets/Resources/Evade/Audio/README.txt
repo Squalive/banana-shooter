@@ -1,5 +1,7 @@
-Drop any looping 3D chaser audio clips (.wav, .ogg, .mp3) into this folder.
+Drop looping 3D chaser audio clips (.mp3, .wav, .ogg) into this folder.
 Evade loads all AudioClips from Resources/Evade/Audio automatically with zero code changes.
-If a clip filename matches a chaser picture filename in Resources/Evade/Chasers (ignoring extension),
-that chaser automatically pairs with that clip.
+Every audio clip is paired strictly 1-to-1 by filename stem (ignoring extension, case-insensitive)
+with the matching chaser image in Resources/Evade/Chasers (e.g. 01_whistle.png <-> 01_whistle.mp3).
+Very short shout clips (< 1.6s, like 03_yippee.mp3) automatically replay with a brief natural breath gap;
+longer loops (>= 1.6s) use native seamless AudioSource looping.
 When no audio files are present here, Evade generates procedural looping 3D synth clips at runtime.
