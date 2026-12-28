@@ -17,6 +17,7 @@ using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
+using UnityEngine.Scripting;
 
 namespace Evade
 {
@@ -42,6 +43,7 @@ namespace Evade
     /// Manages nextbot chasers, proximity red filter, round lifecycle, downed/carry/revive,
     /// special rounds, and the Banana Shooter grapple/knockback twist.
     /// </summary>
+    [Preserve]
     public class EvadeMode : GameModes
     {
         public const float DefaultRoundDurationSeconds = EvadeRoundLogic.DefaultSurvivalDurationSeconds;
@@ -286,6 +288,79 @@ namespace Evade
             return player.Specting || (player is ServerPlayer sp && sp.specting);
         }
 
+        public static bool IsAllOutLoss()
+        {
+            return Instance != null && (Instance._roundLogic.EndedEarlyAllOut || Instance._clientEndReason == EvadeRoundEndReason.AllOut);
+        }
+
+        public static IPlayerServer[] SelectRoundWinners(IEnumerable<IPlayerServer> serverPlayers)
+        {
+            List<IPlayerServer> candidates = new List<IPlayerServer>();
+            Dictionary<ushort, IPlayerServer> byId = new Dictionary<ushort, IPlayerServer>();
+            if (serverPlayers != null)
+            {
+                foreach (IPlayerServer player in serverPlayers)
+                {
+                    if (player == null || player.Eliminated)
+                    {
+                        continue;
+                    }
+
+                    candidates.Add(player);
+                    byId[player.Id] = player;
+                }
+            }
+
+            if (Instance == null)
+            {
+                candidates.Sort((a, b) => b.StayTime.CompareTo(a.StayTime));
+                return candidates.ToArray();
+            }
+
+            List<ushort> winnerIds = Instance._roundLogic.DetermineWinners(byId.Keys);
+            List<IPlayerServer> winners = new List<IPlayerServer>(winnerIds.Count);
+            for (int i = 0; i < winnerIds.Count; i++)
+            {
+                if (byId.TryGetValue(winnerIds[i], out IPlayerServer sp))
+                {
+                    winners.Add(sp);
+                }
+            }
+
+            return winners.ToArray();
+        }
+
+        public static bool IsLocalPlayerSurvivorWin(IReadOnlyList<System.Tuple<ushort, string, string>> winners)
+        {
+            if (winners == null || winners.Count == 0 || IsAllOutLoss())
+            {
+                return false;
+            }
+
+            if (NetworkManager.Instance == null || NetworkManager.Instance.Client == null)
+            {
+                return false;
+            }
+
+            ushort localId = NetworkManager.Instance.Client.Id;
+            for (int i = 0; i < winners.Count; i++)
+            {
+                if (winners[i] != null && winners[i].Item1 == localId)
+                {
+                    return true;
+                }
+            }
+
+            if (Instance != null
+                && Instance._clientPlayerStatuses.TryGetValue(localId, out EvadeClientPlayerStatus localStatus))
+            {
+                return localStatus.Status == EvadeSurvivalStatus.Standing
+                    || localStatus.Status == EvadeSurvivalStatus.Downed;
+            }
+
+            return false;
+        }
+
         public static IPlayerServer[] RankPlayersForRoundEnd(IEnumerable<IPlayerServer> serverPlayers)
         {
             List<IPlayerServer> candidates = new List<IPlayerServer>();
@@ -357,6 +432,32 @@ namespace Evade
 
                 EvadeNetworking.SendChaserSpawnToClient(toClient, chaser.ChaserId, chaser.VariantIndex, chaser.transform.position);
             }
+        }
+
+        [Preserve]
+        [MessageHandler((ushort)ServerToClientId.EvadeSync, NetworkManager.PlayerHostedDemoMessageHandlerGroupId)]
+        private static void HandleEvadeSync(Message message)
+        {
+            if (Instance == null)
+            {
+                return;
+            }
+
+            EvadeSyncOpcode opcode = (EvadeSyncOpcode)message.GetByte();
+            Instance.HandleClientSyncMessage(opcode, message);
+        }
+
+        [Preserve]
+        [MessageHandler((ushort)ClientToServerId.EvadeAction, NetworkServerManager.PlayerHostedDemoMessageHandlerGroupId)]
+        private static void HandleEvadeAction(ushort fromClient, Message message)
+        {
+            if (Instance == null)
+            {
+                return;
+            }
+
+            EvadeActionOpcode opcode = (EvadeActionOpcode)message.GetByte();
+            Instance.HandleServerActionMessage(fromClient, opcode, message);
         }
 
         public void HandleClientSyncMessage(EvadeSyncOpcode opcode, Message message)
@@ -870,7 +971,6 @@ namespace Evade
                 Vector3 pos = i < spawnPositions.Count ? spawnPositions[i] : Vector3.zero;
 
                 GameObject chaserGo = new GameObject($"EvadeChaserServer_{chaserId}");
-                chaserGo.transform.SetParent(transform, true);
                 EvadeChaserServer chaser = chaserGo.AddComponent<EvadeChaserServer>();
                 chaser.Initialize(chaserId, variantIndex, pos, _chaserSpeedMultiplier);
                 _serverChasers.Add(chaser);
@@ -1020,7 +1120,6 @@ namespace Evade
             }
 
             GameObject go = new GameObject($"EvadeChaserVisual_{chaserId}");
-            go.transform.SetParent(transform, true);
             EvadeChaserVisual visual = go.AddComponent<EvadeChaserVisual>();
             visual.Initialize(chaserId, variantIndex, position, _chaserVisibilityAlpha);
             _clientChasers[chaserId] = visual;
@@ -1403,7 +1502,7 @@ namespace Evade
             {
                 if (_clientEndReason == EvadeRoundEndReason.AllOut)
                 {
-                    _overlayUI.SetBanner("EVERYONE IS OUT — ROUND OVER", new Color(1f, 0.25f, 0.22f, 1f));
+                    _overlayUI.SetBanner("EVERYONE IS OUT — NEXTBOTS WIN!", new Color(1f, 0.25f, 0.22f, 1f));
                 }
                 else
                 {
@@ -1500,6 +1599,11 @@ namespace Evade
                     if (localStatus.CarriedByPlayerId != 0)
                     {
                         return $"BEING CARRIED TO SAFETY  ({downsLeft} DOWN{(downsLeft == 1 ? string.Empty : "S")} LEFT)";
+                    }
+
+                    if (_clientTotalParticipants <= 1)
+                    {
+                        return "CAUGHT BY NEXTBOT — ROUND ENDING...";
                     }
 
                     return $"DOWNED — CRAWL TO TEAMMATES  (DOWN {localStatus.DownCount}/{EvadeDownedSystem.MaxDownsBeforeElimination})";

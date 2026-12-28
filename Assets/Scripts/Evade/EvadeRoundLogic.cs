@@ -273,6 +273,33 @@ namespace Evade
             return result;
         }
 
+        /// <summary>
+        /// Returns winning player IDs for end-of-round awards.
+        /// When every participant went down/eliminated (EndedEarlyAllOut), nextbots win and no players win.
+        /// When survivors outlasted the timer, surviving players are returned in ranked order.
+        /// </summary>
+        public List<ushort> DetermineWinners(IEnumerable<ushort> candidateIds)
+        {
+            if (EndedEarlyAllOut)
+            {
+                return new List<ushort>();
+            }
+
+            List<ushort> ranked = RankPlayerIds(candidateIds);
+            List<ushort> survivors = new List<ushort>(ranked.Count);
+            for (int i = 0; i < ranked.Count; i++)
+            {
+                ushort id = ranked[i];
+                if (_participants.TryGetValue(id, out EvadeParticipantRecord rec)
+                    && (rec.Status == EvadeSurvivalStatus.Standing || rec.Status == EvadeSurvivalStatus.Downed))
+                {
+                    survivors.Add(id);
+                }
+            }
+
+            return survivors.Count > 0 ? survivors : ranked;
+        }
+
         public static string FormatAliveStatus(int standingCount, int downedCount, int totalParticipants)
         {
             if (totalParticipants <= 0)

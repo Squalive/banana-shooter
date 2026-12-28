@@ -1,3 +1,4 @@
+using System;
 using Manager;
 using PlayerCameraController;
 using UnityEngine;
@@ -6,12 +7,14 @@ namespace Evade
 {
     /// <summary>
     /// Client-side flat meme-picture billboard chaser with loud looping 3D audio.
-    /// Always faces the active viewer camera and interpolates smoothly from server snapshots.
+    /// Uses SpriteRenderer (built-in Sprites-Default, proven in URP 12.1 standalone builds)
+    /// so chasers render reliably with crisp alpha transparency and world-space 3D audio rolloff.
     /// </summary>
     public sealed class EvadeChaserVisual : MonoBehaviour
     {
         private const float BillboardSize = 2.65f;
         private const float BillboardHeightOffset = 1.55f;
+        private const float SpritePixelsPerUnit = 100f;
         private const float PositionLerpSpeed = 16f;
         private const float TeleportSnapDistance = 10f;
 
@@ -19,9 +22,9 @@ namespace Evade
         public byte VariantIndex { get; private set; }
         public EvadeChaserState CurrentState { get; private set; } = EvadeChaserState.Wander;
 
-        private Transform _quadTransform;
-        private Renderer _quadRenderer;
-        private Material _material;
+        private Transform _billboardTransform;
+        private SpriteRenderer _spriteRenderer;
+        private Sprite _runtimeSprite;
         private AudioSource _audioSource;
         private bool _useNativeAudioLoop = true;
         private float _shortClipReplayTimer;
@@ -39,10 +42,35 @@ namespace Evade
             _visibilityAlpha = Mathf.Clamp01(visibilityAlpha);
             _flickerSeed = (chaserId * 1.73f) + (variantIndex * 3.11f);
             transform.position = initialPosition;
+            transform.localScale = Vector3.one;
 
-            BuildBillboardQuad();
-            BuildFlickerLight();
-            BuildAudioSource();
+            try
+            {
+                BuildBillboardVisual();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+            }
+
+            try
+            {
+                BuildFlickerLight();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+            }
+
+            try
+            {
+                BuildAudioSource();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+            }
+
             SetVisibilityAlpha(_visibilityAlpha);
         }
 
@@ -92,23 +120,14 @@ namespace Evade
         private void ApplyEffectiveVisibility()
         {
             float effectiveAlpha = _knockbackFlashTimer > 0f ? Mathf.Max(_visibilityAlpha, 0.85f) : _visibilityAlpha;
-            if (_material != null)
-            {
-                Color c = _knockbackFlashTimer > 0f ? new Color(1f, 0.55f, 0.45f, effectiveAlpha) : new Color(1f, 1f, 1f, effectiveAlpha);
-                if (_material.HasProperty("_BaseColor"))
-                {
-                    _material.SetColor("_BaseColor", c);
-                }
+            Color tint = _knockbackFlashTimer > 0f
+                ? new Color(1f, 0.55f, 0.45f, effectiveAlpha)
+                : new Color(1f, 1f, 1f, effectiveAlpha);
 
-                if (_material.HasProperty("_Color"))
-                {
-                    _material.SetColor("_Color", c);
-                }
-            }
-
-            if (_quadRenderer != null)
+            if (_spriteRenderer != null)
             {
-                _quadRenderer.enabled = effectiveAlpha > 0.01f;
+                _spriteRenderer.color = tint;
+                _spriteRenderer.enabled = effectiveAlpha > 0.01f;
             }
 
             if (_flickerLight != null)
@@ -153,7 +172,7 @@ namespace Evade
 
         private void LateUpdate()
         {
-            if (_quadTransform == null)
+            if (_billboardTransform == null)
             {
                 return;
             }
@@ -165,12 +184,13 @@ namespace Evade
             }
 
             // Cylindrical billboard: face the camera horizontally so the flat picture stays upright and stares at the player.
-            Vector3 toCamera = cam.position - _quadTransform.position;
+            Vector3 toCamera = cam.position - _billboardTransform.position;
             toCamera.y = 0f;
             if (toCamera.sqrMagnitude > 0.0001f)
             {
-                // Unity's Quad faces -Z by default, so LookRotation(-toCamera) points its textured front toward the camera.
-                _quadTransform.rotation = Quaternion.LookRotation(-toCamera.normalized, Vector3.up);
+                // SpriteRenderer front faces -Z (left edge = -X, right edge = +X when viewed from -Z),
+                // so LookRotation(-toCamera) keeps the meme upright and un-mirrored toward the camera.
+                _billboardTransform.rotation = Quaternion.LookRotation(-toCamera.normalized, Vector3.up);
             }
         }
 
@@ -182,103 +202,54 @@ namespace Evade
                 _audioSource.clip = null;
             }
 
-            if (_material != null)
+            if (_runtimeSprite != null)
             {
-                Destroy(_material);
-                _material = null;
+                Destroy(_runtimeSprite);
+                _runtimeSprite = null;
             }
         }
 
-        private void BuildBillboardQuad()
+        private void BuildBillboardVisual()
         {
-            GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            quad.name = "ChaserBillboard";
-            quad.transform.SetParent(transform, false);
-            quad.transform.localPosition = new Vector3(0f, BillboardHeightOffset, 0f);
-            quad.transform.localScale = new Vector3(BillboardSize, BillboardSize, 1f);
+            GameObject billboardGo = new GameObject("ChaserBillboard");
+            billboardGo.transform.SetParent(transform, false);
+            billboardGo.transform.localPosition = new Vector3(0f, BillboardHeightOffset, 0f);
+            billboardGo.transform.localRotation = Quaternion.identity;
 
-            Collider col = quad.GetComponent<Collider>();
-            if (col != null)
-            {
-                Destroy(col);
-            }
-
-            _quadTransform = quad.transform;
-            _quadRenderer = quad.GetComponent<Renderer>();
+            _billboardTransform = billboardGo.transform;
+            _spriteRenderer = billboardGo.AddComponent<SpriteRenderer>();
+            _spriteRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _spriteRenderer.receiveShadows = false;
+            _spriteRenderer.color = Color.white;
 
             Texture2D texture = EvadeAssetLibrary.GetChaserTexture(VariantIndex, out _);
-            if (texture != null)
+            if (texture != null && texture.width > 0 && texture.height > 0)
             {
-                EvadeAssetPairing.ComputeBillboardScale(texture.width, texture.height, BillboardSize, out float quadWidth, out float quadHeight);
-                quad.transform.localScale = new Vector3(quadWidth, quadHeight, 1f);
-                quad.transform.localPosition = new Vector3(0f, (quadHeight * 0.5f) + 0.22f, 0f);
+                // FullRect avoids CPU pixel reads so non-readable compressed GPU textures work in standalone builds.
+                _runtimeSprite = Sprite.Create(
+                    texture,
+                    new Rect(0f, 0f, texture.width, texture.height),
+                    new Vector2(0.5f, 0.5f),
+                    SpritePixelsPerUnit,
+                    0,
+                    SpriteMeshType.FullRect);
+                _spriteRenderer.sprite = _runtimeSprite;
+
+                EvadeAssetPairing.ComputeBillboardScale(
+                    texture.width,
+                    texture.height,
+                    BillboardSize,
+                    out float worldWidth,
+                    out float worldHeight);
+
+                float nativeWidth = texture.width / SpritePixelsPerUnit;
+                float nativeHeight = texture.height / SpritePixelsPerUnit;
+                billboardGo.transform.localScale = new Vector3(
+                    nativeWidth > 0.0001f ? worldWidth / nativeWidth : 1f,
+                    nativeHeight > 0.0001f ? worldHeight / nativeHeight : 1f,
+                    1f);
+                billboardGo.transform.localPosition = new Vector3(0f, (worldHeight * 0.5f) + 0.22f, 0f);
             }
-
-            Shader shader = Shader.Find("Sprites/Default");
-            bool isUrpUnlit = false;
-            if (shader == null)
-            {
-                shader = Shader.Find("Universal Render Pipeline/Unlit");
-                isUrpUnlit = shader != null;
-            }
-
-            if (shader == null)
-            {
-                shader = Shader.Find("UI/Default");
-            }
-
-            if (shader != null)
-            {
-                _material = new Material(shader);
-                _material.mainTexture = texture;
-                if (_material.HasProperty("_BaseMap"))
-                {
-                    _material.SetTexture("_BaseMap", texture);
-                }
-
-                if (isUrpUnlit)
-                {
-                    // Configure URP 12.1 Unlit for proper alpha transparency without opaque black cutouts.
-                    if (_material.HasProperty("_Surface"))
-                    {
-                        _material.SetFloat("_Surface", 1f);
-                    }
-
-                    if (_material.HasProperty("_Blend"))
-                    {
-                        _material.SetFloat("_Blend", 0f);
-                    }
-
-                    if (_material.HasProperty("_SrcBlend"))
-                    {
-                        _material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                    }
-
-                    if (_material.HasProperty("_DstBlend"))
-                    {
-                        _material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-                    }
-
-                    if (_material.HasProperty("_ZWrite"))
-                    {
-                        _material.SetFloat("_ZWrite", 0f);
-                    }
-
-                    if (_material.HasProperty("_Cull"))
-                    {
-                        _material.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Off);
-                    }
-
-                    _material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-                    _material.SetOverrideTag("RenderType", "Transparent");
-                    _material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
-                }
-
-                _quadRenderer.sharedMaterial = _material;
-            }
-
-            _quadRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            _quadRenderer.receiveShadows = false;
         }
 
         private void BuildFlickerLight()
@@ -311,16 +282,21 @@ namespace Evade
             _audioSource.loop = _useNativeAudioLoop;
             _shortClipReplayTimer = EvadeAssetPairing.GetShortClipRepeatGap(false);
             _audioSource.spatialBlend = 1f;
-            _audioSource.minDistance = 4f;
-            _audioSource.maxDistance = 42f;
-            // Custom curve decays smoothly to true 0.0 at maxDistance so distant chasers don't drone across the map.
+            _audioSource.minDistance = EvadeProximityMath.DefaultChaserAudioMinDistance;
+            _audioSource.maxDistance = EvadeProximityMath.DefaultChaserAudioMaxDistance;
             _audioSource.rolloffMode = AudioRolloffMode.Custom;
-            _audioSource.SetCustomCurve(AudioSourceCurveType.CustomRolloff, new AnimationCurve(
-                new Keyframe(0f, 1f),
-                new Keyframe(0.12f, 0.85f),
-                new Keyframe(0.35f, 0.38f),
-                new Keyframe(0.68f, 0.12f),
-                new Keyframe(1f, 0f)));
+
+            // Unity's CustomRolloff curve X-axis is world distance in meters [0, maxDistance], NOT normalized [0, 1].
+            EvadeProximityMath.AudioRolloffPoint[] points = EvadeProximityMath.BuildChaserAudioRolloffPoints(
+                _audioSource.minDistance,
+                _audioSource.maxDistance);
+            Keyframe[] keys = new Keyframe[points.Length];
+            for (int i = 0; i < points.Length; i++)
+            {
+                keys[i] = new Keyframe(points[i].DistanceMeters, points[i].Volume);
+            }
+
+            _audioSource.SetCustomCurve(AudioSourceCurveType.CustomRolloff, new AnimationCurve(keys));
             _audioSource.volume = 0.95f;
             _audioSource.dopplerLevel = 0.35f;
             _audioSource.playOnAwake = false;

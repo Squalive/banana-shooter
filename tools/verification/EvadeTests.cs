@@ -621,6 +621,59 @@ static class EvadeTests
             new[] { new EvadeShoveTarget(1, float.PositiveInfinity, 0f, 2f), new EvadeShoveTarget(2, 0f, 0f, 1.5f) });
         Assert(badTargetHits.Count == 1 && badTargetHits[0].ChaserId == 2,
             "non-finite target skipped while valid close target still hit safely");
+
+        // 7. World-space 3D audio rolloff curve (Unity CustomRolloff uses meters [0..maxDistance], not [0..1])
+        EvadeProximityMath.AudioRolloffPoint[] rolloff = EvadeProximityMath.BuildChaserAudioRolloffPoints(4f, 42f);
+        Assert(rolloff.Length >= 4, "rolloff curve must have at least 4 control points");
+        Assert(Math.Abs(rolloff[0].DistanceMeters - 0f) < 0.001f && Math.Abs(rolloff[0].Volume - 1f) < 0.001f,
+            "rolloff must start at (0m, 1.0)");
+        Assert(Math.Abs(rolloff[rolloff.Length - 1].DistanceMeters - 42f) < 0.001f
+            && Math.Abs(rolloff[rolloff.Length - 1].Volume - 0f) < 0.001f,
+            "rolloff must reach 0 volume at maxDistance (42m), not 1.0m");
+        for (int i = 1; i < rolloff.Length; i++)
+        {
+            Assert(rolloff[i].DistanceMeters > rolloff[i - 1].DistanceMeters,
+                "rolloff distances must strictly increase in world meters");
+            Assert(rolloff[i].Volume <= rolloff[i - 1].Volume,
+                "rolloff volume must monotonically decrease with distance");
+        }
+
+        Assert(rolloff.Any(p => p.DistanceMeters >= 10f && p.Volume >= 0.45f),
+            "chaser audio must still be clearly audible beyond 10m");
+        EvadeProximityMath.AudioRolloffPoint[] safeRolloff = EvadeProximityMath.BuildChaserAudioRolloffPoints(float.NaN, -5f);
+        Assert(safeRolloff[safeRolloff.Length - 1].DistanceMeters >= 40f,
+            "invalid rolloff min/max must fall back to safe world-meter defaults");
+
+        // 8. Round winner selection: All-Out wipe must produce ZERO human winners (Nextbots win)
+        EvadeRoundLogic soloLoss = new EvadeRoundLogic();
+        soloLoss.BeginRound(1, 180f, new ushort[] { 1 });
+        soloLoss.Tick(EvadeRoundLogic.StartGraceSeconds + 0.1f);
+        soloLoss.SetPlayerStatus(1, EvadeSurvivalStatus.Downed, 1);
+        Assert(soloLoss.Tick(EvadeRoundLogic.AllOutEndDelaySeconds + 0.1f), "solo downed should end round");
+        Assert(soloLoss.EndedEarlyAllOut, "solo downed should set EndedEarlyAllOut");
+        Assert(soloLoss.DetermineWinners(new ushort[] { 1 }).Count == 0,
+            "solo All-Out wipe must return 0 winners so player does NOT get 'You Won'");
+
+        EvadeRoundLogic teamLoss = new EvadeRoundLogic();
+        teamLoss.BeginRound(2, 180f, new ushort[] { 1, 2, 3 });
+        teamLoss.Tick(EvadeRoundLogic.StartGraceSeconds + 0.1f);
+        teamLoss.SetPlayerStatus(1, EvadeSurvivalStatus.Eliminated, 3);
+        teamLoss.SetPlayerStatus(2, EvadeSurvivalStatus.Downed, 2);
+        teamLoss.SetPlayerStatus(3, EvadeSurvivalStatus.Downed, 1);
+        Assert(teamLoss.Tick(EvadeRoundLogic.AllOutEndDelaySeconds + 0.1f), "full team down should end round");
+        Assert(teamLoss.DetermineWinners(new ushort[] { 1, 2, 3 }).Count == 0,
+            "multiplayer All-Out wipe must return 0 winners");
+
+        EvadeRoundLogic survivalWin = new EvadeRoundLogic();
+        survivalWin.BeginRound(3, 10f, new ushort[] { 1, 2, 3 });
+        survivalWin.SetPlayerStatus(1, EvadeSurvivalStatus.Eliminated, 3);
+        survivalWin.SetPlayerStatus(2, EvadeSurvivalStatus.Standing, 1);
+        survivalWin.SetPlayerStatus(3, EvadeSurvivalStatus.Standing, 0);
+        Assert(survivalWin.Tick(10.5f), "timer expiry should end round");
+        Assert(!survivalWin.EndedEarlyAllOut, "timer survival must not set EndedEarlyAllOut");
+        List<ushort> winners = survivalWin.DetermineWinners(new ushort[] { 1, 2, 3 });
+        Assert(winners.Count == 2 && winners[0] == 3 && winners[1] == 2,
+            "timer survival must award win only to surviving players ordered by fewest downs");
     }
 
     public static void RunUnityRuntimeAndProtocolAudit(DirectoryInfo repoRoot)
@@ -647,20 +700,48 @@ static class EvadeTests
         Assert(evadeModeSrc.Contains("rawSpawns"),
             "EvadeMode.SelectChaserSpawnPositions must fall back to raw map spawns on NavMesh-less maps");
 
-        // 2. URP 12.1.15 shader availability, transparency setup, custom 3D audio rolloff, and flicker light
+        // 2. URP 12.1.15 SpriteRenderer billboard, world-meter 3D audio rolloff, flicker light, and Managed Stripping protection
         Assert(graphicsSettings.Contains("fileID: 10753"),
             "ProjectSettings/GraphicsSettings.asset must keep Sprites/Default (10753) in m_AlwaysIncludedShaders");
-        Assert(chaserVisualSrc.Contains("Shader.Find(\"Sprites/Default\")")
-            && chaserVisualSrc.Contains("Universal Render Pipeline/Unlit")
-            && chaserVisualSrc.Contains("_SURFACE_TYPE_TRANSPARENT")
-            && chaserVisualSrc.Contains("if (shader != null)"),
-            "EvadeChaserVisual must safely configure URP 12.1 transparency and guard null shaders");
+        Assert(chaserVisualSrc.Contains("AddComponent<SpriteRenderer>()")
+            && chaserVisualSrc.Contains("Sprite.Create(")
+            && chaserVisualSrc.Contains("SpriteMeshType.FullRect")
+            && !chaserVisualSrc.Contains("Shader.Find("),
+            "EvadeChaserVisual must use SpriteRenderer + SpriteMeshType.FullRect instead of fragile Shader.Find MeshRenderer quads");
         Assert(chaserVisualSrc.Contains("AudioRolloffMode.Custom")
-            && chaserVisualSrc.Contains("new Keyframe(1f, 0f)")
+            && chaserVisualSrc.Contains("BuildChaserAudioRolloffPoints(")
+            && !chaserVisualSrc.Contains("new Keyframe(1f, 0f)")
             && chaserVisualSrc.Contains("_audioSource.Stop();"),
-            "EvadeChaserVisual must decay 3D audio cleanly to 0 at maxDistance and stop on destroy");
+            "EvadeChaserVisual must use world-meter CustomRolloff (NOT normalized 1f) and stop audio on destroy");
         Assert(chaserVisualSrc.Contains("BuildFlickerLight") && chaserVisualSrc.Contains("LightType.Point"),
             "EvadeChaserVisual must include flickering horror point light");
+
+        // 2b. UnityLinker Managed Stripping Level High protection for Riptide [MessageHandler] methods
+        string linkXmlPath = Path.Combine(evadeDir, "link.xml");
+        Assert(File.Exists(linkXmlPath) && File.Exists(linkXmlPath + ".meta"),
+            "Assets/Scripts/Evade/link.xml and its .meta must exist to prevent UnityLinker stripping");
+        string linkXml = File.ReadAllText(linkXmlPath);
+        Assert(linkXml.Contains("Evade.EvadeMode") && linkXml.Contains("Evade.EvadeNetworking"),
+            "Evade link.xml must preserve Evade.EvadeMode and Evade.EvadeNetworking");
+        Assert(evadeModeSrc.Contains("[Preserve]")
+            && evadeModeSrc.Contains("[MessageHandler((ushort)ServerToClientId.EvadeSync, NetworkManager.PlayerHostedDemoMessageHandlerGroupId)]")
+            && evadeModeSrc.Contains("[MessageHandler((ushort)ClientToServerId.EvadeAction, NetworkServerManager.PlayerHostedDemoMessageHandlerGroupId)]"),
+            "Riptide EvadeSync & EvadeAction [MessageHandler] methods must live on EvadeMode (MonoBehaviour) with [Preserve]");
+        Assert(!networkingSrc.Contains("[MessageHandler("),
+            "EvadeNetworking static class must not duplicate [MessageHandler] methods");
+        Assert(!evadeModeSrc.Contains("chaserGo.transform.SetParent(transform")
+            && !evadeModeSrc.Contains("go.transform.SetParent(transform"),
+            "EvadeMode must spawn chasers at scene root rather than under MapBound transform");
+
+        // 2c. All-Out loss must never show 'You Won' or crash on empty winner list
+        string gameModesSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "GameModes.cs"));
+        string networkManagerSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Multiplayer", "NetworkManager.cs"));
+        Assert(gameModesSrc.Contains("Evade.EvadeMode.SelectRoundWinners("),
+            "GameModes.GetAvailablePlayers must use EvadeMode.SelectRoundWinners so All-Out returns 0 winners");
+        Assert(networkManagerSrc.Contains("if (list.Count > 0)")
+            && networkManagerSrc.Contains("gameMode == GameMode.Evade && list.Count == 0")
+            && networkManagerSrc.Contains("NEXTBOTS WIN"),
+            "NetworkManager.StopRound must handle empty winner list for Evade All-Out loss without awarding a win");
 
         // 3. Special effects restore baseline cleanly and never dim chaser lights
         Assert(specialFxSrc.Contains("_capturedBaseline = false;")

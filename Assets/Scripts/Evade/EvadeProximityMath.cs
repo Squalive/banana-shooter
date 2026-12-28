@@ -14,6 +14,46 @@ namespace Evade
         public const float PulseAmplitude = 0.05f;
         public const float MaxTotalAlpha = 0.78f;
 
+        public const float DefaultChaserAudioMinDistance = 4f;
+        public const float DefaultChaserAudioMaxDistance = 42f;
+
+        public readonly struct AudioRolloffPoint
+        {
+            public readonly float DistanceMeters;
+            public readonly float Volume;
+
+            public AudioRolloffPoint(float distanceMeters, float volume)
+            {
+                DistanceMeters = distanceMeters;
+                Volume = volume;
+            }
+        }
+
+        /// <summary>
+        /// Builds world-space distance/volume control points for Unity's AudioSource CustomRolloff curve.
+        /// Unity's SetCustomCurve expects X values in world meters [0, maxDistance] (NOT normalized [0, 1]).
+        /// </summary>
+        public static AudioRolloffPoint[] BuildChaserAudioRolloffPoints(float minDistance, float maxDistance)
+        {
+            float safeMin = (!float.IsNaN(minDistance) && !float.IsInfinity(minDistance) && minDistance > 0.5f)
+                ? minDistance
+                : DefaultChaserAudioMinDistance;
+            float safeMax = (!float.IsNaN(maxDistance) && !float.IsInfinity(maxDistance) && maxDistance > safeMin + 1f)
+                ? maxDistance
+                : Math.Max(DefaultChaserAudioMaxDistance, safeMin + 10f);
+
+            float span = safeMax - safeMin;
+            return new[]
+            {
+                new AudioRolloffPoint(0f, 1.0f),
+                new AudioRolloffPoint(safeMin, 0.96f),
+                new AudioRolloffPoint(safeMin + span * 0.22f, 0.58f),
+                new AudioRolloffPoint(safeMin + span * 0.52f, 0.24f),
+                new AudioRolloffPoint(safeMin + span * 0.80f, 0.08f),
+                new AudioRolloffPoint(safeMax, 0.0f),
+            };
+        }
+
         public static float ComputeRedFilterIntensity(float nearestChaserDistance)
         {
             if (float.IsNaN(nearestChaserDistance) || float.IsPositiveInfinity(nearestChaserDistance))

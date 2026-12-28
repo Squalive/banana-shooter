@@ -313,7 +313,7 @@ public abstract class GameModes : MonoBehaviour
 
                 break;
             case GameMode.Evade:
-                availablePlayers = Evade.EvadeMode.RankPlayersForRoundEnd(ServerPlayer.list.Values);
+                availablePlayers = Evade.EvadeMode.SelectRoundWinners(ServerPlayer.list.Values);
                 break;
             default:
                 availablePlayers = ServerPlayer.list.Values.Where(e => !e.Eliminated)

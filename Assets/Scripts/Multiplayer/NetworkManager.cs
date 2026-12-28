@@ -755,11 +755,6 @@ namespace Multiplayer
 
                     var boxReceivedIds = message.GetUShorts();
 
-                    var winner = list[0];
-
-                    ushort winnerId = winner.Item1;
-                    string name = winner.Item2;
-                    string description = winner.Item3;
                     if (ClientPlayer.list.ContainsKey(Instance.Client.Id))
                     {
                         GameManager.lastKill = ClientPlayer.list[Instance.Client.Id].Kills;
@@ -771,7 +766,22 @@ namespace Multiplayer
                         GameManager.lastKill = 0;
                     }
 
-                    GameManager.win = winnerId == Instance.Client.Id;
+                    ushort winnerId = 0;
+                    string name = string.Empty;
+                    string description = string.Empty;
+                    if (list.Count > 0)
+                    {
+                        var winner = list[0];
+                        winnerId = winner.Item1;
+                        name = winner.Item2;
+                        description = winner.Item3;
+                        GameManager.win = winnerId == Instance.Client.Id;
+                    }
+                    else
+                    {
+                        GameManager.win = false;
+                        GameManager.survive = false;
+                    }
 
                     int j = 0;
                     foreach (var item in list)
@@ -800,7 +810,33 @@ namespace Multiplayer
                         ++j;
                     }
 
-                    if (ClientPlayer.list.TryGetValue(winnerId, out var player))
+                    if (gameMode == GameMode.Evade && list.Count == 0)
+                    {
+                        GameManager.win = false;
+                        GameManager.survive = false;
+                        if (WinnerPlayerDisplay.Instance != null)
+                        {
+                            WinnerPlayerDisplay.Instance.Disable();
+                        }
+
+                        if (GameUIManager.Instance)
+                        {
+                            GameUIManager.Instance.gameScene.SetActive(false);
+                            GameUIManager.Instance.mainMenu.SetActive(false);
+                            if (GameUIManager.Instance.firstWinner != null)
+                            {
+                                GameUIManager.Instance.firstWinner.SetActive(true);
+                            }
+
+                            GameUIManager.Instance.winFirstText.SetText("NEXTBOTS WIN\n<size=24>Everyone was caught!</size>");
+                        }
+
+                        if (EndScreenUI.Instance != null)
+                        {
+                            EndScreenUI.Instance.SetEndScreenValue("NEXTBOTS", "Everyone was caught!");
+                        }
+                    }
+                    else if (list.Count > 0 && ClientPlayer.list.TryGetValue(winnerId, out var player))
                     {
                         ClientPlayer myPlayer = ClientPlayer.list[Instance.Client.Id];
                         string team;
@@ -867,6 +903,15 @@ namespace Multiplayer
                                     // GameUIManager.Instance.endScreen.SetActive(true);
                                 }
 
+                                break;
+                            case GameMode.Evade:
+                                GameManager.win = Evade.EvadeMode.IsLocalPlayerSurvivorWin(list);
+                                if (GameUIManager.Instance)
+                                {
+                                    GameUIManager.Instance.gameScene.SetActive(false);
+                                    GameUIManager.Instance.mainMenu.SetActive(false);
+                                    GameUIManager.Instance.winFirstText.SetText(name + "\n<size=24>" + description + "</size>");
+                                }
                                 break;
                             default:
                                 if (GameUIManager.Instance)

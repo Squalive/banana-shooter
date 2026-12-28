@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Multiplayer;
 using Riptide;
 using UnityEngine;
+using UnityEngine.Scripting;
 
 namespace Evade
 {
@@ -24,9 +25,12 @@ namespace Evade
     }
 
     /// <summary>
-    /// Handles ServerToClientId.EvadeSync and ClientToServerId.EvadeAction messages
-    /// without altering any existing Banana Shooter packet formats.
+    /// Outbound Riptide packet builders/senders for ServerToClientId.EvadeSync and
+    /// ClientToServerId.EvadeAction. Inbound [MessageHandler] entry points live on
+    /// EvadeMode (MonoBehaviour) with [Preserve] and link.xml protection so UnityLinker
+    /// never strips them at Managed Stripping Level High.
     /// </summary>
+    [Preserve]
     public static class EvadeNetworking
     {
         public static void SendChaserSpawnToAll(ushort chaserId, byte variantIndex, Vector3 position)
@@ -259,30 +263,6 @@ namespace Evade
             msg.AddByte(variantIndex);
             msg.AddVector3(position);
             return msg;
-        }
-
-        [MessageHandler((ushort)ServerToClientId.EvadeSync, NetworkManager.PlayerHostedDemoMessageHandlerGroupId)]
-        private static void HandleEvadeSync(Message message)
-        {
-            if (EvadeMode.Instance == null)
-            {
-                return;
-            }
-
-            EvadeSyncOpcode opcode = (EvadeSyncOpcode)message.GetByte();
-            EvadeMode.Instance.HandleClientSyncMessage(opcode, message);
-        }
-
-        [MessageHandler((ushort)ClientToServerId.EvadeAction, NetworkServerManager.PlayerHostedDemoMessageHandlerGroupId)]
-        private static void HandleEvadeAction(ushort fromClient, Message message)
-        {
-            if (EvadeMode.Instance == null)
-            {
-                return;
-            }
-
-            EvadeActionOpcode opcode = (EvadeActionOpcode)message.GetByte();
-            EvadeMode.Instance.HandleServerActionMessage(fromClient, opcode, message);
         }
     }
 }

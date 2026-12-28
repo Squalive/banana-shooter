@@ -1,0 +1,11 @@
+<!-- Riptide [MessageHandler] methods on EvadeMode are discovered via reflection, which Managed Stripping Level High can strip. -->
+<linker>
+  <assembly fullname="Assembly-CSharp">
+    <type fullname="Evade.EvadeMode" preserve="all"/>
+    <type fullname="Evade.EvadeNetworking" preserve="all"/>
+    <type fullname="Evade.EvadeChaserServer" preserve="all"/>
+    <type fullname="Evade.EvadeChaserVisual" preserve="all"/>
+    <type fullname="Evade.EvadeAssetLibrary" preserve="all"/>
+    <type fullname="Evade.EvadeOverlayUI" preserve="all"/>
+  </assembly>
+</linker>
