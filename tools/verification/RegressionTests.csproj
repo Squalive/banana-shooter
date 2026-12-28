@@ -31,5 +31,7 @@
     <Compile Include="../../Assets/Scripts/Multiplayer/ClientInputValidation.cs" Link="Production/ClientInputValidation.cs" />
     <Compile Include="../../Assets/Scripts/Multiplayer/ServerBans.cs" Link="Production/ServerBans.cs" />
     <Compile Include="../../Assets/Scripts/Evade/EvadeMapCatalog.cs" Link="Production/EvadeMapCatalog.cs" />
+    <Compile Include="../../Assets/Scripts/Evade/EvadeChaserBrain.cs" Link="Production/EvadeChaserBrain.cs" />
+    <Compile Include="../../Assets/Scripts/Evade/EvadeProximityMath.cs" Link="Production/EvadeProximityMath.cs" />
   </ItemGroup>
 </Project>

@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace Evade
@@ -13,6 +14,10 @@ namespace Evade
         public const string AudioResourceFolder = "Evade/Audio";
 
         private static Texture2D _cachedVoteIcon;
+        private static Texture2D[] _cachedChaserTextures;
+        private static AudioClip[] _cachedAudioClips;
+        private static AudioClip[] _proceduralAudioClips;
+        private static Texture2D _cachedRedVignette;
 
         public static Texture2D GetVoteIcon()
         {
@@ -30,6 +35,119 @@ namespace Evade
 
             _cachedVoteIcon = BuildProceduralVoteIcon();
             return _cachedVoteIcon;
+        }
+
+        public static Texture2D[] GetChaserTextures()
+        {
+            if (_cachedChaserTextures != null && _cachedChaserTextures.Length > 0)
+            {
+                return _cachedChaserTextures;
+            }
+
+            Texture2D[] loaded = Resources.LoadAll<Texture2D>(ChasersResourceFolder);
+            if (loaded != null && loaded.Length > 0)
+            {
+                Array.Sort(loaded, (a, b) => string.CompareOrdinal(a != null ? a.name : string.Empty, b != null ? b.name : string.Empty));
+                _cachedChaserTextures = loaded;
+                return _cachedChaserTextures;
+            }
+
+            _cachedChaserTextures = new[]
+            {
+                BuildProceduralChaserTexture(0),
+                BuildProceduralChaserTexture(1),
+                BuildProceduralChaserTexture(2),
+                BuildProceduralChaserTexture(3),
+            };
+            return _cachedChaserTextures;
+        }
+
+        public static Texture2D GetChaserTexture(int variantIndex, out string assetName)
+        {
+            Texture2D[] textures = GetChaserTextures();
+            int safeIndex = ((variantIndex % textures.Length) + textures.Length) % textures.Length;
+            Texture2D tex = textures[safeIndex];
+            assetName = tex != null ? tex.name : string.Empty;
+            return tex;
+        }
+
+        public static AudioClip GetChaserAudioClip(int variantIndex, string pairedTextureName)
+        {
+            if (_cachedAudioClips == null)
+            {
+                AudioClip[] loaded = Resources.LoadAll<AudioClip>(AudioResourceFolder);
+                if (loaded != null && loaded.Length > 0)
+                {
+                    Array.Sort(loaded, (a, b) => string.CompareOrdinal(a != null ? a.name : string.Empty, b != null ? b.name : string.Empty));
+                    _cachedAudioClips = loaded;
+                }
+                else
+                {
+                    _cachedAudioClips = Array.Empty<AudioClip>();
+                }
+            }
+
+            if (_cachedAudioClips.Length > 0)
+            {
+                if (!string.IsNullOrEmpty(pairedTextureName))
+                {
+                    for (int i = 0; i < _cachedAudioClips.Length; i++)
+                    {
+                        AudioClip clip = _cachedAudioClips[i];
+                        if (clip != null && string.Equals(clip.name, pairedTextureName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return clip;
+                        }
+                    }
+                }
+
+                int safeIndex = ((variantIndex % _cachedAudioClips.Length) + _cachedAudioClips.Length) % _cachedAudioClips.Length;
+                return _cachedAudioClips[safeIndex];
+            }
+
+            if (_proceduralAudioClips == null)
+            {
+                _proceduralAudioClips = new[]
+                {
+                    BuildProceduralLoopClip(0),
+                    BuildProceduralLoopClip(1),
+                    BuildProceduralLoopClip(2),
+                    BuildProceduralLoopClip(3),
+                };
+            }
+
+            int fallbackIndex = ((variantIndex % _proceduralAudioClips.Length) + _proceduralAudioClips.Length) % _proceduralAudioClips.Length;
+            return _proceduralAudioClips[fallbackIndex];
+        }
+
+        public static Texture2D GetRedVignetteTexture()
+        {
+            if (_cachedRedVignette != null)
+            {
+                return _cachedRedVignette;
+            }
+
+            const int size = 128;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.name = "EvadeRedVignette";
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y / (float)(size - 1)) * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x / (float)(size - 1)) * 2f - 1f;
+                    float radial = Mathf.Clamp01(Mathf.Sqrt(nx * nx + ny * ny));
+                    // Subtle crimson wash even near center, much denser around screen edges.
+                    float edgeAlpha = Mathf.Clamp01(0.28f + 0.72f * radial * radial);
+                    tex.SetPixel(x, y, new Color(0.78f, 0.03f, 0.04f, edgeAlpha));
+                }
+            }
+
+            tex.Apply();
+            _cachedRedVignette = tex;
+            return _cachedRedVignette;
         }
 
         private static Texture2D BuildProceduralVoteIcon()
@@ -59,7 +177,6 @@ namespace Evade
                     }
                     else if (!isBorder && dist <= 0.50f)
                     {
-                        // Stylized warning chevron / eyes silhouette
                         bool leftEye = Mathf.Abs(dx + 0.18f) < 0.08f && Mathf.Abs(dy - 0.10f) < 0.08f;
                         bool rightEye = Mathf.Abs(dx - 0.18f) < 0.08f && Mathf.Abs(dy - 0.10f) < 0.08f;
                         bool mouth = Mathf.Abs(dx) < 0.26f && Mathf.Abs(dy + 0.16f) < 0.05f;
@@ -75,6 +192,79 @@ namespace Evade
 
             tex.Apply();
             return tex;
+        }
+
+        private static Texture2D BuildProceduralChaserTexture(int variant)
+        {
+            const int size = 64;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.name = $"EvadeProceduralChaser_{variant}";
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            Color[] palette =
+            {
+                new Color(0.95f, 0.15f, 0.15f, 1f),
+                new Color(1.00f, 0.85f, 0.15f, 1f),
+                new Color(0.10f, 0.95f, 0.90f, 1f),
+                new Color(0.95f, 0.20f, 0.85f, 1f),
+            };
+            Color accent = palette[((variant % palette.Length) + palette.Length) % palette.Length];
+            Color body = new Color(0.08f, 0.08f, 0.10f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y - size * 0.5f) / (size * 0.5f);
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x - size * 0.5f) / (size * 0.5f);
+                    float d = Mathf.Sqrt(nx * nx + ny * ny);
+                    if (d > 0.92f)
+                    {
+                        tex.SetPixel(x, y, Color.clear);
+                        continue;
+                    }
+
+                    bool eye = Mathf.Sqrt((nx + 0.28f) * (nx + 0.28f) + (ny - 0.18f) * (ny - 0.18f)) < 0.14f
+                        || Mathf.Sqrt((nx - 0.28f) * (nx - 0.28f) + (ny - 0.18f) * (ny - 0.18f)) < 0.14f;
+                    bool grin = Mathf.Abs(nx) < 0.52f && Mathf.Abs(ny + 0.28f) < 0.10f;
+                    Color pixel = d > 0.84f || eye || grin ? accent : body;
+                    tex.SetPixel(x, y, pixel);
+                }
+            }
+
+            tex.Apply();
+            return tex;
+        }
+
+        private static AudioClip BuildProceduralLoopClip(int variant)
+        {
+            const int sampleRate = 22050;
+            const int durationSeconds = 2;
+            const int sampleCount = sampleRate * durationSeconds;
+            float[] samples = new float[sampleCount];
+
+            // Distinct eerie dissonant synth/pulse frequencies per variant (integer cycles for clickless looping).
+            float[] baseFreqs = { 110f, 146f, 92f, 165f };
+            float[] modFreqs = { 4f, 6f, 3f, 8f };
+            float baseFreq = baseFreqs[((variant % baseFreqs.Length) + baseFreqs.Length) % baseFreqs.Length];
+            float modFreq = modFreqs[((variant % modFreqs.Length) + modFreqs.Length) % modFreqs.Length];
+
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float t = i / (float)sampleRate;
+                float twoPi = Mathf.PI * 2f;
+                float carrier = Mathf.Sin(twoPi * baseFreq * t);
+                float overtone = Mathf.Sin(twoPi * (baseFreq * 2f + 3f) * t);
+                float siren = Mathf.Sin(twoPi * (baseFreq * 3f) * t + 2.5f * Mathf.Sin(twoPi * modFreq * t));
+                float pulse = 0.65f + 0.35f * Mathf.Sin(twoPi * modFreq * t);
+                float raw = (carrier * 0.45f + overtone * 0.30f + siren * 0.25f) * pulse;
+                // Soft clip for loud presence in 3D audio space.
+                samples[i] = Mathf.Clamp(raw * 0.85f, -0.92f, 0.92f);
+            }
+
+            AudioClip clip = AudioClip.Create($"EvadeProceduralLoop_{variant}", sampleCount, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
         }
     }
 }

@@ -120,6 +120,7 @@ namespace Multiplayer
         ClientEliminated,
         JumpPadSpawned,
         PveIterate,
+        EvadeSync,
     }
     public enum ClientToServerId : ushort
     {
@@ -162,6 +163,7 @@ namespace Multiplayer
         PickPickable,
         BuyWeapon,
         AntiCheatData,
+        EvadeAction,
     }
     [Serializable]
     public enum GameMode : ushort

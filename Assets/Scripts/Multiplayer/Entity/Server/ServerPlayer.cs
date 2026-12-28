@@ -318,6 +318,11 @@ namespace Multiplayer.Entity.Server
                     {
                         serverObject.SendSpawn(fromClient);
                     }
+
+                    if (Evade.EvadeMode.Instance != null)
+                    {
+                        Evade.EvadeMode.Instance.SendLateJoinSnapshot(fromClient);
+                    }
                     break;
                 case RequestDataType.InitRound:
                     if (NetworkServerManager.GameState == GameState.MidMatch)

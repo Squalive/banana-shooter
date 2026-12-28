@@ -1,0 +1,148 @@
+using System.Collections.Generic;
+using Multiplayer;
+using Riptide;
+using UnityEngine;
+
+namespace Evade
+{
+    public enum EvadeSyncOpcode : byte
+    {
+        ChaserSpawn = 1,
+        ChaserPositions = 2,
+        ChaserDespawn = 3,
+        RoundMeta = 4,
+        PlayerState = 5,
+        KnockbackEffect = 6,
+    }
+
+    public enum EvadeActionOpcode : byte
+    {
+        ToggleCarry = 1,
+        SetReviveHold = 2,
+        ShoveChaser = 3,
+    }
+
+    /// <summary>
+    /// Handles ServerToClientId.EvadeSync and ClientToServerId.EvadeAction messages
+    /// without altering any existing Banana Shooter packet formats.
+    /// </summary>
+    public static class EvadeNetworking
+    {
+        public static void SendChaserSpawnToAll(ushort chaserId, byte variantIndex, Vector3 position)
+        {
+            if (NetworkServerManager.Instance == null || NetworkServerManager.Instance.Server == null)
+            {
+                return;
+            }
+
+            Message msg = BuildChaserSpawnMessage(chaserId, variantIndex, position);
+            NetworkServerManager.Instance.Server.SendToAll(msg);
+        }
+
+        public static void SendChaserSpawnToClient(ushort toClient, ushort chaserId, byte variantIndex, Vector3 position)
+        {
+            if (NetworkServerManager.Instance == null || NetworkServerManager.Instance.Server == null)
+            {
+                return;
+            }
+
+            Message msg = BuildChaserSpawnMessage(chaserId, variantIndex, position);
+            NetworkServerManager.Instance.Server.Send(msg, toClient);
+        }
+
+        public static void SendChaserPositionsToAll(IReadOnlyList<EvadeChaserServer> chasers)
+        {
+            if (chasers == null || chasers.Count == 0)
+            {
+                return;
+            }
+
+            if (NetworkServerManager.Instance == null || NetworkServerManager.Instance.Server == null)
+            {
+                return;
+            }
+
+            int validCount = 0;
+            for (int i = 0; i < chasers.Count && validCount < 255; i++)
+            {
+                if (chasers[i] != null)
+                {
+                    validCount++;
+                }
+            }
+
+            if (validCount == 0)
+            {
+                return;
+            }
+
+            Message msg = Message.Create(MessageSendMode.Unreliable, (ushort)ServerToClientId.EvadeSync);
+            msg.AddByte((byte)EvadeSyncOpcode.ChaserPositions);
+            msg.AddByte((byte)validCount);
+
+            int written = 0;
+            for (int i = 0; i < chasers.Count && written < validCount; i++)
+            {
+                EvadeChaserServer chaser = chasers[i];
+                if (chaser == null)
+                {
+                    continue;
+                }
+
+                msg.AddUShort(chaser.ChaserId);
+                msg.AddVector3(chaser.transform.position);
+                msg.AddByte((byte)chaser.Brain.State);
+                written++;
+            }
+
+            NetworkServerManager.Instance.Server.SendToAll(msg);
+        }
+
+        public static void SendChaserDespawnToAll(ushort chaserId)
+        {
+            if (NetworkServerManager.Instance == null || NetworkServerManager.Instance.Server == null)
+            {
+                return;
+            }
+
+            Message msg = Message.Create(MessageSendMode.Reliable, (ushort)ServerToClientId.EvadeSync);
+            msg.AddByte((byte)EvadeSyncOpcode.ChaserDespawn);
+            msg.AddUShort(chaserId);
+            NetworkServerManager.Instance.Server.SendToAll(msg);
+        }
+
+        private static Message BuildChaserSpawnMessage(ushort chaserId, byte variantIndex, Vector3 position)
+        {
+            Message msg = Message.Create(MessageSendMode.Reliable, (ushort)ServerToClientId.EvadeSync);
+            msg.AddByte((byte)EvadeSyncOpcode.ChaserSpawn);
+            msg.AddUShort(chaserId);
+            msg.AddByte(variantIndex);
+            msg.AddVector3(position);
+            return msg;
+        }
+
+        [MessageHandler((ushort)ServerToClientId.EvadeSync, NetworkManager.PlayerHostedDemoMessageHandlerGroupId)]
+        private static void HandleEvadeSync(Message message)
+        {
+            if (EvadeMode.Instance == null)
+            {
+                return;
+            }
+
+            EvadeSyncOpcode opcode = (EvadeSyncOpcode)message.GetByte();
+            EvadeMode.Instance.HandleClientSyncMessage(opcode, message);
+        }
+
+        [MessageHandler((ushort)ClientToServerId.EvadeAction, NetworkServerManager.PlayerHostedDemoMessageHandlerGroupId)]
+        private static void HandleEvadeAction(ushort fromClient, Message message)
+        {
+            if (EvadeMode.Instance == null)
+            {
+                return;
+            }
+
+            EvadeActionOpcode opcode = (EvadeActionOpcode)message.GetByte();
+            EvadeMode.Instance.HandleServerActionMessage(fromClient, opcode, message);
+        }
+    }
+}

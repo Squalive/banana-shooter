@@ -248,6 +248,10 @@ partial class Program
             EvadeTests.RunCheckpoint1(root);
             return Task.CompletedTask;
         });
+        await Test("Evade checkpoint 2: chaser AI, speed calibration, red proximity filter and placeholder assets", () => {
+            EvadeTests.RunCheckpoint2(root);
+            return Task.CompletedTask;
+        });
     }
     static async Task Test(string name, Func<Task> test)
     {
