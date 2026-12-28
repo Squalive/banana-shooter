@@ -27,6 +27,8 @@ namespace Evade
         private Sprite _runtimeSprite;
         private AudioSource _audioSource;
         private AudioSource _boostAudioSource;
+        private AudioClip[] _audioClips;
+        private int _lastAudioClipIndex = -1;
         private bool _useNativeAudioLoop = true;
         private float _shortClipReplayTimer;
         private Light _flickerLight;
@@ -167,18 +169,26 @@ namespace Evade
                 _flickerLight.intensity = Mathf.Max(0.25f, baseIntensity * pulse);
             }
 
-            if (!_useNativeAudioLoop && _audioSource != null && _audioSource.clip != null && !_audioSource.isPlaying)
+            if (!_useNativeAudioLoop && _audioSource != null && !_audioSource.isPlaying)
             {
-                _shortClipReplayTimer -= Time.deltaTime;
-                if (_shortClipReplayTimer <= 0f)
+                if (_audioClips != null && _audioClips.Length > 1)
                 {
-                    _audioSource.Play();
-                    if (_boostAudioSource != null && _boostAudioSource.clip != null)
+                    // Multi-variant audio (e.g. 08_hunter__01..07): immediately chain another random clip
+                    // (never repeating the same clip twice in a row) so the nextbot keeps making constant noise.
+                    AudioClip nextClip = PickNextAudioClip();
+                    if (nextClip != null)
                     {
-                        _boostAudioSource.Play();
+                        PlaySyncedAudioClip(nextClip);
                     }
-
-                    _shortClipReplayTimer = EvadeAssetPairing.GetShortClipRepeatGap(CurrentState == EvadeChaserState.Chase);
+                }
+                else if (_audioSource.clip != null)
+                {
+                    _shortClipReplayTimer -= Time.deltaTime;
+                    if (_shortClipReplayTimer <= 0f)
+                    {
+                        PlaySyncedAudioClip(_audioSource.clip);
+                        _shortClipReplayTimer = EvadeAssetPairing.GetShortClipRepeatGap(CurrentState == EvadeChaserState.Chase);
+                    }
                 }
             }
         }
@@ -288,9 +298,14 @@ namespace Evade
         private void BuildAudioSource()
         {
             EvadeAssetLibrary.GetChaserTexture(VariantIndex, out string texName);
-            AudioClip clip = EvadeAssetLibrary.GetChaserAudioClip(VariantIndex, texName);
+            _audioClips = EvadeAssetLibrary.GetChaserAudioClips(VariantIndex, texName);
+            _lastAudioClipIndex = -1;
 
-            _useNativeAudioLoop = clip == null || EvadeAssetPairing.ShouldUseNativeLoop(clip.length);
+            bool hasMultipleAudioClips = _audioClips != null && _audioClips.Length > 1;
+            AudioClip initialClip = PickNextAudioClip();
+
+            _useNativeAudioLoop = !hasMultipleAudioClips
+                && (initialClip == null || EvadeAssetPairing.ShouldUseNativeLoop(initialClip.length));
             _shortClipReplayTimer = EvadeAssetPairing.GetShortClipRepeatGap(false);
 
             // Unity's CustomRolloff curve X-axis is world distance in meters [0, maxDistance], NOT normalized [0, 1].
@@ -305,13 +320,51 @@ namespace Evade
 
             AnimationCurve rolloffCurve = new AnimationCurve(keys);
 
-            _audioSource = CreateConfiguredChaserAudioSource(clip, rolloffCurve, volume: 1.0f, spread: 90f);
+            _audioSource = CreateConfiguredChaserAudioSource(initialClip, rolloffCurve, volume: 1.0f, spread: 90f);
             // Stacked phase-aligned 3D boost source punches cleanly above Unity's 1.0 single-source cap while still obeying SFX volume.
-            _boostAudioSource = CreateConfiguredChaserAudioSource(clip, rolloffCurve, volume: 0.85f, spread: 110f);
+            _boostAudioSource = CreateConfiguredChaserAudioSource(initialClip, rolloffCurve, volume: 0.85f, spread: 110f);
 
-            if (clip != null)
+            if (initialClip != null)
             {
-                _audioSource.Play();
+                PlaySyncedAudioClip(initialClip);
+            }
+        }
+
+        private AudioClip PickNextAudioClip()
+        {
+            if (_audioClips == null || _audioClips.Length == 0)
+            {
+                return null;
+            }
+
+            int nextIdx = EvadeAssetPairing.PickNextAudioVariantIndex(
+                _audioClips.Length,
+                _lastAudioClipIndex,
+                max => UnityEngine.Random.Range(0, max));
+            if (nextIdx < 0 || nextIdx >= _audioClips.Length)
+            {
+                return null;
+            }
+
+            _lastAudioClipIndex = nextIdx;
+            return _audioClips[nextIdx];
+        }
+
+        private void PlaySyncedAudioClip(AudioClip clip)
+        {
+            if (clip == null || _audioSource == null)
+            {
+                return;
+            }
+
+            _audioSource.Stop();
+            _audioSource.clip = clip;
+            _audioSource.Play();
+
+            if (_boostAudioSource != null)
+            {
+                _boostAudioSource.Stop();
+                _boostAudioSource.clip = clip;
                 _boostAudioSource.Play();
             }
         }

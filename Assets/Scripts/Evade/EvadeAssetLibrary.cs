@@ -119,9 +119,9 @@ namespace Evade
             return tex;
         }
 
-        public static AudioClip GetChaserAudioClip(int variantIndex, string pairedTextureName)
+        public static AudioClip[] GetChaserAudioClips(int variantIndex, string pairedTextureName)
         {
-            // Always resolve the paired texture name if omitted so image and sound stay strictly 1-to-1 by stem.
+            // Always resolve the paired texture name if omitted so image and sound stay strictly paired by stem.
             if (string.IsNullOrEmpty(pairedTextureName))
             {
                 GetChaserTexture(variantIndex, out pairedTextureName);
@@ -150,14 +150,34 @@ namespace Evade
 
             if (_cachedAudioClips.Length > 0)
             {
-                int clipIndex = EvadeAssetPairing.ResolveClipIndex(
+                System.Collections.Generic.List<int> clipIndices = EvadeAssetPairing.ResolveClipIndices(
                     pairedTextureName,
                     _cachedAudioNames,
                     _cachedChaserNames,
                     variantIndex);
-                if (clipIndex >= 0 && clipIndex < _cachedAudioClips.Length)
+                if (clipIndices.Count > 0)
                 {
-                    return _cachedAudioClips[clipIndex];
+                    AudioClip[] result = new AudioClip[clipIndices.Count];
+                    int write = 0;
+                    for (int i = 0; i < clipIndices.Count; i++)
+                    {
+                        int idx = clipIndices[i];
+                        if (idx >= 0 && idx < _cachedAudioClips.Length && _cachedAudioClips[idx] != null)
+                        {
+                            result[write++] = _cachedAudioClips[idx];
+                        }
+                    }
+
+                    if (write == result.Length)
+                    {
+                        return result;
+                    }
+
+                    if (write > 0)
+                    {
+                        Array.Resize(ref result, write);
+                        return result;
+                    }
                 }
             }
 
@@ -173,7 +193,13 @@ namespace Evade
             }
 
             int fallbackIndex = ((variantIndex % _proceduralAudioClips.Length) + _proceduralAudioClips.Length) % _proceduralAudioClips.Length;
-            return _proceduralAudioClips[fallbackIndex];
+            return new[] { _proceduralAudioClips[fallbackIndex] };
+        }
+
+        public static AudioClip GetChaserAudioClip(int variantIndex, string pairedTextureName)
+        {
+            AudioClip[] clips = GetChaserAudioClips(variantIndex, pairedTextureName);
+            return clips != null && clips.Length > 0 ? clips[0] : null;
         }
 
         public static Texture2D GetRedVignetteTexture()

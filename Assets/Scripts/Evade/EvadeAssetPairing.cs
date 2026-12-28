@@ -174,45 +174,48 @@ namespace Evade
         }
 
         /// <summary>
-        /// Resolves the audio clip index for a given chaser texture:
-        /// 1. Exact stem match (case-insensitive, e.g. "01_whistle" -> "01_whistle").
-        /// 2. Base stem match for multi-variant textures (e.g. "06_amogus__02" -> "06_amogus").
-        /// 3. Unclaimed audio clip if the texture has no matching audio yet.
-        /// 4. Deterministic fallback by variantIndex modulo clip count.
-        /// Returns -1 when no clips exist.
+        /// Resolves ALL matching audio clip indices for a given chaser texture:
+        /// 1. All clips sharing the same base stem (handles 1-to-1 exact matches like "01_whistle" -> "01_whistle",
+        ///    multi-variant images like "06_amogus__02" -> "06_amogus", and multi-variant audio like
+        ///    "08_hunter" -> ["08_hunter__01", ..., "08_hunter__07"]).
+        /// 2. Unclaimed audio clip if the texture has no matching audio yet (skipping clips claimed by any
+        ///    other texture's exact or base stem, including other stems' __NN audio variants).
+        /// 3. Deterministic single fallback by variantIndex modulo clip count.
+        /// Returns an empty list when no clips exist.
         /// </summary>
-        public static int ResolveClipIndex(
+        public static List<int> ResolveClipIndices(
             string textureName,
             IReadOnlyList<string> clipNames,
             IReadOnlyList<string> allTextureNames,
             int variantIndex)
         {
+            var matched = new List<int>();
             if (clipNames == null || clipNames.Count == 0)
             {
-                return -1;
+                return matched;
             }
 
             string exactStem = NormalizeStem(textureName);
-            if (!string.IsNullOrEmpty(exactStem))
+            string baseStem = GetBaseStem(textureName);
+
+            // First check exact stem + all __NN audio variants sharing this texture's base stem.
+            if (!string.IsNullOrEmpty(baseStem))
             {
                 for (int i = 0; i < clipNames.Count; i++)
                 {
-                    if (string.Equals(NormalizeStem(clipNames[i]), exactStem, StringComparison.OrdinalIgnoreCase))
+                    string clipExact = NormalizeStem(clipNames[i]);
+                    string clipBase = GetBaseStem(clipNames[i]);
+                    if (string.Equals(clipExact, exactStem, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(clipExact, baseStem, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(clipBase, baseStem, StringComparison.OrdinalIgnoreCase))
                     {
-                        return i;
+                        matched.Add(i);
                     }
                 }
-            }
 
-            string baseStem = GetBaseStem(textureName);
-            if (!string.IsNullOrEmpty(baseStem) && !string.Equals(baseStem, exactStem, StringComparison.OrdinalIgnoreCase))
-            {
-                for (int i = 0; i < clipNames.Count; i++)
+                if (matched.Count > 0)
                 {
-                    if (string.Equals(NormalizeStem(clipNames[i]), baseStem, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return i;
-                    }
+                    return matched;
                 }
             }
 
@@ -238,8 +241,11 @@ namespace Evade
                 var unclaimedIndices = new List<int>(clipNames.Count);
                 for (int i = 0; i < clipNames.Count; i++)
                 {
-                    string clipStem = NormalizeStem(clipNames[i]);
-                    if (string.IsNullOrEmpty(clipStem) || !claimedStems.Contains(clipStem))
+                    string clipExact = NormalizeStem(clipNames[i]);
+                    string clipBase = GetBaseStem(clipNames[i]);
+                    bool claimed = (!string.IsNullOrEmpty(clipExact) && claimedStems.Contains(clipExact))
+                        || (!string.IsNullOrEmpty(clipBase) && claimedStems.Contains(clipBase));
+                    if (!claimed)
                     {
                         unclaimedIndices.Add(i);
                     }
@@ -248,11 +254,56 @@ namespace Evade
                 if (unclaimedIndices.Count > 0)
                 {
                     int unclaimedSlot = ((variantIndex % unclaimedIndices.Count) + unclaimedIndices.Count) % unclaimedIndices.Count;
-                    return unclaimedIndices[unclaimedSlot];
+                    matched.Add(unclaimedIndices[unclaimedSlot]);
+                    return matched;
                 }
             }
 
-            return ((variantIndex % clipNames.Count) + clipNames.Count) % clipNames.Count;
+            matched.Add(((variantIndex % clipNames.Count) + clipNames.Count) % clipNames.Count);
+            return matched;
+        }
+
+        /// <summary>
+        /// Resolves the primary audio clip index for a given chaser texture.
+        /// Returns -1 when no clips exist.
+        /// </summary>
+        public static int ResolveClipIndex(
+            string textureName,
+            IReadOnlyList<string> clipNames,
+            IReadOnlyList<string> allTextureNames,
+            int variantIndex)
+        {
+            List<int> indices = ResolveClipIndices(textureName, clipNames, allTextureNames, variantIndex);
+            return indices.Count > 0 ? indices[0] : -1;
+        }
+
+        /// <summary>
+        /// Picks a random audio variant index from [0, variantCount), guaranteeing it never repeats
+        /// lastPlayedIndex twice in a row whenever variantCount >= 2.
+        /// </summary>
+        public static int PickNextAudioVariantIndex(
+            int variantCount,
+            int lastPlayedIndex,
+            Func<int, int> nextRandomInt)
+        {
+            if (variantCount <= 0)
+            {
+                return -1;
+            }
+
+            if (variantCount == 1)
+            {
+                return 0;
+            }
+
+            Func<int, int> rng = nextRandomInt ?? (max => 0);
+            if (lastPlayedIndex < 0 || lastPlayedIndex >= variantCount)
+            {
+                return SafeRandomIndex(rng, variantCount);
+            }
+
+            int roll = SafeRandomIndex(rng, variantCount - 1);
+            return roll >= lastPlayedIndex ? roll + 1 : roll;
         }
 
         public static bool ShouldUseNativeLoop(float clipLengthSeconds)

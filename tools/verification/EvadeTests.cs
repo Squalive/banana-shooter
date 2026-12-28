@@ -178,18 +178,22 @@ static class EvadeTests
         Assert(alphaNear > 0.25f && alphaNear <= EvadeProximityMath.MaxTotalAlpha,
             $"near overlay alpha out of range: {alphaNear}");
 
-        // 5. All 7 real nextbots (9 chaser RGBA PNG textures + 7 MP3 clips) exist with zero placeholders left
+        // 5. All 11 real nextbots (13 chaser RGBA PNG textures + 17 MP3 clips, including Hunter's 7 audio variants) exist with zero placeholders left
         string chasersDir = Path.Combine(repoRoot.FullName, "Assets", "Resources", "Evade", "Chasers");
         string audioDir = Path.Combine(repoRoot.FullName, "Assets", "Resources", "Evade", "Audio");
         string[] expectedChaserTextures =
         {
             "01_whistle", "02_saul", "03_yippee", "04_heheheha",
             "05_mrbeast", "06_amogus__01", "06_amogus__02", "06_amogus__03", "07_johncena",
+            "08_hunter", "09_hagrid", "10_verity", "11_jynxi",
         };
         string[] expectedAudioStems =
         {
             "01_whistle", "02_saul", "03_yippee", "04_heheheha",
             "05_mrbeast", "06_amogus", "07_johncena",
+            "08_hunter__01", "08_hunter__02", "08_hunter__03", "08_hunter__04",
+            "08_hunter__05", "08_hunter__06", "08_hunter__07",
+            "09_hagrid", "10_verity", "11_jynxi",
         };
 
         string[] chaserFiles = Directory.GetFiles(chasersDir, "*.png");
@@ -209,16 +213,18 @@ static class EvadeTests
             string pngMeta = File.ReadAllText(pngMetaPath);
             Assert(pngMeta.Contains("alphaIsTransparency: 1") && pngMeta.Contains("nPOTScale: 0"),
                 $"chaser PNG meta must preserve alpha and NPOT dimensions: {pngMetaPath}");
-            if (texStem == "07_johncena")
+            if (texStem == "07_johncena" || texStem == "09_hagrid")
             {
                 Assert(pngMeta.Contains("filterMode: 0"),
-                    "07_johncena.png.meta must use Point filtering (filterMode: 0) to preserve pixelated look");
+                    $"{texStem}.png.meta must use Point filtering (filterMode: 0) to preserve pixelated look");
             }
         }
 
         string[] audioFiles = Directory.GetFiles(audioDir, "*.mp3");
         Assert(audioFiles.Length >= expectedAudioStems.Length,
             $"expected at least {expectedAudioStems.Length} nextbot audio MP3 files, found {audioFiles.Length}");
+        Assert(!File.Exists(Path.Combine(audioDir, "08_hunter.mp3")),
+            "08_hunter must use 08_hunter__01..07.mp3 audio variants with no single 08_hunter.mp3");
 
         foreach (string audioStem in expectedAudioStems)
         {
@@ -233,45 +239,91 @@ static class EvadeTests
                 $"chaser MP3 meta must be a valid 3D AudioImporter: {mp3MetaPath}");
         }
 
-        // Verify strict 1-to-1 stem & base-stem pairing for all 9 textures -> 7 clips (even when clip list order is shuffled)
+        // Verify strict base-stem pairing for all 13 textures -> 17 clips (even when clip list order is shuffled)
         string[] shuffledClips =
         {
-            "07_johncena", "04_heheheha", "06_amogus", "02_saul", "01_whistle", "05_mrbeast", "03_yippee",
+            "11_jynxi", "08_hunter__04", "07_johncena", "04_heheheha", "08_hunter__01",
+            "09_hagrid", "06_amogus", "08_hunter__07", "02_saul", "08_hunter__02",
+            "01_whistle", "10_verity", "08_hunter__06", "05_mrbeast", "08_hunter__03",
+            "03_yippee", "08_hunter__05",
         };
         for (int i = 0; i < expectedChaserTextures.Length; i++)
         {
             string texStem = expectedChaserTextures[i];
-            string expectedClip = EvadeAssetPairing.GetBaseStem(texStem);
-            int resolved = EvadeAssetPairing.ResolveClipIndex(texStem, shuffledClips, expectedChaserTextures, i);
-            Assert(resolved >= 0 && string.Equals(shuffledClips[resolved], expectedClip, StringComparison.OrdinalIgnoreCase),
-                $"expected 1-to-1 stem/base-stem pairing {texStem} -> {expectedClip}, got index {resolved}");
+            string expectedBase = EvadeAssetPairing.GetBaseStem(texStem);
+            List<int> resolvedIndices = EvadeAssetPairing.ResolveClipIndices(texStem, shuffledClips, expectedChaserTextures, i);
+
+            if (expectedBase == "08_hunter")
+            {
+                Assert(resolvedIndices.Count == 7,
+                    $"08_hunter must resolve to all 7 audio variants, got {resolvedIndices.Count}");
+                var resolvedNames = resolvedIndices.Select(idx => shuffledClips[idx]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                for (int v = 1; v <= 7; v++)
+                {
+                    Assert(resolvedNames.Contains($"08_hunter__0{v}"),
+                        $"08_hunter missing audio variant 08_hunter__0{v}");
+                }
+            }
+            else
+            {
+                Assert(resolvedIndices.Count == 1,
+                    $"single-audio nextbot {texStem} must resolve to exactly 1 clip, got {resolvedIndices.Count}");
+                int resolved = EvadeAssetPairing.ResolveClipIndex(texStem, shuffledClips, expectedChaserTextures, i);
+                Assert(resolved == resolvedIndices[0]
+                    && string.Equals(shuffledClips[resolved], expectedBase, StringComparison.OrdinalIgnoreCase),
+                    $"expected 1-to-1 stem/base-stem pairing {texStem} -> {expectedBase}, got index {resolved}");
+            }
         }
 
-        // Verify GroupNextbots treats all 3 Amogus variants as ONE nextbot (7 distinct nextbots total)
+        // Verify no-immediate-repeat random audio variant picker across Hunter's 7 variants
+        var pickerRng = new Random(2026);
+        var seenHunterClips = new HashSet<int>();
+        int lastClip = -1;
+        for (int step = 0; step < 500; step++)
+        {
+            int nextClip = EvadeAssetPairing.PickNextAudioVariantIndex(7, lastClip, max => pickerRng.Next(max));
+            Assert(nextClip >= 0 && nextClip < 7, $"picked audio variant out of bounds: {nextClip}");
+            if (lastClip >= 0)
+            {
+                Assert(nextClip != lastClip, $"multi-variant audio must not repeat clip {lastClip} twice in a row");
+            }
+
+            seenHunterClips.Add(nextClip);
+            lastClip = nextClip;
+        }
+        Assert(seenHunterClips.Count == 7, $"all 7 Hunter audio variants must be reachable, saw {seenHunterClips.Count}");
+        Assert(EvadeAssetPairing.PickNextAudioVariantIndex(0, -1, _ => 0) == -1, "empty audio list must return -1");
+        Assert(EvadeAssetPairing.PickNextAudioVariantIndex(1, 0, _ => 0) == 0, "single-clip audio must return 0");
+        Assert(EvadeAssetPairing.PickNextAudioVariantIndex(7, 0, _ => 0) != 0,
+            "constant-zero RNG must still avoid repeating lastPlayedIndex");
+        Assert(EvadeAssetPairing.PickNextAudioVariantIndex(7, 3, _ => -5) != 3,
+            "negative RNG roll must wrap safely and avoid repeating lastPlayedIndex");
+
+        // Verify GroupNextbots treats all 3 Amogus variants as ONE nextbot (11 distinct nextbots total)
         List<EvadeNextbotGroup> groups = EvadeAssetPairing.GroupNextbots(expectedChaserTextures);
-        Assert(groups.Count == 7, $"expected 7 distinct nextbot groups, got {groups.Count}");
+        Assert(groups.Count == 11, $"expected 11 distinct nextbot groups, got {groups.Count}");
         EvadeNextbotGroup amogusGroup = groups.FirstOrDefault(g => g.BaseStem == "06_amogus");
         Assert(amogusGroup != null && amogusGroup.TextureIndices.SequenceEqual(new[] { 5, 6, 7 }),
             "06_amogus must group texture indices 5, 6, 7 under one nextbot");
 
-        // Verify SelectRoundTextureIndices picks ONE synced Amogus variant per round (even across >7 chasers in ExtraBots)
+        // Verify SelectRoundTextureIndices picks ONE synced Amogus variant per round (even across >11 chasers in ExtraBots)
         var seenAmogusVariantsAcrossRounds = new HashSet<byte>();
         for (int seed = 0; seed < 30; seed++)
         {
             var rng = new Random(seed + 100);
             List<byte> roundPicks = EvadeAssetPairing.SelectRoundTextureIndices(
                 expectedChaserTextures,
-                14,
+                22,
                 max => rng.Next(max));
-            Assert(roundPicks.Count == 14, "expected 14 picks for ExtraBots stress check");
+            Assert(roundPicks.Count == 22, "expected 22 picks for ExtraBots stress check");
 
-            // First 7 picks must contain every distinct nextbot exactly once (no duplicate nextbots in normal rounds)
-            var first7BaseStems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            for (int k = 0; k < 7; k++)
+            // First 11 picks must contain every distinct nextbot exactly once (no duplicate nextbots in normal rounds)
+            var first11BaseStems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int k = 0; k < 11; k++)
             {
-                first7BaseStems.Add(EvadeAssetPairing.GetBaseStem(expectedChaserTextures[roundPicks[k]]));
+                first11BaseStems.Add(EvadeAssetPairing.GetBaseStem(expectedChaserTextures[roundPicks[k]]));
             }
-            Assert(first7BaseStems.Count == 7, $"first 7 round picks should cover all 7 distinct nextbots, got {first7BaseStems.Count}");
+            Assert(first11BaseStems.Count == 11, $"first 11 round picks should cover all 11 distinct nextbots, got {first11BaseStems.Count}");
 
             // Every Amogus spawn in this round must use the exact same chosen variant index
             byte[] amogusInRound = roundPicks.Where(idx => idx == 5 || idx == 6 || idx == 7).Distinct().ToArray();
@@ -295,12 +347,12 @@ static class EvadeTests
                 $"normal round with {desired} chasers must have zero duplicate nextbot variants");
         }
 
-        // Extra dropped-in image without a matching stem picks an unclaimed clip first instead of stealing a paired clip
-        var extendedTextures = expectedChaserTextures.Concat(new[] { "08_custom_bot" }).ToArray();
+        // Extra dropped-in image without a matching stem picks an unclaimed clip first instead of stealing a paired clip (including __NN audio variants)
+        var extendedTextures = expectedChaserTextures.Concat(new[] { "12_custom_bot" }).ToArray();
         var extendedClips = expectedAudioStems.Concat(new[] { "bonus_unpaired_loop" }).ToArray();
-        int customClipIdx = EvadeAssetPairing.ResolveClipIndex("08_custom_bot", extendedClips, extendedTextures, 9);
+        int customClipIdx = EvadeAssetPairing.ResolveClipIndex("12_custom_bot", extendedClips, extendedTextures, 13);
         Assert(customClipIdx == extendedClips.Length - 1 && extendedClips[customClipIdx] == "bonus_unpaired_loop",
-            $"extra unpaired image should prefer unclaimed audio clip, got index {customClipIdx}");
+            $"extra unpaired image should prefer unclaimed audio clip over paired/variant clips, got index {customClipIdx}");
 
         // Verify short-clip looping policy & billboard aspect ratio sizing
         Assert(EvadeAssetPairing.ShouldUseNativeLoop(8.04f), "01_whistle (8.04s) should use native seamless loop");
@@ -310,6 +362,9 @@ static class EvadeTests
         Assert(EvadeAssetPairing.ShouldUseNativeLoop(2.040f), "05_mrbeast (2.04s) should use native loop");
         Assert(EvadeAssetPairing.ShouldUseNativeLoop(2.273f), "06_amogus (2.27s) should use native loop");
         Assert(EvadeAssetPairing.ShouldUseNativeLoop(20.297f), "07_johncena (20.30s) should use native loop");
+        Assert(!EvadeAssetPairing.ShouldUseNativeLoop(1.045f), "09_hagrid (1.05s) should use short-clip repeat breath");
+        Assert(EvadeAssetPairing.ShouldUseNativeLoop(2.691f), "10_verity (2.69s) should use native seamless loop");
+        Assert(EvadeAssetPairing.ShouldUseNativeLoop(10.475f), "11_jynxi (10.48s) should use native seamless loop");
 
         EvadeAssetPairing.ComputeBillboardScale(264, 377, 4.5f, out float saulW, out float saulH);
         Assert(saulH > saulW && saulH >= 4.4f && saulH <= EvadeAssetPairing.MaxBillboardHeight,
@@ -945,8 +1000,11 @@ static class EvadeTests
             && chaserVisualSrc.Contains("BillboardHeightOffset = 2.45f")
             && chaserVisualSrc.Contains("source.priority = 0;")
             && chaserVisualSrc.Contains("source.dopplerLevel = 0f;")
-            && chaserVisualSrc.Contains("_boostAudioSource"),
-            "EvadeChaserVisual must use enlarged 4.5f billboard and loud stacked priority-0 3D audio");
+            && chaserVisualSrc.Contains("_boostAudioSource")
+            && chaserVisualSrc.Contains("GetChaserAudioClips(")
+            && chaserVisualSrc.Contains("PickNextAudioVariantIndex(")
+            && chaserVisualSrc.Contains("PlaySyncedAudioClip("),
+            "EvadeChaserVisual must use enlarged 4.5f billboard, loud stacked priority-0 3D audio, and synced multi-variant audio rotation");
         string grapplingSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Grappling.cs"));
         Assert(grapplingSrc.Contains("TryFindGrappleTarget")
             && grapplingSrc.Contains("GetEvadeSurfaceMask")
