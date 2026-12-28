@@ -192,6 +192,7 @@ namespace Multiplayer.Entity.Server
         {
             int index = message.GetInt();
             if (index < 0 || index > 3) return;
+            if (NetworkServerManager.ServerGameMode == GameMode.Evade) return;
             if (NetworkServerManager.ServerGameMode == GameMode.KnifeFlight && index != 0) return;
 
             if (list.TryGetValue(fromClient, out var player))
@@ -422,7 +423,7 @@ namespace Multiplayer.Entity.Server
         [MessageHandler((ushort)ClientToServerId.SpecialWeapon, NetworkServerManager.PlayerHostedDemoMessageHandlerGroupId)]
         private static void SpecialWeapon(ushort fromClient, Message message)
         {
-            if (NetworkServerManager.ServerGameMode == GameMode.KnifeFlight) return;
+            if (NetworkServerManager.ServerGameMode == GameMode.KnifeFlight || NetworkServerManager.ServerGameMode == GameMode.Evade) return;
             if (NetworkServerManager.ServerDisableSpecialWeapon) return;
             if (NetworkServerManager.ServerGameMode == GameMode.Randomizer || NetworkServerManager.ServerGameMode == GameMode.GunGame ||
                 NetworkServerManager.ServerGameMode == GameMode.RocketMode) return;
@@ -709,7 +710,7 @@ namespace Multiplayer.Entity.Server
         [MessageHandler((ushort)ClientToServerId.BuyWeapon, NetworkServerManager.PlayerHostedDemoMessageHandlerGroupId)]
         static void BuyWeapon(ushort fromClient, Message message)
         {
-            if (NetworkServerManager.ServerGameMode == GameMode.KnifeFlight) return;
+            if (NetworkServerManager.ServerGameMode == GameMode.KnifeFlight || NetworkServerManager.ServerGameMode == GameMode.Evade) return;
             if (list.TryGetValue(fromClient, out var player))
             {
                 short weaponId = message.GetShort();
@@ -974,6 +975,13 @@ namespace Multiplayer.Entity.Server
 
                     switch (NetworkServerManager.ServerGameMode)
                     {
+                        case GameMode.Evade:
+                            Weapons[0] = -1;
+                            Weapons[1] = -1;
+                            Weapons[2] = -1;
+                            Weapons[3] = -1;
+                            CurrentWeaponIndex = 0;
+                            break;
                         case GameMode.KnifeFlight:
                             EquipKnifeOnly();
                             break;

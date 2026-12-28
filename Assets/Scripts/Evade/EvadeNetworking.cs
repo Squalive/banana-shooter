@@ -204,6 +204,39 @@ namespace Evade
             NetworkManager.Instance.Client.Send(msg);
         }
 
+        public static void SendShoveToServer(Vector3 aimForward)
+        {
+            if (NetworkManager.Instance == null || NetworkManager.Instance.Client == null || !NetworkManager.Instance.Client.IsConnected)
+            {
+                return;
+            }
+
+            Message msg = Message.Create(MessageSendMode.Reliable, (ushort)ClientToServerId.EvadeAction);
+            msg.AddByte((byte)EvadeActionOpcode.ShoveChaser);
+            msg.AddVector3(aimForward);
+            NetworkManager.Instance.Client.Send(msg);
+        }
+
+        public static void SendKnockbackEffectToAll(ushort actorId, IReadOnlyList<EvadeShoveHit> hits)
+        {
+            if (NetworkServerManager.Instance == null || NetworkServerManager.Instance.Server == null)
+            {
+                return;
+            }
+
+            Message msg = Message.Create(MessageSendMode.Reliable, (ushort)ServerToClientId.EvadeSync);
+            msg.AddByte((byte)EvadeSyncOpcode.KnockbackEffect);
+            msg.AddUShort(actorId);
+            byte count = (byte)(hits != null ? Mathf.Min(hits.Count, 255) : 0);
+            msg.AddByte(count);
+            for (int i = 0; i < count; i++)
+            {
+                msg.AddUShort(hits[i].ChaserId);
+            }
+
+            NetworkServerManager.Instance.Server.SendToAll(msg);
+        }
+
         private static Message BuildChaserSpawnMessage(ushort chaserId, byte variantIndex, Vector3 position)
         {
             Message msg = Message.Create(MessageSendMode.Reliable, (ushort)ServerToClientId.EvadeSync);

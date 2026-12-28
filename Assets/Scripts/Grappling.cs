@@ -110,6 +110,11 @@ public class Grappling : MonoBehaviour
     private Vector3 currentGrapplePosition;
     void StartGrapple(InputAction.CallbackContext ctx)
     {
+        if (NetworkManager.ClientGameMode == GameMode.Evade && Evade.EvadeMode.IsLocalPlayerDownedOrCarried())
+        {
+            return;
+        }
+
         if (TabHolder.Instance != null || (playerMovement != null && _player.Health > 0 && !NetworkManager.Instance.CheckMultiplayerGameModeStarted()))
         {
             RaycastHit hit;

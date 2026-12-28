@@ -264,6 +264,10 @@ partial class Program
             EvadeTests.RunCheckpoint5(root);
             return Task.CompletedTask;
         });
+        await Test("Evade checkpoint 6: Banana Shooter twist (grapple on, chaser knockback shove, guns off)", () => {
+            EvadeTests.RunCheckpoint6(root);
+            return Task.CompletedTask;
+        });
     }
     static async Task Test(string name, Func<Task> test)
     {

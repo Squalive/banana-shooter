@@ -25,6 +25,7 @@ namespace Evade
         private AudioSource _audioSource;
         private Vector3 _targetPosition;
         private float _visibilityAlpha = 1f;
+        private float _knockbackFlashTimer;
 
         public void Initialize(ushort chaserId, byte variantIndex, Vector3 initialPosition, float visibilityAlpha)
         {
@@ -66,13 +67,28 @@ namespace Evade
             }
         }
 
+        public void TriggerKnockbackFlash(float durationSeconds)
+        {
+            if (durationSeconds > _knockbackFlashTimer)
+            {
+                _knockbackFlashTimer = durationSeconds;
+            }
+
+            ApplyEffectiveVisibility();
+        }
+
         public void SetVisibilityAlpha(float alpha)
         {
             _visibilityAlpha = Mathf.Clamp01(alpha);
+            ApplyEffectiveVisibility();
+        }
+
+        private void ApplyEffectiveVisibility()
+        {
+            float effectiveAlpha = _knockbackFlashTimer > 0f ? Mathf.Max(_visibilityAlpha, 0.85f) : _visibilityAlpha;
             if (_material != null)
             {
-                Color c = Color.white;
-                c.a = _visibilityAlpha;
+                Color c = _knockbackFlashTimer > 0f ? new Color(1f, 0.55f, 0.45f, effectiveAlpha) : new Color(1f, 1f, 1f, effectiveAlpha);
                 if (_material.HasProperty("_BaseColor"))
                 {
                     _material.SetColor("_BaseColor", c);
@@ -86,13 +102,22 @@ namespace Evade
 
             if (_quadRenderer != null)
             {
-                _quadRenderer.enabled = _visibilityAlpha > 0.01f;
+                _quadRenderer.enabled = effectiveAlpha > 0.01f;
             }
         }
 
         private void Update()
         {
             transform.position = Vector3.Lerp(transform.position, _targetPosition, Mathf.Clamp01(Time.deltaTime * PositionLerpSpeed));
+            if (_knockbackFlashTimer > 0f)
+            {
+                _knockbackFlashTimer -= Time.deltaTime;
+                if (_knockbackFlashTimer <= 0f)
+                {
+                    _knockbackFlashTimer = 0f;
+                    ApplyEffectiveVisibility();
+                }
+            }
         }
 
         private void LateUpdate()

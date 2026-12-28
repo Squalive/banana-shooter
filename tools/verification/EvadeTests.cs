@@ -325,6 +325,40 @@ static class EvadeTests
         Assert(invis.ChaserVisibilityAlpha <= 0.01f, "InvisibleBots must make chasers invisible");
     }
 
+    public static void RunCheckpoint6(DirectoryInfo repoRoot)
+    {
+        // 1. Knockback shove cooldown enforcement
+        var kb = new EvadeKnockbackSystem();
+        Assert(kb.TryConsumeCooldown(1, 10.0, out _), "initial shove must succeed");
+        Assert(!kb.TryConsumeCooldown(1, 12.0, out float rem) && rem > 2.0f, "shove during cooldown must be rejected");
+        Assert(kb.TryConsumeCooldown(1, 10.0 + EvadeKnockbackSystem.ShoveCooldownSeconds + 0.01, out _),
+            "shove after cooldown must succeed");
+
+        // 2. Hit detection: hits chaser in front & point-blank behind, ignores chaser far away or behind beyond close radius
+        var chasers = new[]
+        {
+            new EvadeShoveTarget(1, 0f, 0f, 4.0f),    // directly in front, within ShoveRange -> HIT
+            new EvadeShoveTarget(2, 0f, 0f, 12.0f),   // too far -> MISS
+            new EvadeShoveTarget(3, 0f, 0f, -4.5f),   // behind beyond close range -> MISS
+            new EvadeShoveTarget(4, 0f, 0f, -1.8f),   // point-blank behind -> HIT (close omnidirectional save)
+            new EvadeShoveTarget(5, 0f, 8.0f, 2.0f),  // too high vertically -> MISS
+        };
+        List<EvadeShoveHit> hits = EvadeKnockbackSystem.EvaluateShoveHits(0f, 0f, 0f, 0f, 1f, chasers);
+        Assert(hits.Count == 2, $"expected 2 shove hits, got {hits.Count}");
+        Assert(hits.Any(h => h.ChaserId == 1 && h.DirZ > 0.9f), "front chaser must be shoved away along +Z");
+        Assert(hits.Any(h => h.ChaserId == 4), "point-blank chaser must be hit by close-range shove");
+
+        // 3. Guns off & grapple kept hooks verified in source
+        string serverPlayerSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Multiplayer", "Entity", "Server", "ServerPlayer.cs"));
+        Assert(serverPlayerSrc.Contains("case GameMode.Evade:\n                            Weapons[0] = -1;")
+            || serverPlayerSrc.Contains("case GameMode.Evade:\r\n                            Weapons[0] = -1;"),
+            "ServerPlayer.ProcessWeapon must clear all weapons to -1 for Evade");
+
+        string grapplingSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Grappling.cs"));
+        Assert(grapplingSrc.Contains("IsLocalPlayerDownedOrCarried"),
+            "Grappling.cs must keep grapple active while standing in Evade and only block while downed");
+    }
+
     private static void VerifyMetaFiles(string rootDir, HashSet<string> seenGuids)
     {
         foreach (string entry in Directory.EnumerateFileSystemEntries(rootDir, "*", SearchOption.AllDirectories))

@@ -1,6 +1,8 @@
 using System.Collections;
 using System.Collections.Generic;
+using Audio;
 using CodingDaniel.MapEditor.MEEditor.MESave;
+using EZCameraShake;
 using Manager;
 using MapEditor;
 using Menu;
@@ -55,9 +57,11 @@ namespace Evade
         private readonly Dictionary<ushort, EvadeChaserVisual> _clientChasers = new Dictionary<ushort, EvadeChaserVisual>();
         private readonly EvadeRoundLogic _roundLogic = new EvadeRoundLogic();
         private readonly EvadeDownedSystem _downedSystem = new EvadeDownedSystem();
+        private readonly EvadeKnockbackSystem _knockbackSystem = new EvadeKnockbackSystem();
         private readonly EvadeSpecialEffects _specialEffects = new EvadeSpecialEffects();
         private readonly Dictionary<ushort, EvadeClientPlayerStatus> _clientPlayerStatuses = new Dictionary<ushort, EvadeClientPlayerStatus>();
         private readonly List<EvadePlayerPosition> _positionScratch = new List<EvadePlayerPosition>(32);
+        private readonly List<EvadeShoveTarget> _shoveTargetScratch = new List<EvadeShoveTarget>(16);
         private readonly List<ushort> _revivedScratch = new List<ushort>(8);
         private readonly List<ushort> _changedScratch = new List<ushort>(16);
 
@@ -83,6 +87,7 @@ namespace Evade
         private EvadeRoundEndReason _clientEndReason = EvadeRoundEndReason.None;
         private bool _localHoldingRevive;
         private float _reviveRetryTimer;
+        private float _localShoveCooldownRemaining;
         private static int _worldObstacleMask = -1;
 
         private bool IsAuthoritativeServer =>
@@ -136,6 +141,7 @@ namespace Evade
             _sessionRoundCounter++;
             _roundEndReason = EvadeRoundEndReason.None;
             _downedSystem.Reset();
+            _knockbackSystem.Reset();
 
             EvadeSpecialRoundType specialType = EvadeSpecialRounds.PickSpecialRound(
                 _sessionRoundCounter,
@@ -386,6 +392,40 @@ namespace Evade
                         ApplyClientPlayerVisualMarker(status);
                     }
                     break;
+                case EvadeSyncOpcode.KnockbackEffect:
+                    {
+                        ushort actorId = message.GetUShort();
+                        byte hitCount = message.GetByte();
+                        for (int i = 0; i < hitCount; i++)
+                        {
+                            ushort chaserId = message.GetUShort();
+                            if (_clientChasers.TryGetValue(chaserId, out EvadeChaserVisual visual) && visual != null)
+                            {
+                                visual.TriggerKnockbackFlash(0.6f);
+                            }
+                        }
+
+                        if (NetworkManager.Instance != null
+                            && NetworkManager.Instance.Client != null
+                            && actorId == NetworkManager.Instance.Client.Id)
+                        {
+                            _localShoveCooldownRemaining = EvadeKnockbackSystem.ShoveCooldownSeconds;
+                            if (AudioManager.Instance != null)
+                            {
+                                AudioManager.Instance.Play("Swing");
+                            }
+
+                            if (GameManager.Instance != null
+                                && GameManager.Instance.setting != null
+                                && GameManager.Instance.setting.cameraShake
+                                && CameraShaker.Instance != null)
+                            {
+                                float shakeMag = hitCount > 0 ? 4.0f : 1.5f;
+                                CameraShaker.Instance.ShakeOnce(shakeMag, 3f, 0.08f, 0.28f);
+                            }
+                        }
+                    }
+                    break;
             }
         }
 
@@ -426,7 +466,77 @@ namespace Evade
                         }
                     }
                     break;
+                case EvadeActionOpcode.ShoveChaser:
+                    {
+                        Vector3 aimForward = message.GetVector3();
+                        HandleServerShove(fromClient, aimForward);
+                    }
+                    break;
             }
+        }
+
+        private void HandleServerShove(ushort actorId, Vector3 aimForward)
+        {
+            if (!_downedSystem.IsStanding(actorId))
+            {
+                return;
+            }
+
+            if (!ServerPlayer.list.TryGetValue(actorId, out ServerPlayer actor)
+                || actor == null
+                || actor.PlayerTransform == null
+                || actor.specting
+                || actor.Dead)
+            {
+                return;
+            }
+
+            double now = Time.timeAsDouble;
+            if (!_knockbackSystem.TryConsumeCooldown(actorId, now, out _))
+            {
+                return;
+            }
+
+            _shoveTargetScratch.Clear();
+            for (int i = 0; i < _serverChasers.Count; i++)
+            {
+                EvadeChaserServer chaser = _serverChasers[i];
+                if (chaser == null)
+                {
+                    continue;
+                }
+
+                Vector3 cp = chaser.transform.position;
+                _shoveTargetScratch.Add(new EvadeShoveTarget(chaser.ChaserId, cp.x, cp.y, cp.z));
+            }
+
+            Vector3 origin = actor.PlayerTransform.position;
+            List<EvadeShoveHit> hits = EvadeKnockbackSystem.EvaluateShoveHits(
+                origin.x,
+                origin.y,
+                origin.z,
+                aimForward.x,
+                aimForward.z,
+                _shoveTargetScratch);
+
+            for (int i = 0; i < hits.Count; i++)
+            {
+                EvadeShoveHit hit = hits[i];
+                for (int j = 0; j < _serverChasers.Count; j++)
+                {
+                    EvadeChaserServer chaser = _serverChasers[j];
+                    if (chaser != null && chaser.ChaserId == hit.ChaserId)
+                    {
+                        chaser.ApplyKnockback(
+                            new Vector3(hit.DirX, 0f, hit.DirZ),
+                            EvadeKnockbackSystem.ShoveImpulseSpeed,
+                            EvadeKnockbackSystem.ShoveStaggerSeconds);
+                        break;
+                    }
+                }
+            }
+
+            EvadeNetworking.SendKnockbackEffectToAll(actorId, hits);
         }
 
         private void TickServerRound(float deltaTime)
@@ -485,6 +595,7 @@ namespace Evade
                     ushort dcId = disconnected[i];
                     _roundLogic.RemoveParticipant(dcId);
                     _downedSystem.HandleDisconnect(dcId);
+                    _knockbackSystem.RemovePlayer(dcId);
                 }
             }
 
@@ -939,7 +1050,12 @@ namespace Evade
                 }
             }
 
-            // Standing player inputs: Q to carry / set down, hold E to revive.
+            if (_localShoveCooldownRemaining > 0f)
+            {
+                _localShoveCooldownRemaining = Mathf.Max(0f, _localShoveCooldownRemaining - Time.deltaTime);
+            }
+
+            // Standing player inputs: Q to carry / set down, hold E to revive, LMB/F to shove chasers.
             bool canAct = started
                 && !stopped
                 && survival == EvadeSurvivalStatus.Standing
@@ -961,6 +1077,16 @@ namespace Evade
             if (Input.GetKeyDown(KeyCode.Q))
             {
                 EvadeNetworking.SendToggleCarryToServer();
+            }
+
+            if (_localShoveCooldownRemaining <= 0f
+                && (Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.F)))
+            {
+                Vector3 aimDir = MoveCamera.Instance != null && MoveCamera.Instance.camTransform != null
+                    ? MoveCamera.Instance.camTransform.forward
+                    : ClientPlayer.LocalPlayer.player.transform.forward;
+                _localShoveCooldownRemaining = EvadeKnockbackSystem.ShoveCooldownSeconds;
+                EvadeNetworking.SendShoveToServer(aimDir);
             }
 
             bool holdingE = Input.GetKey(KeyCode.E);
@@ -1102,10 +1228,14 @@ namespace Evade
                 _overlayUI.SetBanner(string.Empty, Color.white);
             }
 
-            _overlayUI.SetStatus(EvadeRoundLogic.FormatAliveStatus(
+            string aliveText = EvadeRoundLogic.FormatAliveStatus(
                 _clientStandingCount,
                 _clientDownedCount,
-                _clientTotalParticipants));
+                _clientTotalParticipants);
+            string shoveText = _localShoveCooldownRemaining > 0.05f
+                ? $"SHOVE [LMB/F]: {_localShoveCooldownRemaining:0.0}s  |  GRAPPLE: ON"
+                : "SHOVE [LMB/F]: READY  |  GRAPPLE: ON";
+            _overlayUI.SetStatus(string.IsNullOrEmpty(aliveText) ? shoveText : $"{aliveText}   |   {shoveText}");
             _overlayUI.SetPrompt(BuildLocalInteractionPrompt());
         }
 
