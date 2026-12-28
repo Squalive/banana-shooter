@@ -1118,8 +1118,8 @@ MonoBehaviour:
   tip: {fileID: 1486494251}
   spreadAngle: 0
   particleSystem: {fileID: 27867717}
-  shoot: {fileID: 8300000, guid: dd308876776516e48a102b42b83b9981, type: 3}
-  reload: {fileID: 8300000, guid: c5ddbcd3e95143e41a8d912444157b9b, type: 3}
+  shoot: {fileID: 8300000, guid: cb6c4e88a6494e319d940054227a2f0c, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   reset: {fileID: 0}
   isLocal: 1
   dual: 0
@@ -1159,8 +1159,8 @@ MonoBehaviour:
   waitTimeToAttack: 0.2
   muzzlePoint: {fileID: 1486494251}
   muzzleParticle: {fileID: 27867717}
-  shoot: {fileID: 8300000, guid: dd308876776516e48a102b42b83b9981, type: 3}
-  reload: {fileID: 8300000, guid: c5ddbcd3e95143e41a8d912444157b9b, type: 3}
+  shoot: {fileID: 8300000, guid: cb6c4e88a6494e319d940054227a2f0c, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   reset: {fileID: 0}
   useGravity: 1
   maxAmmo: 5
@@ -1973,7 +1973,7 @@ MonoBehaviour:
   tip: {fileID: 1930177105}
   spreadAngle: 1
   particleSystem: {fileID: 0}
-  shoot: {fileID: 0}
+  shoot: {fileID: 8300000, guid: bf0fe21b768749df88b470e42feb5989, type: 3}
   reload: {fileID: 0}
   reset: {fileID: 0}
   isLocal: 1
@@ -2018,8 +2018,8 @@ MonoBehaviour:
   waitTimeToAttack: 0.2
   muzzlePoint: {fileID: 1930177105}
   muzzleParticle: {fileID: 764145174}
-  shoot: {fileID: 8300000, guid: 791784d2523382f4bb5bde367150edbf, type: 3}
-  reload: {fileID: 8300000, guid: 669068ac8e23e1b4b8678b1693fa97fa, type: 3}
+  shoot: {fileID: 8300000, guid: bf0fe21b768749df88b470e42feb5989, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   reset: {fileID: 0}
   useGravity: 0
   maxAmmo: 30
@@ -6044,9 +6044,9 @@ MonoBehaviour:
   tip: {fileID: 1341477982}
   spreadAngle: 1
   particleSystem: {fileID: 1888373098}
-  shoot: {fileID: 8300000, guid: 394b97e04a97d524ea50cc498d09cdd7, type: 3}
-  reload: {fileID: 8300000, guid: f25f9e02a9c571445bed31b23649e32f, type: 3}
-  reset: {fileID: 8300000, guid: e58a22dcff8c81749ba077940953cfde, type: 3}
+  shoot: {fileID: 8300000, guid: f7d77622de014e4d8a0038722f0b5a9e, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
+  reset: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   isLocal: 1
   dual: 0
   lTip: {fileID: 0}
@@ -6085,9 +6085,9 @@ MonoBehaviour:
   waitTimeToAttack: 0.2
   muzzlePoint: {fileID: 1341477982}
   muzzleParticle: {fileID: 1888373098}
-  shoot: {fileID: 8300000, guid: 394b97e04a97d524ea50cc498d09cdd7, type: 3}
-  reload: {fileID: 8300000, guid: f25f9e02a9c571445bed31b23649e32f, type: 3}
-  reset: {fileID: 8300000, guid: e58a22dcff8c81749ba077940953cfde, type: 3}
+  shoot: {fileID: 8300000, guid: f7d77622de014e4d8a0038722f0b5a9e, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
+  reset: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   useGravity: 0
   maxAmmo: 2
   fireRate: 2
@@ -6985,9 +6985,9 @@ MonoBehaviour:
   waitTimeToAttack: 0.2
   muzzlePoint: {fileID: 123774061}
   muzzleParticle: {fileID: 1911531809}
-  shoot: {fileID: 8300000, guid: bd79a94b2e2be104a9e08d3bf43feffa, type: 3}
-  reload: {fileID: 8300000, guid: c5ddbcd3e95143e41a8d912444157b9b, type: 3}
-  reset: {fileID: 8300000, guid: c5ddbcd3e95143e41a8d912444157b9b, type: 3}
+  shoot: {fileID: 8300000, guid: f7d77622de014e4d8a0038722f0b5a9e, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
+  reset: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   useGravity: 0
   maxAmmo: 1
   fireRate: 2
@@ -7045,7 +7045,7 @@ MonoBehaviour:
   tip: {fileID: 123774061}
   spreadAngle: 0
   particleSystem: {fileID: 1911531809}
-  shoot: {fileID: 8300000, guid: bd79a94b2e2be104a9e08d3bf43feffa, type: 3}
+  shoot: {fileID: 8300000, guid: f7d77622de014e4d8a0038722f0b5a9e, type: 3}
   reload: {fileID: 0}
   reset: {fileID: 0}
   isLocal: 1
@@ -10771,9 +10771,9 @@ MonoBehaviour:
   tip: {fileID: 0}
   spreadAngle: 0
   particleSystem: {fileID: 0}
-  shoot: {fileID: 8300000, guid: 45294b6a465c40c4e9313ae4bb44cb32, type: 3}
+  shoot: {fileID: 8300000, guid: e0e6739253e04930ad5e363e7f274eaf, type: 3}
   reload: {fileID: 0}
-  reset: {fileID: 8300000, guid: 7a887f3e328f25f4b9b9118a9a0185cb, type: 3}
+  reset: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   isLocal: 1
   dual: 0
   lTip: {fileID: 0}
@@ -10813,9 +10813,9 @@ MonoBehaviour:
   waitTimeToAttack: 0.1
   muzzlePoint: {fileID: 955078345}
   muzzleParticle: {fileID: 0}
-  shoot: {fileID: 8300000, guid: 030783f1166f66347a643411193a266c, type: 3}
+  shoot: {fileID: 8300000, guid: e0e6739253e04930ad5e363e7f274eaf, type: 3}
   reload: {fileID: 0}
-  reset: {fileID: 8300000, guid: 7a887f3e328f25f4b9b9118a9a0185cb, type: 3}
+  reset: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   useGravity: 0
   maxAmmo: 30
   fireRate: 5
@@ -11086,8 +11086,8 @@ MonoBehaviour:
   tip: {fileID: 834413068}
   spreadAngle: 1
   particleSystem: {fileID: 65988121}
-  shoot: {fileID: 8300000, guid: 08e102c5096afac4796c22d72c928cab, type: 3}
-  reload: {fileID: 8300000, guid: 519af960d553d9e44b9ced3395ba705f, type: 3}
+  shoot: {fileID: 8300000, guid: b18b840562624d168c6b341473eb15e0, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   reset: {fileID: 0}
   isLocal: 1
   dual: 0
@@ -11128,8 +11128,8 @@ MonoBehaviour:
   waitTimeToAttack: 0.2
   muzzlePoint: {fileID: 834413068}
   muzzleParticle: {fileID: 65988121}
-  shoot: {fileID: 8300000, guid: 08e102c5096afac4796c22d72c928cab, type: 3}
-  reload: {fileID: 8300000, guid: 519af960d553d9e44b9ced3395ba705f, type: 3}
+  shoot: {fileID: 8300000, guid: b18b840562624d168c6b341473eb15e0, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   reset: {fileID: 0}
   useGravity: 0
   maxAmmo: 23
@@ -16117,8 +16117,8 @@ MonoBehaviour:
   waitTimeToAttack: 0.2
   muzzlePoint: {fileID: 530618537}
   muzzleParticle: {fileID: 1142571821}
-  shoot: {fileID: 8300000, guid: 51fef3a2215166e4ba47d453f5fcc13c, type: 3}
-  reload: {fileID: 8300000, guid: 2de05c162a80e8a4b9bb39906e174cbd, type: 3}
+  shoot: {fileID: 8300000, guid: b18b840562624d168c6b341473eb15e0, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   reset: {fileID: 0}
   useGravity: 0
   maxAmmo: 23
@@ -16177,8 +16177,8 @@ MonoBehaviour:
   tip: {fileID: 530618537}
   spreadAngle: 0
   particleSystem: {fileID: 1142571821}
-  shoot: {fileID: 8300000, guid: 51fef3a2215166e4ba47d453f5fcc13c, type: 3}
-  reload: {fileID: 8300000, guid: 2de05c162a80e8a4b9bb39906e174cbd, type: 3}
+  shoot: {fileID: 8300000, guid: b18b840562624d168c6b341473eb15e0, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   reset: {fileID: 0}
   isLocal: 1
   dual: 0
@@ -16973,8 +16973,8 @@ MonoBehaviour:
   tip: {fileID: 1998354765}
   spreadAngle: 1
   particleSystem: {fileID: 425423714}
-  shoot: {fileID: 8300000, guid: f3356961965bdf245b6c67297825d935, type: 3}
-  reload: {fileID: 8300000, guid: fe9ccaa9420c1e340bf41a6040f08fe8, type: 3}
+  shoot: {fileID: 8300000, guid: bf0fe21b768749df88b470e42feb5989, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   reset: {fileID: 0}
   isLocal: 1
   dual: 0
@@ -17014,8 +17014,8 @@ MonoBehaviour:
   waitTimeToAttack: 0.2
   muzzlePoint: {fileID: 1998354765}
   muzzleParticle: {fileID: 425423714}
-  shoot: {fileID: 8300000, guid: f3356961965bdf245b6c67297825d935, type: 3}
-  reload: {fileID: 8300000, guid: fe9ccaa9420c1e340bf41a6040f08fe8, type: 3}
+  shoot: {fileID: 8300000, guid: bf0fe21b768749df88b470e42feb5989, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   reset: {fileID: 0}
   useGravity: 0
   maxAmmo: 40
@@ -20944,7 +20944,7 @@ MonoBehaviour:
   tip: {fileID: 1492572878}
   spreadAngle: 0
   particleSystem: {fileID: 565052204}
-  shoot: {fileID: 8300000, guid: 662f5570dadec714fb8dcfa61ae5e959, type: 3}
+  shoot: {fileID: 8300000, guid: cb6c4e88a6494e319d940054227a2f0c, type: 3}
   reload: {fileID: 0}
   reset: {fileID: 0}
   isLocal: 1
@@ -20985,7 +20985,7 @@ MonoBehaviour:
   waitTimeToAttack: 0.2
   muzzlePoint: {fileID: 1492572878}
   muzzleParticle: {fileID: 565052204}
-  shoot: {fileID: 8300000, guid: 662f5570dadec714fb8dcfa61ae5e959, type: 3}
+  shoot: {fileID: 8300000, guid: cb6c4e88a6494e319d940054227a2f0c, type: 3}
   reload: {fileID: 0}
   reset: {fileID: 0}
   useGravity: 0
@@ -31214,7 +31214,7 @@ MonoBehaviour:
   tip: {fileID: 539587714}
   spreadAngle: 12
   particleSystem: {fileID: 0}
-  shoot: {fileID: 0}
+  shoot: {fileID: 8300000, guid: f7d77622de014e4d8a0038722f0b5a9e, type: 3}
   reload: {fileID: 0}
   reset: {fileID: 0}
   isLocal: 1
@@ -31261,9 +31261,9 @@ MonoBehaviour:
   waitTimeToAttack: 0.2
   muzzlePoint: {fileID: 539587714}
   muzzleParticle: {fileID: 1405763054}
-  shoot: {fileID: 8300000, guid: d85b0c1024d56164a9571d2eccf87f2a, type: 3}
-  reload: {fileID: 8300000, guid: 62a31becf13a31e40822aedd38d51407, type: 3}
-  reset: {fileID: 8300000, guid: b7af7ef639a987b46884914ad307fd61, type: 3}
+  shoot: {fileID: 8300000, guid: f7d77622de014e4d8a0038722f0b5a9e, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
+  reset: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   useGravity: 0
   maxAmmo: 6
   fireRate: 2
@@ -31511,7 +31511,7 @@ MonoBehaviour:
   tip: {fileID: 1706053649}
   spreadAngle: 1
   particleSystem: {fileID: 560509698}
-  shoot: {fileID: 0}
+  shoot: {fileID: 8300000, guid: bf0fe21b768749df88b470e42feb5989, type: 3}
   reload: {fileID: 0}
   reset: {fileID: 0}
   isLocal: 1
@@ -31553,8 +31553,8 @@ MonoBehaviour:
   waitTimeToAttack: 0.2
   muzzlePoint: {fileID: 1706053649}
   muzzleParticle: {fileID: 560509698}
-  shoot: {fileID: 8300000, guid: d96076086e756cc45bf189ef781d1d4e, type: 3}
-  reload: {fileID: 8300000, guid: 3c0d796f00cec8340a6f3e39f7e54bd3, type: 3}
+  shoot: {fileID: 8300000, guid: bf0fe21b768749df88b470e42feb5989, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   reset: {fileID: 0}
   useGravity: 0
   maxAmmo: 33
@@ -31679,8 +31679,8 @@ MonoBehaviour:
   tip: {fileID: 471005574}
   spreadAngle: 1
   particleSystem: {fileID: 776828799}
-  shoot: {fileID: 8300000, guid: 1bf1098efe6ed5748bfc5511687d239f, type: 3}
-  reload: {fileID: 8300000, guid: bf8129af3ada31a4c80634d4f17d91da, type: 3}
+  shoot: {fileID: 8300000, guid: b18b840562624d168c6b341473eb15e0, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   reset: {fileID: 0}
   isLocal: 1
   dual: 0
@@ -31722,8 +31722,8 @@ MonoBehaviour:
   waitTimeToAttack: 0.2
   muzzlePoint: {fileID: 471005574}
   muzzleParticle: {fileID: 776828799}
-  shoot: {fileID: 8300000, guid: 1bf1098efe6ed5748bfc5511687d239f, type: 3}
-  reload: {fileID: 8300000, guid: bf8129af3ada31a4c80634d4f17d91da, type: 3}
+  shoot: {fileID: 8300000, guid: b18b840562624d168c6b341473eb15e0, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   reset: {fileID: 0}
   useGravity: 0
   maxAmmo: 50
@@ -32272,7 +32272,7 @@ MonoBehaviour:
   tip: {fileID: 1289678855}
   spreadAngle: 1
   particleSystem: {fileID: 166395645}
-  shoot: {fileID: 8300000, guid: efbd76c846e9b784abe5c729ba92c5e8, type: 3}
+  shoot: {fileID: 8300000, guid: bf0fe21b768749df88b470e42feb5989, type: 3}
   reload: {fileID: 0}
   reset: {fileID: 0}
   isLocal: 1
@@ -32313,7 +32313,7 @@ MonoBehaviour:
   waitTimeToAttack: 0.2
   muzzlePoint: {fileID: 1289678855}
   muzzleParticle: {fileID: 166395645}
-  shoot: {fileID: 8300000, guid: efbd76c846e9b784abe5c729ba92c5e8, type: 3}
+  shoot: {fileID: 8300000, guid: bf0fe21b768749df88b470e42feb5989, type: 3}
   reload: {fileID: 0}
   reset: {fileID: 0}
   useGravity: 0
@@ -32569,7 +32569,7 @@ MonoBehaviour:
   tip: {fileID: 1441196764}
   spreadAngle: 1.5
   particleSystem: {fileID: 663245814}
-  shoot: {fileID: 8300000, guid: 058e5ab0d3d36744bbf5e7642363013a, type: 3}
+  shoot: {fileID: 8300000, guid: f7d77622de014e4d8a0038722f0b5a9e, type: 3}
   reload: {fileID: 0}
   reset: {fileID: 0}
   isLocal: 1
@@ -32610,9 +32610,9 @@ MonoBehaviour:
   waitTimeToAttack: 0.2
   muzzlePoint: {fileID: 1441196764}
   muzzleParticle: {fileID: 663245814}
-  shoot: {fileID: 8300000, guid: 058e5ab0d3d36744bbf5e7642363013a, type: 3}
-  reload: {fileID: 8300000, guid: 10d4f6d1ba6b52647ae2d00bc7768a6a, type: 3}
-  reset: {fileID: 8300000, guid: cfe850ff54ef4bc44b410ff26a643157, type: 3}
+  shoot: {fileID: 8300000, guid: f7d77622de014e4d8a0038722f0b5a9e, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
+  reset: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   useGravity: 0
   maxAmmo: 15
   fireRate: 4
@@ -32706,8 +32706,8 @@ MonoBehaviour:
   tip: {fileID: 300536362}
   spreadAngle: 1
   particleSystem: {fileID: 574917793}
-  shoot: {fileID: 8300000, guid: 1f8a75dc5f6f5954093e1fc538904ded, type: 3}
-  reload: {fileID: 8300000, guid: 6b2784a4a79a1c94f84b2d1dcdb393a5, type: 3}
+  shoot: {fileID: 8300000, guid: b18b840562624d168c6b341473eb15e0, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   reset: {fileID: 0}
   isLocal: 1
   dual: 0
@@ -32748,8 +32748,8 @@ MonoBehaviour:
   waitTimeToAttack: 0.2
   muzzlePoint: {fileID: 300536362}
   muzzleParticle: {fileID: 574917793}
-  shoot: {fileID: 8300000, guid: 1f8a75dc5f6f5954093e1fc538904ded, type: 3}
-  reload: {fileID: 8300000, guid: 6b2784a4a79a1c94f84b2d1dcdb393a5, type: 3}
+  shoot: {fileID: 8300000, guid: b18b840562624d168c6b341473eb15e0, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   reset: {fileID: 0}
   useGravity: 0
   maxAmmo: 37
@@ -33331,8 +33331,8 @@ MonoBehaviour:
   tip: {fileID: 555055552}
   spreadAngle: 0
   particleSystem: {fileID: 402095306}
-  shoot: {fileID: 8300000, guid: dd308876776516e48a102b42b83b9981, type: 3}
-  reload: {fileID: 8300000, guid: 98ee2e3638167534882b7730f6884d0a, type: 3}
+  shoot: {fileID: 8300000, guid: cb6c4e88a6494e319d940054227a2f0c, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   reset: {fileID: 0}
   isLocal: 1
   dual: 0
@@ -33372,8 +33372,8 @@ MonoBehaviour:
   waitTimeToAttack: 0.2
   muzzlePoint: {fileID: 555055552}
   muzzleParticle: {fileID: 402095306}
-  shoot: {fileID: 8300000, guid: dd308876776516e48a102b42b83b9981, type: 3}
-  reload: {fileID: 8300000, guid: 98ee2e3638167534882b7730f6884d0a, type: 3}
+  shoot: {fileID: 8300000, guid: cb6c4e88a6494e319d940054227a2f0c, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   reset: {fileID: 0}
   useGravity: 1
   maxAmmo: 6
@@ -34331,7 +34331,7 @@ MonoBehaviour:
   tip: {fileID: 0}
   spreadAngle: 1
   particleSystem: {fileID: 1744479706}
-  shoot: {fileID: 8300000, guid: 01b1fdb6235af0c4e872ce863a2349f5, type: 3}
+  shoot: {fileID: 8300000, guid: b18b840562624d168c6b341473eb15e0, type: 3}
   reload: {fileID: 0}
   reset: {fileID: 0}
   isLocal: 1
@@ -34372,8 +34372,8 @@ MonoBehaviour:
   waitTimeToAttack: 0.2
   muzzlePoint: {fileID: 1744479705}
   muzzleParticle: {fileID: 1744479706}
-  shoot: {fileID: 8300000, guid: 01b1fdb6235af0c4e872ce863a2349f5, type: 3}
-  reload: {fileID: 8300000, guid: 3330c74f5d289374c8452042e8d9595e, type: 3}
+  shoot: {fileID: 8300000, guid: b18b840562624d168c6b341473eb15e0, type: 3}
+  reload: {fileID: 8300000, guid: e1746d438f2a42a9a9998bd120cf7f37, type: 3}
   reset: {fileID: 0}
   useGravity: 0
   maxAmmo: 1
@@ -34868,6 +34868,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   deadCameraTransform: {fileID: 1403050586}
+  tracerMaterial: {fileID: 2100000, guid: 7af5b8d1679b7cf4d9d41f62ec81b1d1, type: 2}
 --- !u!114 &2120109436
 MonoBehaviour:
   m_ObjectHideFlags: 0
