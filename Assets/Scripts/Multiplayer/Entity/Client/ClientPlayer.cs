@@ -35,6 +35,8 @@ namespace Multiplayer.Entity.Client
         public static Dictionary<ushort, ClientPlayer> list = new Dictionary<ushort, ClientPlayer>();
 
         public static ClientPlayer LocalPlayer { get; private set; }
+        internal KillcamHistory<DeadCamera.Frame> KillcamTrack;
+        internal uint KillcamShots;
 
         private PlayerMovement playerMovement;
 
@@ -380,6 +382,8 @@ namespace Multiplayer.Entity.Client
 
             player.playerState.SetValues(player.isLocal, data.SteamId, data.Name, (Team)team, !specter);
 
+            player.playerState.Health = message.GetInt();
+            player.playerState.MaxHealth = message.GetInt();
             player.playerState.SetPlayerCosmetics(data.CosmeticIndex);
 
             player.InitializeWeaponManager();
@@ -683,6 +687,7 @@ namespace Multiplayer.Entity.Client
             if (list.ContainsKey(id))
             {
                 list[id].playerState.MaxHealth = 100;
+                list[id].playerState.Aiming = false;
                 if (list[id].HasPerk(Perk.Fat))
                     list[id].playerState.MaxHealth = (int)(list[id].playerState.MaxHealth * PerkManager.FatMultiplier);
                 list[id].PlayerDead(fromClient, hitHead, wall, isAiming, weaponIndex, damageType);
@@ -776,7 +781,7 @@ namespace Multiplayer.Entity.Client
             if (list.TryGetValue(id, out var player))
             {
                 int health = message.GetInt();
-
+                player.playerState.MaxHealth = message.GetInt();
                 player.TakeHealth(health);
             }
         }
@@ -865,6 +870,7 @@ namespace Multiplayer.Entity.Client
             {
                 if (result == EShootingResult.EResultOk)
                 {
+                    player.KillcamShots++;
                     DemoManager.Instance.AddPlayerWeaponShoot(player.demoPlayer.Id, player.playerState.WeaponManager.CurrentWeaponIndex, dir,
                         bulletCount);
                 }
@@ -1238,7 +1244,7 @@ namespace Multiplayer.Entity.Client
                 }
 
                 if (list[fromClient].HasPerk(Perk.Fat))
-                    list[fromClient].playerState.MaxHealth = (int)(100 * PerkManager.FatMultiplier);
+                    list[fromClient].playerState.MaxHealth = Mathf.Max(list[fromClient].playerState.MaxHealth, (int)(100 * PerkManager.FatMultiplier));
                 if (fromClient == NetworkManager.Instance.Client.Id)
                 {
                     if (_gameUi)
@@ -1394,6 +1400,8 @@ namespace Multiplayer.Entity.Client
                 case ServerPlayer.DamageType.Player:
                     if (list.TryGetValue(fromClient, out var fromPlayer))
                     {
+                        if (fromPlayer.IsLocal && !IsLocal && DeadCamera.GetInstance())
+                            DeadCamera.GetInstance().LocalKill(playerState.SteamId);
                         if (NetworkManager.ClientGameMode != GameMode.KillConfirm && fromClient != Id)
                         {
                             fromPlayer.Kills++;
@@ -1781,10 +1789,12 @@ namespace Multiplayer.Entity.Client
                                 texture2D = PrefabManager.Instance.throwObjTexture[4];
                             }
                             _gameUi.SetDeath(fromClient, texture2D);
-                            DeadCamera.GetInstance().Dead(list[fromClient].head.position, Vector3.zero, list[fromClient].head);
-                            if (fromClient != Id)
+                            var killer = list[fromClient];
+                            if (fromClient == Id || !DeadCamera.GetInstance().TryReplay(killer, this, weaponIndex, hitHead, isAiming))
                             {
-                                list[fromClient].OutlineDisplay(Color.red, 5f);
+                                var target = killer.head ? killer.head : killer.transform;
+                                DeadCamera.GetInstance().Dead(target.position, Vector3.zero, target);
+                                if (fromClient != Id) killer.OutlineDisplay(Color.red, 5f);
                             }
                         }
                         break;
@@ -1910,6 +1920,7 @@ namespace Multiplayer.Entity.Client
 
         void PlayerRespawn(Vector3 spawnPos)
         {
+            KillcamTrack = null;
             DemoManager.Instance.AddPlayerState(demoPlayer.Id, false, playerState.IsInfected, -1, 0);
             if (IsLocal)
             {
@@ -2206,7 +2217,8 @@ namespace Multiplayer.Entity.Client
             if (!Crouch && Grounded)
             {
                 float num = 1.2f;
-                float num2 = player.velocity.magnitude;
+                // Remote bodies are interpolated and their rigidbodies can remain stationary.
+                float num2 = Vector3.ProjectOnPlane(playerState.GetVelocity(), Vector3.up).magnitude;
                 if (num2 > 20f)
                 {
                     num2 = 20f;
@@ -2214,7 +2226,7 @@ namespace Multiplayer.Entity.Client
                 distance += num2;
                 if (distance > 300f / num)
                 {
-                    int range = Random.Range(0, PrefabManager.Instance.walksSound.Length - 1);
+                    int range = Random.Range(0, PrefabManager.Instance.walksSound.Length);
                     audioSource.PlayOneShot(PrefabManager.Instance.walksSound[range]);
                     if (Physics.Raycast(player.position, Vector3.down, out var hit, 1000, GameManager.Instance.whatIsGround))
                     {

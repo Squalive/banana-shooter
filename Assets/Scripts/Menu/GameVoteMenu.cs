@@ -430,10 +430,12 @@ namespace Menu
 
         public void Invite()
         {
-            if (LobbyManager.Instance.lobbyId.IsLobby())
-            {
+            // Standalone development builds often have no Steam overlay.
+            var menu = FindObjectOfType<InviteFriendMenu>(true);
+            if (menu) menu.DisplayInviteWindow();
+            else if (LobbyManager.Instance.lobbyId.IsLobby() && SteamUtils.IsOverlayEnabled())
                 SteamFriends.ActivateGameOverlayInviteDialog(LobbyManager.Instance.lobbyId);
-            }
+            else CopyLobbyId();
         }
     }
 }

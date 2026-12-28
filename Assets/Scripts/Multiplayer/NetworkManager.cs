@@ -180,6 +180,8 @@ namespace Multiplayer
         OneShotOneKill,
         RocketMode,
         PVE,
+        Juggernaut,
+        KnifeFlight,
     }
 
     public enum RequestDataType

@@ -155,7 +155,7 @@ namespace Weapon
 
         void SendAim(bool flag)
         {
-            Message message = Message.Create(MessageSendMode.Unreliable, (ushort)ClientToServerId.PlayerAim);
+            Message message = Message.Create(MessageSendMode.Reliable, (ushort)ClientToServerId.PlayerAim);
 
             message.Add(flag);
 
@@ -181,6 +181,7 @@ namespace Weapon
 
         public bool TryToSwitchWeapon()
         {
+            if (NetworkManager.ClientGameMode == GameMode.KnifeFlight) return false;
             if (NetworkManager.Instance.CantPlay()) return false;
             if (TabHolder.Instance != null || Chat.Instance.IsChat()) return false;
             return true;
@@ -188,6 +189,7 @@ namespace Weapon
 
         public int NextWeapon(InputAction.CallbackContext ctx, int currentWeaponIndex)
         {
+            if (NetworkManager.ClientGameMode == GameMode.KnifeFlight) return -1;
             if (TabHolder.Instance != null) return -1;
             if (NetworkManager.Instance.CantPlay()) return -1;
             float y = ctx.ReadValue<Vector2>().y;

@@ -6,7 +6,7 @@ namespace Multiplayer
     // Bump Version when message IDs, field order or types, or the meaning of synced data change.
     public static class NetworkProtocol
     {
-        public const int Version = 1;
+        public const int Version = 2;
 
         public const string LobbyKey = "ProtocolVersion";
 

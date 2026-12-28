@@ -108,6 +108,7 @@ namespace Menu
 
             if (NetworkManager.ClientGameMode == GameMode.Randomizer ||
                 NetworkManager.ClientGameMode == GameMode.GunGame ||
+                NetworkManager.ClientGameMode == GameMode.KnifeFlight ||
                 NetworkManager.ClientGameMode == GameMode.RocketMode) return;
             if (NetworkManager.Instance.Client.IsConnected && ClientPlayer.list.TryGetValue(NetworkManager.Instance.Client.Id, out var value))
             {

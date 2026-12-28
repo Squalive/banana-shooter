@@ -407,6 +407,7 @@ namespace Manager
 
             if (NetworkManager.ClientGameMode == GameMode.GunGame ||
                 NetworkManager.ClientGameMode == GameMode.RocketMode ||
+                NetworkManager.ClientGameMode == GameMode.KnifeFlight ||
                 NetworkManager.ClientGameMode == GameMode.Randomizer)
                 PowerInGameMenu.Instance.active = false;
 

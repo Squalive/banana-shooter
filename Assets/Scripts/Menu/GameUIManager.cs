@@ -87,6 +87,8 @@ namespace Menu
                     }
                     // playerMultipleState.SetEntry("Deaths");
                     break;
+                case GameMode.Juggernaut:
+                case GameMode.KnifeFlight:
                 case GameMode.Brawl:
                     foreach (var ui in playersUI)
                     {
@@ -790,7 +792,7 @@ namespace Menu
             deathAvatar.texture = player.playerState.AvatarImage;
             deathWeapon.texture = weaponTexture2D;
             serverManage.gameObject.SetActive(false);
-            deathLocalizedText.StringReference.Arguments[0] = weaponTexture2D.name;
+            deathLocalizedText.StringReference.Arguments[0] = weaponTexture2D ? weaponTexture2D.name : string.Empty;
             deathLocalizedText.RefreshString();
             death.SetActive(true);
 

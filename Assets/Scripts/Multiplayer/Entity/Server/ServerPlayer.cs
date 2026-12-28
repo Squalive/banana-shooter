@@ -115,7 +115,7 @@ namespace Multiplayer.Entity.Server
             {
                 player.IsAiming = aiming;
 
-                Message msg = Message.Create(MessageSendMode.Unreliable, (ushort)ServerToClientId.PlayerAim);
+                Message msg = Message.Create(MessageSendMode.Reliable, (ushort)ServerToClientId.PlayerAim);
 
                 msg.Add(fromClient);
                 msg.Add(aiming);
@@ -192,6 +192,7 @@ namespace Multiplayer.Entity.Server
         {
             int index = message.GetInt();
             if (index < 0 || index > 3) return;
+            if (NetworkServerManager.ServerGameMode == GameMode.KnifeFlight && index != 0) return;
 
             if (list.TryGetValue(fromClient, out var player))
             {
@@ -240,8 +241,10 @@ namespace Multiplayer.Entity.Server
                     {
                         case 0:
                             float fat = player.HasPerk(Perk.Fat) ? PerkManager.FatMultiplier : 1f;
-                            int baseHealth = Mathf.RoundToInt(player.MaxHealth / fat);
-                            player.MaxHealth = (int)(Mathf.Clamp(baseHealth + 20, 100, 200) * fat);
+                            int bonus = NetworkServerManager.ServerGameMode == GameMode.Juggernaut
+                                ? player.CurrentLifeKill * HealthPerKill : 0;
+                            int baseHealth = Mathf.RoundToInt((player.MaxHealth - bonus) / fat);
+                            player.MaxHealth = bonus + (int)(Mathf.Clamp(baseHealth + 20, 100, 200) * fat);
 
                             ((ServerPlayer)player).CancelInvoke(nameof(Breathe));
                             ((ServerPlayer)player).Invoke(nameof(Breathe), 4);
@@ -414,6 +417,7 @@ namespace Multiplayer.Entity.Server
         [MessageHandler((ushort)ClientToServerId.SpecialWeapon, NetworkServerManager.PlayerHostedDemoMessageHandlerGroupId)]
         private static void SpecialWeapon(ushort fromClient, Message message)
         {
+            if (NetworkServerManager.ServerGameMode == GameMode.KnifeFlight) return;
             if (NetworkServerManager.ServerDisableSpecialWeapon) return;
             if (NetworkServerManager.ServerGameMode == GameMode.Randomizer || NetworkServerManager.ServerGameMode == GameMode.GunGame ||
                 NetworkServerManager.ServerGameMode == GameMode.RocketMode) return;
@@ -596,6 +600,7 @@ namespace Multiplayer.Entity.Server
         [MessageHandler((ushort)ClientToServerId.ThrowObj, NetworkServerManager.PlayerHostedDemoMessageHandlerGroupId)]
         private static void ThrowObj(ushort fromClient, Message message)
         {
+            if (NetworkServerManager.ServerGameMode == GameMode.KnifeFlight) return;
             if (list.TryGetValue(fromClient, out var player))
             {
                 if (player.Dead) return;
@@ -697,6 +702,7 @@ namespace Multiplayer.Entity.Server
         [MessageHandler((ushort)ClientToServerId.BuyWeapon, NetworkServerManager.PlayerHostedDemoMessageHandlerGroupId)]
         static void BuyWeapon(ushort fromClient, Message message)
         {
+            if (NetworkServerManager.ServerGameMode == GameMode.KnifeFlight) return;
             if (list.TryGetValue(fromClient, out var player))
             {
                 short weaponId = message.GetShort();
@@ -932,6 +938,13 @@ namespace Multiplayer.Entity.Server
             }
         }
 
+        private void EquipKnifeOnly()
+        {
+            Weapons[0] = 3;
+            Weapons[1] = Weapons[2] = Weapons[3] = -1;
+            CurrentWeaponIndex = 0;
+        }
+
         public void ProcessWeapon(short[] weapons)
         {
             switch (NetworkServerManager.ServerType)
@@ -954,6 +967,9 @@ namespace Multiplayer.Entity.Server
 
                     switch (NetworkServerManager.ServerGameMode)
                     {
+                        case GameMode.KnifeFlight:
+                            EquipKnifeOnly();
+                            break;
                         case GameMode.Randomizer:
                             short index = (short)Random.Range(0, NetworkServerManager.Instance.weaponInfo.Count);
                             while (index == 3 || NetworkServerManager.Instance.weaponInfo[index].specialWeapon)
@@ -1123,10 +1139,25 @@ namespace Multiplayer.Entity.Server
             if (Health <= 0 || Health >= MaxHealth || Dead) return;
             Health += 30;
             Health = Mathf.Clamp(Health, 0, MaxHealth);
-            Message message = Message.Create(MessageSendMode.Reliable, (ushort)ServerToClientId.TakeHealth);
+            SendHealth(this);
+        }
 
-            message.Add(Id);
-            message.Add(Health);
+        private const int HealthPerKill = 25;
+
+        private static bool AwardJuggernautHealth(IPlayerServer player)
+        {
+            if (player.Dead || player.Health <= 0) return false;
+            player.MaxHealth += HealthPerKill;
+            player.Health += HealthPerKill;
+            return true;
+        }
+
+        private static void SendHealth(IPlayerServer player)
+        {
+            Message message = Message.Create(MessageSendMode.Reliable, (ushort)ServerToClientId.TakeHealth);
+            message.Add(player.Id);
+            message.Add(player.Health);
+            message.Add(player.MaxHealth);
 
             NetworkServerManager.Instance.Server.SendToAll(message);
         }
@@ -1334,7 +1365,8 @@ namespace Multiplayer.Entity.Server
             message.AddInt((int)StayTime);
             message.Add(specting);
             message.Add(Cash);
-            // message.Add(CosmeticIndex.weaponIndex);
+            message.Add(Health);
+            message.Add(MaxHealth);
             return message;
         }
 
@@ -1480,6 +1512,7 @@ namespace Multiplayer.Entity.Server
                     data.UpdateDeaths();
             }
             CurrentLifeKill = 0;
+            IsAiming = false;
             Health = 0;
             if (NetworkServerManager.ServerGameMode == GameMode.Infected && !IsInfected)
             {
@@ -1529,6 +1562,9 @@ namespace Multiplayer.Entity.Server
 
                 switch (NetworkServerManager.ServerGameMode)
                 {
+                    case GameMode.Juggernaut:
+                        if (AwardJuggernautHealth(fromPlayer)) SendHealth(fromPlayer);
+                        break;
                     case GameMode.KillConfirm:
                         ServerCollectable item =
                             Instantiate(PrefabManager.Instance.GetPrefab("ServerKillConfirmItem"), player.transform.position,

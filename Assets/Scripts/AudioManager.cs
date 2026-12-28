@@ -296,7 +296,7 @@ namespace Audio
         {
             if (!muted)
             {
-                int num = Random.Range(0, footsteps.Length - 1);
+                int num = Random.Range(0, footsteps.Length);
                 var sound = footsteps[num];
                 if (sound.source != null)
                 {

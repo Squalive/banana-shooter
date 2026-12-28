@@ -57,6 +57,9 @@ namespace Weapon
             _throwableValueFilled = throwableValueFilled;
             _throwableAmountText = throwableAmountText;
             _throwableKeyText = throwableKeyText;
+            bool visible = NetworkManager.ClientGameMode != GameMode.KnifeFlight;
+            throwableIconImage.enabled = throwableValueFilled.enabled = visible;
+            throwableAmountText.enabled = throwableKeyText.enabled = visible;
 
             _throwableAmountText.SetText(NetworkManager.ClientGameMode == GameMode.SpecialGameMode
                 ? "∞"
@@ -170,7 +173,7 @@ namespace Weapon
 
         private void ThrowTactical(InputAction.CallbackContext obj)
         {
-            if (TabHolder.Instance != null) return;
+            if (NetworkManager.ClientGameMode == GameMode.KnifeFlight || TabHolder.Instance != null) return;
             if (!_currentPlayer.selfControlled) return;
             if (NetworkManager.Instance.CantPlay() || NetworkManager.Instance.CheckMultiplayerGameModeStarted() || _currentPlayer.Health <= 0 || !IsThrowing) return;
             if (TacticalThrowCount <= 0 && NetworkManager.ClientGameMode != GameMode.SpecialGameMode) return;
@@ -203,7 +206,7 @@ namespace Weapon
 
         private void ThrowStart(InputAction.CallbackContext obj)
         {
-            if (TabHolder.Instance != null) return;
+            if (NetworkManager.ClientGameMode == GameMode.KnifeFlight || TabHolder.Instance != null) return;
             if (!_currentPlayer.selfControlled) return;
 
             if (NetworkManager.Instance.CantPlay() || TacticalThrowCount <= 0 || NetworkManager.Instance.CheckMultiplayerGameModeStarted() || _currentPlayer.Health <= 0) return;

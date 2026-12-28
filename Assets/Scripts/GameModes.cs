@@ -34,6 +34,8 @@ public abstract class GameModes : MonoBehaviour
     {
         switch (mode)
         {
+            case GameMode.Juggernaut:
+            case GameMode.KnifeFlight:
             case GameMode.Brawl: return host.AddComponent<Brawl>();
             case GameMode.TeamDeathMatch: return host.AddComponent<TeamDeathMatch>();
             case GameMode.Infected: return host.AddComponent<Infected>();

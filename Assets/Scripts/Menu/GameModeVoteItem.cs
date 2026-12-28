@@ -25,7 +25,11 @@ namespace Menu
 
             amountText.SetText("0");
 
-            icon.texture = PrefabManager.Instance.GetTexture2D($"gm_{gameMode.ToString().ToLower()}");
+            var iconMode = gameMode == GameMode.Juggernaut ? GameMode.Brawl :
+                gameMode == GameMode.KnifeFlight ? GameMode.RocketMode : gameMode;
+            icon.texture = PrefabManager.Instance.GetTexture2D($"gm_{iconMode.ToString().ToLowerInvariant()}");
+            if (gameMode == GameMode.Juggernaut) icon.color = new Color(1f, 0.54f, 0.32f);
+            if (gameMode == GameMode.KnifeFlight) icon.color = new Color(0.36f, 0.92f, 1f);
 
             toggle.group = group;
         }

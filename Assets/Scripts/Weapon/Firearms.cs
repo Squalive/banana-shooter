@@ -289,6 +289,8 @@ namespace Weapon
             switch (weaponType)
             {
                 case WeaponType.Knife:
+                    if (NetworkManager.ClientGameMode == GameMode.KnifeFlight)
+                        WeaponManager.Instance.CurrentPlayer.rb.AddForce(-camera.forward * 1000f, ForceMode.Acceleration);
                     Shoot();
 
                     KnifeShoot(false);
@@ -315,7 +317,7 @@ namespace Weapon
                     //     Random.Range(recoil[hotValue].y - 0.3f, recoil[hotValue].y + 0.3f), 0f)
                     if (Physics.Raycast(raycastPos, camera.forward, out hit, 5, PrefabManager.Instance.whatIsHittable, QueryTriggerInteraction.Ignore)) hitPoint = hit.point;
                     ShootAnim();
-                    if (GameManager.Instance.setting.spawnParticle) muzzleParticle.Play();
+                    PlayMuzzleFlash();
                     if (shoot != null)
                         AudioManager.Instance.PlayGunShoot(shoot);
                     if (hitPoint == Vector3.zero) break;
@@ -518,13 +520,23 @@ namespace Weapon
                     }
                 }
             }
-            if (GameManager.Instance.setting.spawnParticle) muzzleParticle.Play();
+            PlayMuzzleFlash();
             if (shoot != null)
                 AudioManager.Instance.PlayGunShoot(shoot);
             if (GameManager.Instance.setting.cameraShake)
                 CameraShaker.Instance.ShakeOnce(2, 2, 0.1f, 0.4f);
 
             return success;
+        }
+
+        private void PlayMuzzleFlash()
+        {
+            if (!GameManager.Instance.setting.spawnParticle || !muzzleParticle) return;
+            // The first-person muzzle is very close to the lens, especially when aiming.
+            // Resolve the current barrel here because dual SMGs alternate particle systems.
+            var flash = muzzleParticle.GetComponent<ParticleSystemRenderer>();
+            if (flash) flash.maxParticleSize = Mathf.Min(flash.maxParticleSize, 0.045f);
+            muzzleParticle.Play();
         }
 
         List<Enemy> enemies = new List<Enemy>();

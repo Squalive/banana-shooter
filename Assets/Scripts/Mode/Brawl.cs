@@ -10,7 +10,8 @@ namespace Mode
     {
         private void Awake()
         {
-            if (NetworkManager.ClientGameMode != GameMode.Brawl)
+            var mode = NetworkManager.ClientGameMode;
+            if (mode != GameMode.Brawl && mode != GameMode.Juggernaut && mode != GameMode.KnifeFlight)
             {
                 enabled = false;
                 return;
@@ -18,9 +19,9 @@ namespace Mode
 
             string sceneName = SceneManager.GetActiveScene().name;
             if (sceneName == "CustomMap" && MapSaver.CurrentMap != null) sceneName = MapSaver.CurrentMap.name;
-            NetworkManager.Instance.SetRichPreference(GameMode.Brawl.ToString(), sceneName);
+            NetworkManager.Instance.SetRichPreference(mode.ToString(), sceneName);
             LobbyManager.Instance.SetLobbyGameMode();
-            Invoke(nameof(Voice), 1.5f);
+            if (mode == GameMode.Brawl) Invoke(nameof(Voice), 1.5f);
         }
 
         void Voice()

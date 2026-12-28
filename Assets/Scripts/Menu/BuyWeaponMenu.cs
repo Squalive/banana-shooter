@@ -100,6 +100,7 @@ namespace Menu
 
         public void OpenMenu()
         {
+            if (NetworkManager.ClientGameMode == GameMode.KnifeFlight) return;
             Buying = true;
 
             foreach (var i in _items)

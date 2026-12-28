@@ -84,9 +84,11 @@ namespace Multiplayer.Client
 
             if (list.TryGetValue(id, out var killConfirm))
             {
+                // Consume the pickup immediately. Unity delays Destroy until the end of the frame.
+                list.Remove(id);
+                Destroy(killConfirm.gameObject);
                 if (playerId == 41)
                 {
-                    Destroy(killConfirm.gameObject);
                     return;
                 }
                 killConfirm.GetConfirm(playerId);
@@ -103,8 +105,7 @@ namespace Multiplayer.Client
                     AudioManager.Instance.Play("ShootingTargetSuccess");
                 }
 
-                Instantiate(PrefabManager.Instance.GetPrefab("FX_Fireworks_Blue_Small"), transform.position,
-                    Quaternion.identity);
+                PlayOptionalEffect("FX_Fireworks_Blue_Small");
             }
             else if (playerId == killPlayerId)
             {
@@ -134,19 +135,24 @@ namespace Multiplayer.Client
                     JuicyScore.Instance.UpdateScore(25, JuicyScore.ScoreType.Xp);
                     AudioManager.Instance.Play("ShootingTargetSuccess");
                 }
-                Instantiate(PrefabManager.Instance.GetPrefab("FX_Fireworks_Red_Small"), transform.position,
-                    Quaternion.identity);
-
                 PowerInGameMenu.Instance.fillProgress += 0.1f;
+                PlayOptionalEffect("FX_Fireworks_Red_Small");
             }
-
-            Destroy(gameObject);
         }
+
+        private void PlayOptionalEffect(string effectName)
+        {
+            var manager = PrefabManager.Instance;
+            if (!manager) return;
+            var effect = manager.GetPrefab(effectName);
+            if (effect) Instantiate(effect, transform.position, Quaternion.identity);
+        }
+
         private void OnDestroy()
         {
-            if (list.ContainsKey(Id))
+            if (list.TryGetValue(Id, out var current) && current == this)
                 list.Remove(Id);
-            Instantiate(PrefabManager.Instance.GetPrefab("robotHIt2"), transform.position, Quaternion.identity);
+            PlayOptionalEffect("robotHIt2");
         }
 
         private void Update()

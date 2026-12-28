@@ -362,6 +362,8 @@ namespace Multiplayer
 
                 //Rocket mode
                 Maps.Add(GameMode.RocketMode, m);
+                Maps.Add(GameMode.Juggernaut, m);
+                Maps.Add(GameMode.KnifeFlight, m);
 
                 // PVE
                 // Maps.Add(GameMode.PVE,m);
@@ -381,6 +383,8 @@ namespace Multiplayer
                 GameModeVote.Add((ushort)GameMode.GunGame, 0);
                 GameModeVote.Add((ushort)GameMode.OneShotOneKill, 0);
                 GameModeVote.Add((ushort)GameMode.RocketMode, 0);
+                GameModeVote.Add((ushort)GameMode.Juggernaut, 0);
+                GameModeVote.Add((ushort)GameMode.KnifeFlight, 0);
                 // GameModeVote.Add((ushort)GameMode.PVE, 0);
 
                 foreach (var _ in weaponInfo)
@@ -1222,6 +1226,12 @@ namespace Multiplayer
                     g = GameMode.RocketMode;
                 }
 
+                foreach (var mode in new[] { GameMode.Juggernaut, GameMode.KnifeFlight })
+                {
+                    if (GameModeVote[(ushort)mode] <= cnt) continue;
+                    cnt = GameModeVote[(ushort)mode];
+                    g = mode;
+                }
                 // if (GameModeVote[(ushort)GameMode.PVE] > cnt)
                 // {
                 //     cnt = GameModeVote[ (ushort)GameMode.PVE ];
@@ -1351,6 +1361,10 @@ namespace Multiplayer
                 }
             }
 
+            GameModeVote[(ushort)GameMode.Juggernaut] = 0;
+            GameModeVote[(ushort)GameMode.KnifeFlight] = 0;
+            GameModeVote[(ushort)GameMode.OneShotOneKill] = 0;
+            GameModeVote[(ushort)GameMode.RocketMode] = 0;
             GameModeVote[(ushort)GameMode.Brawl] = 0;
             GameModeVote[(ushort)GameMode.CatchTheBanana] = 0;
             GameModeVote[(ushort)GameMode.TeamDeathMatch] = 0;
@@ -1828,7 +1842,7 @@ namespace Multiplayer
         }
         GameMode GetGameMode()
         {
-            int rand = Random.Range(0, 10);
+            int rand = Random.Range(0, 12);
 
             switch (rand)
             {
@@ -1852,6 +1866,10 @@ namespace Multiplayer
                     return GameMode.OneShotOneKill;
                 case 9:
                     return GameMode.RocketMode;
+                case 10:
+                    return GameMode.Juggernaut;
+                case 11:
+                    return GameMode.KnifeFlight;
                 default:
                     return GameMode.Brawl;
             }
@@ -1981,6 +1999,10 @@ namespace Multiplayer
                 }
             }
 
+            GameModeVote[(ushort)GameMode.Juggernaut] = 0;
+            GameModeVote[(ushort)GameMode.KnifeFlight] = 0;
+            GameModeVote[(ushort)GameMode.OneShotOneKill] = 0;
+            GameModeVote[(ushort)GameMode.RocketMode] = 0;
             GameModeVote[(ushort)GameMode.Brawl] = 0;
             GameModeVote[(ushort)GameMode.TeamDeathMatch] = 0;
             GameModeVote[(ushort)GameMode.Infected] = 0;
