@@ -260,6 +260,10 @@ partial class Program
             EvadeTests.RunCheckpoint4(root);
             return Task.CompletedTask;
         });
+        await Test("Evade checkpoint 5: special rounds every 3rd round (extra/faster/darkness/moon jump/invisible)", () => {
+            EvadeTests.RunCheckpoint5(root);
+            return Task.CompletedTask;
+        });
     }
     static async Task Test(string name, Func<Task> test)
     {

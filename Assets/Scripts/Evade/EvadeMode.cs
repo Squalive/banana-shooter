@@ -47,6 +47,7 @@ namespace Evade
         private const float ReviveProgressBroadcastInterval = 0.1f;
 
         private static int _sessionRoundCounter;
+        private static EvadeSpecialRoundType _lastSpecialRound = EvadeSpecialRoundType.None;
 
         public static EvadeMode Instance { get; private set; }
 
@@ -54,6 +55,7 @@ namespace Evade
         private readonly Dictionary<ushort, EvadeChaserVisual> _clientChasers = new Dictionary<ushort, EvadeChaserVisual>();
         private readonly EvadeRoundLogic _roundLogic = new EvadeRoundLogic();
         private readonly EvadeDownedSystem _downedSystem = new EvadeDownedSystem();
+        private readonly EvadeSpecialEffects _specialEffects = new EvadeSpecialEffects();
         private readonly Dictionary<ushort, EvadeClientPlayerStatus> _clientPlayerStatuses = new Dictionary<ushort, EvadeClientPlayerStatus>();
         private readonly List<EvadePlayerPosition> _positionScratch = new List<EvadePlayerPosition>(32);
         private readonly List<ushort> _revivedScratch = new List<ushort>(8);
@@ -135,6 +137,22 @@ namespace Evade
             _roundEndReason = EvadeRoundEndReason.None;
             _downedSystem.Reset();
 
+            EvadeSpecialRoundType specialType = EvadeSpecialRounds.PickSpecialRound(
+                _sessionRoundCounter,
+                Random.Range(0, 1024),
+                _lastSpecialRound);
+            if (specialType != EvadeSpecialRoundType.None)
+            {
+                _lastSpecialRound = specialType;
+            }
+
+            _activeSpecialModifierId = (byte)specialType;
+            EvadeSpecialRoundConfig specialConfig = EvadeSpecialRounds.GetConfig(specialType);
+            _chaserSpeedMultiplier = specialConfig.ChaserSpeedMultiplier;
+            _chaserVisibilityAlpha = specialConfig.ChaserVisibilityAlpha;
+            _specialJumpMultiplier = specialConfig.JumpMultiplier;
+            _specialEffects.Apply(specialType);
+
             List<ushort> standingIds = new List<ushort>();
             foreach (KeyValuePair<ushort, ServerPlayer> kv in ServerPlayer.list)
             {
@@ -154,7 +172,7 @@ namespace Evade
 
             if (!_chasersSpawnedForRound)
             {
-                SpawnRoundChasers();
+                SpawnRoundChasers(specialConfig.ExtraChaserCount);
             }
         }
 
@@ -175,12 +193,14 @@ namespace Evade
 #if !UNITY_SERVER
             UpdateClientRedProximityFilter();
             UpdateClientLocalMovementAndActions();
+            _specialEffects.UpdateFlashlightAttachment();
             UpdateClientRoundHud();
 #endif
         }
 
         private void OnDestroy()
         {
+            _specialEffects.RestoreAll();
             RestoreLocalMovementOverrides();
             ClearServerChasers(broadcastDespawn: false);
             ClearClientChasers();
@@ -346,6 +366,7 @@ namespace Evade
                         _clientDownedCount = message.GetByte();
                         _clientTotalParticipants = message.GetByte();
                         _clientEndReason = (EvadeRoundEndReason)message.GetByte();
+                        ApplyClientSpecialModifier((EvadeSpecialRoundType)_clientSpecialModifierId);
                     }
                     break;
                 case EvadeSyncOpcode.PlayerState:
@@ -412,6 +433,7 @@ namespace Evade
         {
             if (stopped)
             {
+                _specialEffects.RestoreAll();
                 if (_roundEndReason == EvadeRoundEndReason.None && _roundLogic.RoundNumber > 0)
                 {
                     _roundEndReason = EvadeRoundEndReason.Survived;
@@ -619,12 +641,13 @@ namespace Evade
                 (byte)_roundEndReason);
         }
 
-        private void SpawnRoundChasers()
+        private void SpawnRoundChasers(int extraChaserCount = 0)
         {
             ClearServerChasers(broadcastDespawn: true);
 
             int playerCount = ServerPlayer.list != null ? ServerPlayer.list.Count : 1;
-            int desiredCount = EvadeChaserBrain.ChooseNormalChaserCount(playerCount, Random.Range(0, 1024));
+            int desiredCount = EvadeChaserBrain.ChooseNormalChaserCount(playerCount, Random.Range(0, 1024))
+                + Mathf.Max(0, extraChaserCount);
             Texture2D[] availableTextures = EvadeAssetLibrary.GetChaserTextures();
             int variantPool = availableTextures != null && availableTextures.Length > 0 ? availableTextures.Length : 4;
 
@@ -1035,6 +1058,7 @@ namespace Evade
 
             if (stopped)
             {
+                _specialEffects.RestoreAll();
                 if (_clientEndReason == EvadeRoundEndReason.AllOut)
                 {
                     _overlayUI.SetBanner("EVERYONE IS OUT — ROUND OVER", new Color(1f, 0.25f, 0.22f, 1f));
@@ -1067,12 +1091,38 @@ namespace Evade
                 return;
             }
 
-            _overlayUI.SetBanner(string.Empty, Color.white);
+            EvadeSpecialRoundType activeSpecial = (EvadeSpecialRoundType)_clientSpecialModifierId;
+            if (activeSpecial != EvadeSpecialRoundType.None)
+            {
+                EvadeSpecialRoundConfig cfg = EvadeSpecialRounds.GetConfig(activeSpecial);
+                _overlayUI.SetBanner(cfg.BannerText, new Color(1f, 0.55f, 0.15f, 1f));
+            }
+            else
+            {
+                _overlayUI.SetBanner(string.Empty, Color.white);
+            }
+
             _overlayUI.SetStatus(EvadeRoundLogic.FormatAliveStatus(
                 _clientStandingCount,
                 _clientDownedCount,
                 _clientTotalParticipants));
             _overlayUI.SetPrompt(BuildLocalInteractionPrompt());
+        }
+
+        private void ApplyClientSpecialModifier(EvadeSpecialRoundType type)
+        {
+            EvadeSpecialRoundConfig config = EvadeSpecialRounds.GetConfig(type);
+            _chaserVisibilityAlpha = config.ChaserVisibilityAlpha;
+            _specialJumpMultiplier = config.JumpMultiplier;
+            _specialEffects.Apply(type);
+
+            foreach (KeyValuePair<ushort, EvadeChaserVisual> kv in _clientChasers)
+            {
+                if (kv.Value != null)
+                {
+                    kv.Value.SetVisibilityAlpha(_chaserVisibilityAlpha);
+                }
+            }
         }
 
         private string BuildLocalInteractionPrompt()

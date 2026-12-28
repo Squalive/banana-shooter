@@ -285,6 +285,46 @@ static class EvadeTests
             "3rd down must eliminate player for the round");
     }
 
+    public static void RunCheckpoint5(DirectoryInfo repoRoot)
+    {
+        // 1. Special rounds trigger every 3rd round (3, 6, 9, ...) and NOT on non-multiples
+        for (int round = 1; round <= 12; round++)
+        {
+            bool expectedSpecial = (round % 3) == 0;
+            Assert(EvadeSpecialRounds.IsSpecialRound(round) == expectedSpecial,
+                $"round {round} special check mismatch");
+            EvadeSpecialRoundType picked = EvadeSpecialRounds.PickSpecialRound(round, round, EvadeSpecialRoundType.None);
+            Assert((picked != EvadeSpecialRoundType.None) == expectedSpecial,
+                $"round {round} PickSpecialRound mismatch: got {picked}");
+        }
+
+        // 2. All 5 required special rounds exist and avoid immediate back-to-back repeats
+        Assert(EvadeSpecialRounds.AllModifiers.Length == 5, "expected all 5 special rounds");
+        foreach (EvadeSpecialRoundType modifier in EvadeSpecialRounds.AllModifiers)
+        {
+            EvadeSpecialRoundType next = EvadeSpecialRounds.PickSpecialRound(3, Array.IndexOf(EvadeSpecialRounds.AllModifiers, modifier), modifier);
+            Assert(next != modifier && next != EvadeSpecialRoundType.None,
+                $"back-to-back repeat prevention failed for {modifier}");
+        }
+
+        // 3. Verify each modifier's exact gameplay config
+        EvadeSpecialRoundConfig extra = EvadeSpecialRounds.GetConfig(EvadeSpecialRoundType.ExtraBots);
+        Assert(extra.ExtraChaserCount >= 2 && !string.IsNullOrEmpty(extra.BannerText), "ExtraBots must add extra bots");
+
+        EvadeSpecialRoundConfig faster = EvadeSpecialRounds.GetConfig(EvadeSpecialRoundType.FasterBots);
+        Assert(faster.ChaserSpeedMultiplier > 1.1f && EvadeChaserBrain.BaseChaseSpeed * faster.ChaserSpeedMultiplier > EvadeChaserBrain.PlayerSprintReferenceSpeed,
+            "FasterBots must make chasers faster than normal chase/sprint");
+
+        EvadeSpecialRoundConfig dark = EvadeSpecialRounds.GetConfig(EvadeSpecialRoundType.Darkness);
+        Assert(dark.EnableDarkness, "Darkness must enable darkness effect");
+
+        EvadeSpecialRoundConfig moon = EvadeSpecialRounds.GetConfig(EvadeSpecialRoundType.MoonJump);
+        Assert(moon.GravityScale < 0.7f && moon.JumpMultiplier > 1.25f, "MoonJump must lower gravity and boost jump");
+
+        EvadeSpecialRoundConfig invis = EvadeSpecialRounds.GetConfig(EvadeSpecialRoundType.InvisibleBots);
+        Assert(invis.ChaserVisibilityAlpha <= 0.01f, "InvisibleBots must make chasers invisible");
+    }
+
     private static void VerifyMetaFiles(string rootDir, HashSet<string> seenGuids)
     {
         foreach (string entry in Directory.EnumerateFileSystemEntries(rootDir, "*", SearchOption.AllDirectories))
