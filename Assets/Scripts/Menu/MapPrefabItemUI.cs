@@ -33,7 +33,15 @@ namespace Menu
 
         public void Initialize(Map.Map map, ToggleGroup group)
         {
-            text.SetEntry(map.name);
+            if (Evade.EvadeMapCatalog.HasCustomDisplayName(map.name))
+            {
+                Evade.EvadeVoteDisplay.ApplyTextFallback(text, Evade.EvadeMapCatalog.GetDisplayName(map.name));
+            }
+            else
+            {
+                Evade.EvadeVoteDisplay.RestoreLocalization(text);
+                text.SetEntry(map.name);
+            }
 
             amountText.SetText("0");
 

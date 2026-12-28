@@ -122,6 +122,10 @@ namespace Evade
             {
                 sceneName = MapSaver.CurrentMap.name;
             }
+            else
+            {
+                sceneName = EvadeMapCatalog.GetDisplayName(sceneName);
+            }
 
 #if !UNITY_SERVER
             if (NetworkManager.Instance != null)
@@ -1663,11 +1667,19 @@ namespace Evade
         {
             List<Vector3> candidates = new List<Vector3>();
             List<Vector3> rawSpawns = new List<Vector3>();
-            if (MapBound.Instance != null && MapBound.Instance.spawnPos != null)
+
+            // Prefer dedicated Evade chaser spawn anchors when the map defines them (e.g. EvadeMall).
+            List<Transform> spawnSource = EvadeChaserSpawnPoints.Instance != null
+                && EvadeChaserSpawnPoints.Instance.chaserSpawns != null
+                && EvadeChaserSpawnPoints.Instance.chaserSpawns.Count > 0
+                ? EvadeChaserSpawnPoints.Instance.chaserSpawns
+                : (MapBound.Instance != null ? MapBound.Instance.spawnPos : null);
+
+            if (spawnSource != null)
             {
-                for (int i = 0; i < MapBound.Instance.spawnPos.Count; i++)
+                for (int i = 0; i < spawnSource.Count; i++)
                 {
-                    Transform t = MapBound.Instance.spawnPos[i];
+                    Transform t = spawnSource[i];
                     if (t == null)
                     {
                         continue;

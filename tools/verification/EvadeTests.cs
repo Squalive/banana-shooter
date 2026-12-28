@@ -16,11 +16,27 @@ static class EvadeTests
         {
             "InDoor", "Water", "Backroom", "BananaTown", "Dast2",
             "Grass", "IMALL", "KARLSON", "Pool Banana", "Special Banana", "WeirdCore",
+            EvadeMapCatalog.AbandonedMallMapName,
         };
         List<string> ordered = EvadeMapCatalog.OrderNavMeshMapNames(allMultiplayerMaps);
-        Assert(ordered.Count == 9, $"expected 9 NavMesh multiplayer maps, got {ordered.Count}");
-        Assert(ordered[0] == "Backroom", $"expected Backroom first, got {ordered[0]}");
-        Assert(ordered[1] == "WeirdCore", $"expected WeirdCore second, got {ordered[1]}");
+        Assert(ordered.Count == 10, $"expected 10 NavMesh multiplayer maps including EvadeMall, got {ordered.Count}");
+        Assert(ordered[0] == EvadeMapCatalog.AbandonedMallMapName, $"expected EvadeMall first, got {ordered[0]}");
+        Assert(ordered[1] == "Backroom", $"expected Backroom second, got {ordered[1]}");
+        Assert(ordered[2] == "WeirdCore", $"expected WeirdCore third, got {ordered[2]}");
+        Assert(EvadeMapCatalog.DefaultMapName == EvadeMapCatalog.AbandonedMallMapName,
+            "DefaultMapName must prioritize EvadeMall");
+        Assert(EvadeMapCatalog.HasCustomDisplayName("EvadeMall")
+            && EvadeMapCatalog.GetDisplayName("EvadeMall") == "Abandoned Mall"
+            && !EvadeMapCatalog.HasCustomDisplayName("Backroom")
+            && EvadeMapCatalog.GetDisplayName("Backroom") == "Backroom",
+            "EvadeMall display name mapping must resolve to 'Abandoned Mall'");
+
+        // Pre-bake fallback: when EvadeMall is not yet present, Backroom remains first
+        List<string> fallbackOrdered = EvadeMapCatalog.OrderNavMeshMapNames(
+            allMultiplayerMaps.Where(n => n != EvadeMapCatalog.AbandonedMallMapName));
+        Assert(fallbackOrdered.Count == 9 && fallbackOrdered[0] == "Backroom" && fallbackOrdered[1] == "WeirdCore",
+            "fallback ordering without EvadeMall must prioritize Backroom then WeirdCore");
+
         Assert(!ordered.Contains("IMALL"), "IMALL lacks a baked NavMesh and must be excluded");
         Assert(!ordered.Contains("KARLSON"), "KARLSON lacks a baked NavMesh and must be excluded");
         Assert(!EvadeMapCatalog.IsNavMeshMap("IMALL"), "IsNavMeshMap should reject IMALL");
@@ -28,11 +44,24 @@ static class EvadeTests
         Assert(!EvadeMapCatalog.IsNavMeshMap("Endless"), "IsNavMeshMap should exclude special Endless map");
         Assert(!EvadeMapCatalog.IsNavMeshMap("ShootingRange"), "IsNavMeshMap should exclude ShootingRange");
 
-        // 2. Every map in EvadeMapCatalog.PriorityOrder has a baked NavMesh.asset in Assets/Scenes/
+        // 2. Every map in EvadeMapCatalog.PriorityOrder has a baked NavMesh.asset (or Editor builder for EvadeMall)
         foreach (string mapName in EvadeMapCatalog.PriorityOrder)
         {
             string navMeshPath = Path.Combine(repoRoot.FullName, "Assets", "Scenes", mapName, "NavMesh.asset");
-            Assert(File.Exists(navMeshPath), $"registered Evade map '{mapName}' is missing baked NavMesh at {navMeshPath}");
+            if (mapName == EvadeMapCatalog.AbandonedMallMapName)
+            {
+                string builderPath = Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.cs");
+                Assert(File.Exists(builderPath) && File.Exists(builderPath + ".meta"),
+                    "EvadeMall must have Assets/Editor/EvadeMallSceneBuilder.cs + .meta");
+                if (File.Exists(Path.Combine(repoRoot.FullName, "Assets", "Scenes", "EvadeMall.unity")))
+                {
+                    Assert(File.Exists(navMeshPath), $"built EvadeMall scene is missing baked NavMesh at {navMeshPath}");
+                }
+            }
+            else
+            {
+                Assert(File.Exists(navMeshPath), $"registered Evade map '{mapName}' is missing baked NavMesh at {navMeshPath}");
+            }
         }
 
         // 3. NetworkProtocol.Version stayed 2
@@ -73,15 +102,19 @@ static class EvadeTests
             }
         }
 
-        // 2. Chase speed is aggressively faster than plain sprint (19.5 vs 16.0), forcing bhop/slides/grapples/shoves.
-        Assert(EvadeChaserBrain.BaseChaseSpeed > EvadeChaserBrain.PlayerSprintReferenceSpeed,
-            "base chase speed must exceed plain sprint (16.0) so players must use movement tech");
-        Assert(Math.Abs(EvadeChaserBrain.BaseChaseSpeed - 19.5f) < 0.001f,
-            $"base chase speed {EvadeChaserBrain.BaseChaseSpeed} should be 19.5f");
-        Assert(Math.Abs(EvadeChaserBrain.BaseWanderSpeed - 11.5f) < 0.001f,
-            $"base wander speed {EvadeChaserBrain.BaseWanderSpeed} should be 11.5f");
+        // 2. Chase speed sits just below plain sprint (15.8 vs 16.0) so skilled running/bhopping/grappling can survive,
+        // while 4-6 bots with ledge drops and airborne tracking punish mistakes and corner players.
+        Assert(EvadeChaserBrain.BaseChaseSpeed < EvadeChaserBrain.PlayerSprintReferenceSpeed
+            && EvadeChaserBrain.BaseChaseSpeed >= 15.5f,
+            "base chase speed must sit just below plain sprint (16.0)");
+        Assert(Math.Abs(EvadeChaserBrain.BaseChaseSpeed - 15.8f) < 0.001f,
+            $"base chase speed {EvadeChaserBrain.BaseChaseSpeed} should be 15.8f");
+        Assert(Math.Abs(EvadeChaserBrain.BaseWanderSpeed - 9.5f) < 0.001f,
+            $"base wander speed {EvadeChaserBrain.BaseWanderSpeed} should be 9.5f");
         Assert(EvadeChaserBrain.BaseWanderSpeed < EvadeChaserBrain.BaseChaseSpeed,
             "wander speed must be slower than chase speed");
+        Assert(Math.Abs(EvadeChaserBrain.MaxClimbHeight - 3.5f) < 0.001f,
+            $"MaxClimbHeight {EvadeChaserBrain.MaxClimbHeight} should be 3.5f");
         Assert(Math.Abs(EvadeChaserBrain.SightRange - 55f) < 0.001f
             && Math.Abs(EvadeChaserBrain.CloseSenseRange - 12f) < 0.001f
             && Math.Abs(EvadeChaserBrain.LoseTargetRange - 75f) < 0.001f
@@ -754,47 +787,69 @@ static class EvadeTests
             isStuckWhileChasing: true, obstacleAhead: true),
             "stuck chasing against a crate/barrier ahead must trigger vault/climb");
 
+        Assert(EvadeChaserBrain.ShouldStartClimbOrJump(
+            isChasing: true, isAlreadyClimbing: false, climbCooldownRemaining: 0f,
+            heightDeltaY: 3.5f, horizontalDistance: 6f, navPathBlockedOrPartial: true,
+            isStuckWhileChasing: false, obstacleAhead: true),
+            "target at exact MaxClimbHeight (3.5m) crate/low wall must still be climbable");
+        Assert(!EvadeChaserBrain.ShouldStartClimbOrJump(
+            isChasing: true, isAlreadyClimbing: false, climbCooldownRemaining: 0f,
+            heightDeltaY: 3.6f, horizontalDistance: 4f, navPathBlockedOrPartial: true,
+            isStuckWhileChasing: true, obstacleAhead: true),
+            "target above MaxClimbHeight (3.5m) must NOT trigger climb (use ramps/stairs instead)");
+        Assert(!EvadeChaserBrain.ShouldStartClimbOrJump(
+            isChasing: true, isAlreadyClimbing: false, climbCooldownRemaining: 0f,
+            heightDeltaY: 7.0f, horizontalDistance: 5f, navPathBlockedOrPartial: true,
+            isStuckWhileChasing: true, obstacleAhead: true),
+            "full second-floor height (7.0m) must NOT allow scaling a full building wall");
+
         // Wall climb prioritizes vertical rise while pressing obstacleAhead, then surges horizontally over the lip
         EvadeChaserBrain.ComputeClimbDisplacement(
-            0f, 0f, 0f, 5f, 4f, 0f,
+            0f, 0f, 0f, 5f, 3.2f, 0f,
             EvadeChaserBrain.BaseChaseSpeed, 1f, obstacleAhead: true, elapsedClimbSeconds: 0.1f, deltaTime: 0.1f,
             out float wallMoveX, out float wallMoveY, out float wallMoveZ);
         Assert(wallMoveY > 1.0f && wallMoveX > 0f && Math.Abs(wallMoveZ) < 0.001f,
             $"climbing wall face should rise quickly with jump boost: ({wallMoveX}, {wallMoveY}, {wallMoveZ})");
 
         EvadeChaserBrain.ComputeClimbDisplacement(
-            0f, 4.1f, 0f, 5f, 4f, 0f,
+            0f, 3.3f, 0f, 5f, 3.2f, 0f,
             EvadeChaserBrain.BaseChaseSpeed, 1f, obstacleAhead: false, elapsedClimbSeconds: 0.5f, deltaTime: 0.1f,
             out float topMoveX, out float topMoveY, out _);
         Assert(topMoveX > wallMoveX * 1.8f,
             $"after clearing ledge lip, horizontal surge ({topMoveX}) must exceed wall-hug horizontal step ({wallMoveX})");
 
         EvadeChaserBrain.ComputeClimbDisplacement(
-            0f, 0f, 0f, 5f, 4f, 0f,
+            0f, 0f, 0f, 5f, 3.2f, 0f,
             EvadeChaserBrain.BaseChaseSpeed, 1f, false, 0.1f, float.NaN,
             out float nanX, out float nanY, out float nanZ);
         Assert(nanX == 0f && nanY == 0f && nanZ == 0f, "NaN deltaTime must produce zero climb displacement");
 
-        Assert(!EvadeChaserBrain.ShouldFinishClimb(0.1f, 4.5f, 4.0f, obstacleAhead: false, ceilingBlocked: false, hasWalkableSurfaceBelow: true),
-            "climb must not exit before ClimbMinDurationSeconds unless ceiling-blocked");
-        Assert(EvadeChaserBrain.ShouldFinishClimb(0.1f, 1.0f, 4.0f, obstacleAhead: true, ceilingBlocked: true, hasWalkableSurfaceBelow: false),
+        Assert(!EvadeChaserBrain.ShouldFinishClimb(0.1f, 2.5f, 3.0f, obstacleAhead: false, ceilingBlocked: false, hasWalkableSurfaceBelow: true, climbStartY: 0f),
+            "climb must not exit before ClimbMinDurationSeconds unless ceiling-blocked or at MaxClimbHeight");
+        Assert(EvadeChaserBrain.ShouldFinishClimb(0.1f, 1.0f, 3.0f, obstacleAhead: true, ceilingBlocked: true, hasWalkableSurfaceBelow: false, climbStartY: 0f),
             "solid ceiling overhead must end climb immediately");
-        Assert(EvadeChaserBrain.ShouldFinishClimb(0.6f, 3.8f, 4.0f, obstacleAhead: false, ceilingBlocked: false, hasWalkableSurfaceBelow: true),
+        Assert(EvadeChaserBrain.ShouldFinishClimb(0.15f, 3.5f, 7.0f, obstacleAhead: true, ceilingBlocked: false, hasWalkableSurfaceBelow: false, climbStartY: 0f),
+            "active climb must abort immediately once chaser rises MaxClimbHeight (3.5m) above climbStartY");
+        Assert(EvadeChaserBrain.ShouldFinishClimb(0.4f, 10.6f, 14.0f, obstacleAhead: true, ceilingBlocked: false, hasWalkableSurfaceBelow: false, climbStartY: 7.0f),
+            "active climb starting on upper floor (y=7.0) must abort once rising 3.5m to y=10.5+");
+        Assert(!EvadeChaserBrain.ShouldFinishClimb(0.4f, 9.8f, 10.2f, obstacleAhead: true, ceilingBlocked: false, hasWalkableSurfaceBelow: false, climbStartY: 7.0f),
+            "climb still below MaxClimbHeight (2.8m rise) against crate face should continue");
+        Assert(EvadeChaserBrain.ShouldFinishClimb(0.6f, 3.1f, 3.2f, obstacleAhead: false, ceilingBlocked: false, hasWalkableSurfaceBelow: true, climbStartY: 0f),
             "reaching target height on walkable surface must finish climb cleanly");
-        Assert(EvadeChaserBrain.ShouldFinishClimb(EvadeChaserBrain.ClimbMaxDurationSeconds + 0.1f, 1.0f, 10f, obstacleAhead: true, ceilingBlocked: false, hasWalkableSurfaceBelow: false),
+        Assert(EvadeChaserBrain.ShouldFinishClimb(EvadeChaserBrain.ClimbMaxDurationSeconds + 0.1f, 1.0f, 3.0f, obstacleAhead: true, ceilingBlocked: false, hasWalkableSurfaceBelow: false, climbStartY: 0f),
             "exceeding max climb duration must end climb");
 
         // 11. Airborne target tracking (no stall when player jumps/bhops/grapples midair; no climbing empty air from afar)
         Assert(!EvadeChaserBrain.ShouldStartClimbOrJump(
             isChasing: true, isAlreadyClimbing: false, climbCooldownRemaining: 0f,
-            heightDeltaY: 4.0f, horizontalDistance: 14f, navPathBlockedOrPartial: true,
+            heightDeltaY: 3.0f, horizontalDistance: 14f, navPathBlockedOrPartial: true,
             isStuckWhileChasing: false, obstacleAhead: false, targetIsAirborne: true),
             "must NOT climb empty air 14m away when target simply jumped/grappled midair");
         Assert(EvadeChaserBrain.ShouldStartClimbOrJump(
             isChasing: true, isAlreadyClimbing: false, climbCooldownRemaining: 0f,
             heightDeltaY: 3.0f, horizontalDistance: 5f, navPathBlockedOrPartial: false,
             isStuckWhileChasing: false, obstacleAhead: false, targetIsAirborne: true),
-            "should leap up to tag a close airborne player directly overhead");
+            "should leap up to tag a close airborne player directly overhead within MaxClimbHeight");
 
         EvadeChaserBrain.ResolveChaseDestination(
             chaserY: 0f, targetX: 20f, targetY: 12f, targetZ: -5f,
@@ -875,6 +930,9 @@ static class EvadeTests
         Assert(chaserServerSrc.Contains("BeginClimb")
             && chaserServerSrc.Contains("TickClimbStep")
             && chaserServerSrc.Contains("FinishClimb")
+            && chaserServerSrc.Contains("_climbStartY")
+            && chaserServerSrc.Contains("EvadeChaserBrain.MaxClimbHeight")
+            && chaserServerSrc.Contains("abortedAtHeightCap")
             && chaserServerSrc.Contains("BeginLedgeDrop")
             && chaserServerSrc.Contains("TickDropStep")
             && chaserServerSrc.Contains("FinishLedgeDrop")
@@ -882,7 +940,7 @@ static class EvadeTests
             && chaserServerSrc.Contains("IsTargetAirborne")
             && chaserServerSrc.Contains("TryReattachNavMeshAtCurrentElevation")
             && chaserServerSrc.Contains("EvadeChaserBrain.IsWithinContactBounds"),
-            "EvadeChaserServer must support vertical climb, direct ledge drop-off, airborne target tracking, and updated contact bounds");
+            "EvadeChaserServer must support height-capped vertical climb, direct ledge drop-off, airborne target tracking, and updated contact bounds");
         Assert(chaserVisualSrc.Contains("BillboardSize = 4.5f")
             && chaserVisualSrc.Contains("BillboardHeightOffset = 2.45f")
             && chaserVisualSrc.Contains("source.priority = 0;")
@@ -1008,6 +1066,136 @@ static class EvadeTests
             Assert(errors.Length == 0, $"UNITY_SERVER C# 9 parse errors in {file}: {string.Join("; ", errors.Select(e => e.ToString()))}");
             Assert(!code.Contains("float.IsFinite") && !code.Contains("double.IsFinite") && !code.Contains("Random.Shared"),
                 $"Unsupported .NET 5+ API found in Unity 2021 script: {file}");
+        }
+
+        // 8. Dedicated pure-indoor Abandoned Mega-Mall (EvadeMall) layout, builder, and wiring audit
+        VerifyEvadeMallSpecificationAndBuilder(repoRoot);
+    }
+
+    private static void VerifyEvadeMallSpecificationAndBuilder(DirectoryInfo repoRoot)
+    {
+        // Pure-indoor footprint, ceiling clearance, and NavMesh bake dimensions
+        Assert(EvadeMallLayout.TotalWidthX >= 90f && EvadeMallLayout.TotalDepthZ >= 80f,
+            "Abandoned Mega-Mall must be a large indoor mall footprint");
+        Assert(EvadeMallLayout.UpperFloorY - EvadeMallLayout.GroundFloorY >= 6.5f
+            && EvadeMallLayout.AtriumCeilingY >= 15f
+            && EvadeMallLayout.ServiceCorridorWidth >= EvadeMallLayout.MinWalkableClearance
+            && EvadeMallLayout.MezzanineWalkwayWidth >= EvadeMallLayout.MinWalkableClearance,
+            "EvadeMall floor/corridor clearances must comfortably fit 4.5m nextbots");
+
+        // All 4 escalator ramps connect ground <-> upper mezzanine with width >= 6m and gentle slope <= 28 deg
+        Assert(EvadeMallLayout.EscalatorRamps.Length == 4, "EvadeMall must have 4 escalator ramps");
+        foreach (EvadeMallRampDef ramp in EvadeMallLayout.EscalatorRamps)
+        {
+            Assert(ramp.WidthZ >= EvadeMallLayout.MinWalkableClearance,
+                $"escalator ramp {ramp.Name} width {ramp.WidthZ}m must be >= {EvadeMallLayout.MinWalkableClearance}m");
+            Assert(ramp.SlopeDegrees > 10f && ramp.SlopeDegrees <= EvadeMallLayout.MaxRampSlopeDegrees,
+                $"escalator ramp {ramp.Name} slope {ramp.SlopeDegrees:F1} deg must be <= {EvadeMallLayout.MaxRampSlopeDegrees} deg");
+            Assert(Math.Abs(ramp.BottomY - EvadeMallLayout.GroundFloorY) < 0.01f
+                && Math.Abs(ramp.TopY - EvadeMallLayout.UpperFloorY) < 0.01f,
+                $"escalator ramp {ramp.Name} must join GroundFloorY and UpperFloorY");
+        }
+
+        // Food-court planter islands are strictly inside the atrium and spaced >= 8m edge-to-edge
+        Assert(EvadeMallLayout.FoodCourtIslands.Length == 4, "EvadeMall must have 4 food-court planter islands");
+        float minIslandGap = EvadeMallLayout.GetMinEdgeGapBetweenFoodCourtIslands();
+        Assert(minIslandGap >= 8.0f, $"food-court islands must be spaced >= 8.0m apart, got {minIslandGap:F2}m");
+        foreach (EvadeMallRect island in EvadeMallLayout.FoodCourtIslands)
+        {
+            Assert(EvadeMallLayout.AtriumOpening.ContainsPoint(island.MinX, island.MinZ, margin: 2f)
+                && EvadeMallLayout.AtriumOpening.ContainsPoint(island.MaxX, island.MaxZ, margin: 2f),
+                "every food-court island must sit well inside the central atrium");
+        }
+
+        // All 8 storefronts (4 Ground, 4 Upper) have >= 2 exits (all 3 exits >= 6.5m) => zero dead ends
+        Assert(EvadeMallLayout.Storefronts.Length == 8, "EvadeMall must have 8 storefronts across 2 floors");
+        Assert(EvadeMallLayout.Storefronts.Count(s => s.FloorIndex == 0) == 4
+            && EvadeMallLayout.Storefronts.Count(s => s.FloorIndex == 1) == 4,
+            "EvadeMall must have 4 ground-floor and 4 upper-floor storefronts");
+        foreach (EvadeMallStorefrontDef store in EvadeMallLayout.Storefronts)
+        {
+            Assert(store.ExitCount >= 2, $"storefront {store.Name} must have >= 2 exits (zero dead ends)");
+            Assert(store.FrontDoorWidth >= EvadeMallLayout.MinWalkableClearance
+                && store.RearDoorWidth >= EvadeMallLayout.MinWalkableClearance
+                && store.SideDoorWidth >= EvadeMallLayout.MinWalkableClearance,
+                $"storefront {store.Name} doorways must all be >= {EvadeMallLayout.MinWalkableClearance}m wide");
+            Assert(EvadeMallLayout.Footprint.ContainsPoint(store.Bounds.MinX, store.Bounds.MinZ, margin: EvadeMallLayout.ServiceCorridorWidth - 0.1f)
+                && EvadeMallLayout.Footprint.ContainsPoint(store.Bounds.MaxX, store.Bounds.MaxZ, margin: EvadeMallLayout.ServiceCorridorWidth - 0.1f),
+                $"storefront {store.Name} must leave full {EvadeMallLayout.ServiceCorridorWidth}m service corridor ring around perimeter");
+        }
+
+        // All 16 player spawns and 14 chaser spawns lie on valid walkable floors inside the sealed building
+        Assert(EvadeMallLayout.PlayerSpawns.Length == 16, "EvadeMall must define 16 player spawns");
+        Assert(EvadeMallLayout.PlayerSpawns.Count(s => s.FloorIndex == 0) == 8
+            && EvadeMallLayout.PlayerSpawns.Count(s => s.FloorIndex == 1) == 8,
+            "EvadeMall player spawns must split 8 ground / 8 upper");
+        foreach (EvadeMallSpawnDef sp in EvadeMallLayout.PlayerSpawns)
+        {
+            Assert(EvadeMallLayout.IsPointOnWalkableFloor(sp.X, sp.Z, sp.FloorIndex),
+                $"player spawn {sp.Name} ({sp.X}, {sp.Y}, {sp.Z}) is not on walkable floor {sp.FloorIndex}");
+        }
+
+        Assert(EvadeMallLayout.ChaserSpawns.Length == 14, "EvadeMall must define 14 dedicated chaser spawns");
+        Assert(EvadeMallLayout.ChaserSpawns.Count(s => s.FloorIndex == 0) == 7
+            && EvadeMallLayout.ChaserSpawns.Count(s => s.FloorIndex == 1) == 7,
+            "EvadeMall chaser spawns must split 7 ground / 7 upper");
+        foreach (EvadeMallSpawnDef sp in EvadeMallLayout.ChaserSpawns)
+        {
+            Assert(EvadeMallLayout.IsPointOnWalkableFloor(sp.X, sp.Z, sp.FloorIndex),
+                $"chaser spawn {sp.Name} ({sp.X}, {sp.Y}, {sp.Z}) is not on walkable floor {sp.FloorIndex}");
+        }
+
+        // All 12 overhead grapple pods hang strictly inside the central atrium below the skylight ceiling
+        Assert(EvadeMallLayout.GrapplePods.Length == 12, "EvadeMall must define 12 overhead grapple anchor pods");
+        foreach (var pod in EvadeMallLayout.GrapplePods)
+        {
+            Assert(EvadeMallLayout.AtriumOpening.ContainsPoint(pod.X, pod.Z, margin: 4f)
+                && pod.Y > EvadeMallLayout.UpperFloorY + 3f && pod.Y < EvadeMallLayout.AtriumCeilingY - 2f,
+                $"grapple pod ({pod.X}, {pod.Y}, {pod.Z}) must hang cleanly inside the central atrium");
+        }
+
+        // Verify Editor scene builder + BuildLocalWindows + runtime map registration & display wiring
+        string builderPath = Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.cs");
+        string buildWinPath = Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Editor", "BuildLocalWindows.cs");
+        string builderSrc = File.ReadAllText(builderPath);
+        string buildWinSrc = File.ReadAllText(buildWinPath);
+        string mapManagerSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Map", "MapManager.cs"));
+        string mapItemSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Menu", "MapPrefabItemUI.cs"));
+        string loadingSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Manager", "LoadingManager.cs"));
+        string evadeModeSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Evade", "EvadeMode.cs"));
+        string linkXml = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Evade", "link.xml"));
+
+        Assert(builderSrc.Contains("MenuItem(\"Tools/Evade/Build Abandoned Mega-Mall Scene\")")
+            && builderSrc.Contains("public static void BuildAndBakeScene()")
+            && builderSrc.Contains("LayerGround = 3")
+            && builderSrc.Contains("LayerGrapple = 10")
+            && builderSrc.Contains("NavMeshBuilder.BuildNavMesh()")
+            && builderSrc.Contains("EvadeChaserSpawnPoints")
+            && builderSrc.Contains("Assets/Prefab/Canvas.prefab")
+            && builderSrc.Contains("Assets/Prefab/UI/Box.prefab")
+            && builderSrc.Contains("Assets/Settings/SampleSceneProfile.asset")
+            && builderSrc.Contains("EnsureSceneRegisteredInBuildSettings"),
+            "EvadeMallSceneBuilder must build complete scene systems, layers, NavMesh bake, and EditorBuildSettings registration");
+        Assert(buildWinSrc.Contains("EvadeMallSceneBuilder.EnsureSceneBuiltAndRegistered"),
+            "BuildLocalWindows.Build must automatically build & register EvadeMall when missing");
+        Assert(mapManagerSrc.Contains("EvadeMapCatalog.EnsureEvadeMallRegistered"),
+            "MapManager.Awake must register EvadeMall at runtime when scene is in build");
+        Assert(mapItemSrc.Contains("EvadeMapCatalog.HasCustomDisplayName")
+            && loadingSrc.Contains("EvadeMapCatalog.HasCustomDisplayName")
+            && evadeModeSrc.Contains("EvadeChaserSpawnPoints.Instance")
+            && evadeModeSrc.Contains("EvadeMapCatalog.GetDisplayName")
+            && linkXml.Contains("Evade.EvadeChaserSpawnPoints"),
+            "UI/Loading/EvadeMode/link.xml must display 'Abandoned Mall' and honor dedicated EvadeChaserSpawnPoints");
+
+        // C# 9 Editor parse check on EvadeMallSceneBuilder.cs and BuildLocalWindows.cs
+        var editorParseOpts = new CSharpParseOptions(
+            LanguageVersion.CSharp9,
+            preprocessorSymbols: new[] { "UNITY_EDITOR", "UNITY_2021_3_OR_NEWER" });
+        foreach (string editorFile in new[] { builderPath, buildWinPath })
+        {
+            SyntaxTree tree = CSharpSyntaxTree.ParseText(File.ReadAllText(editorFile), editorParseOpts, editorFile);
+            Diagnostic[] errors = tree.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+            Assert(errors.Length == 0, $"UNITY_EDITOR C# 9 parse errors in {editorFile}: {string.Join("; ", errors.Select(e => e.ToString()))}");
         }
     }
 

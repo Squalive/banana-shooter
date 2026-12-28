@@ -10,6 +10,9 @@ public static class BuildLocalWindows
     public static void Build()
     {
         var args = System.Environment.GetCommandLineArgs();
+        bool forceRebuildMall = System.Array.IndexOf(args, "-rebuildMall") >= 0;
+        EvadeMallSceneBuilder.EnsureSceneBuiltAndRegistered(forceRebuildMall);
+
         string folder = System.Array.IndexOf(args, "-modesBuild") >= 0 ? "Builds/Windows-Modes" :
             System.Array.IndexOf(args, "-pickupBuild") >= 0 ? "Builds/Windows-PickupFix" :
             System.Array.IndexOf(args, "-povBuild") >= 0 ? "Builds/Windows-POV" : "Builds/Windows";

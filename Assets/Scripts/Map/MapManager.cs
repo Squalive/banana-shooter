@@ -21,6 +21,8 @@ namespace Map
             {
                 NameToMap.Add(map.name, map);
             }
+
+            Evade.EvadeMapCatalog.EnsureEvadeMallRegistered(maps, NameToMap);
         }
 
         public Texture2D GetMapTexture(string n)

@@ -7,5 +7,6 @@
     <type fullname="Evade.EvadeChaserVisual" preserve="all"/>
     <type fullname="Evade.EvadeAssetLibrary" preserve="all"/>
     <type fullname="Evade.EvadeOverlayUI" preserve="all"/>
+    <type fullname="Evade.EvadeChaserSpawnPoints" preserve="all"/>
   </assembly>
 </linker>
