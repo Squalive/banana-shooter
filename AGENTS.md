@@ -5,6 +5,8 @@
 ## Start here
 
 - On this Windows workspace prefix shell commands with `rtk`. Use `rtk proxy` for unfiltered output or tools without wrappers. Check for a Git worktree before relying on diffs. Archives can lack `.git`.
+- The canonical GitHub repository is `https://github.com/MikeY10002/potassium-warriors`. Before making repository changes, confirm this workspace is a Git worktree and that `origin` points to that repository. Work on a topic branch and submit changes to `main` as a pull request. Never push directly to `main`. MikeY10002 reviews and merges pull requests.
+- If this workspace has no `.git` directory, do not initialize Git here or publish the folder as a replacement repository. Use a clone of the existing GitHub repository so its history and remote are preserved, then bring local work into that clone deliberately.
 - Use Unity **2021.3.45f2** from `ProjectSettings/ProjectVersion.txt`. Check `docs/project-setup.md` for Steam and Git LFS prerequisites. Start Play Mode in `Assets/Scenes/LoadScene.unity` with Steam running and the free game in your library. Starting on a map bypasses initialization.
 - Some audio, effects and models are intentionally absent. Check for LFS pointer files before diagnosing missing assets. Keep existing asset GUIDs. Include the matching `.meta` when adding or moving Unity assets.
 - Use UTF-8, LF, four spaces and braces on new lines for C# per `.editorconfig`. Keep Unity runtime code compatible with C# 9. Put editor tooling in an Editor folder or guard editor imports and calls with `#if UNITY_EDITOR`.
