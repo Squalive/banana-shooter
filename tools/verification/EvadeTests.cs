@@ -72,10 +72,12 @@ static class EvadeTests
         // 2. Chase speed is slightly slower than player sprint (16.0), and faster than wander.
         Assert(EvadeChaserBrain.BaseChaseSpeed < EvadeChaserBrain.PlayerSprintReferenceSpeed,
             "base chase speed must be slightly slower than sprint (16.0)");
-        Assert(EvadeChaserBrain.BaseChaseSpeed >= 12.0f && EvadeChaserBrain.BaseChaseSpeed <= 14.8f,
-            $"base chase speed {EvadeChaserBrain.BaseChaseSpeed} is not calibrated slightly below sprint");
+        Assert(Math.Abs(EvadeChaserBrain.BaseChaseSpeed - 14.6f) < 0.001f,
+            $"base chase speed {EvadeChaserBrain.BaseChaseSpeed} should be 14.6f");
         Assert(EvadeChaserBrain.BaseWanderSpeed < EvadeChaserBrain.BaseChaseSpeed,
             "wander speed must be slower than chase speed");
+        Assert(Math.Abs(EvadeChaserBrain.ContactDownRadius - 2.25f) < 0.001f,
+            "contact down radius should match enlarged 4.5m nextbot billboard");
 
         // 3. Wander until spotting someone (LOS or close sense), then chase; lose target after memory expires.
         var brain = new EvadeChaserBrain();
@@ -252,11 +254,11 @@ static class EvadeTests
         Assert(EvadeAssetPairing.ShouldUseNativeLoop(2.273f), "06_amogus (2.27s) should use native loop");
         Assert(EvadeAssetPairing.ShouldUseNativeLoop(20.297f), "07_johncena (20.30s) should use native loop");
 
-        EvadeAssetPairing.ComputeBillboardScale(264, 377, 2.65f, out float saulW, out float saulH);
-        Assert(saulH > saulW && saulH <= EvadeAssetPairing.MaxBillboardHeight,
-            $"portrait texture (02_saul) should keep taller aspect ratio within ceiling clamp: {saulW}x{saulH}");
-        EvadeAssetPairing.ComputeBillboardScale(320, 240, 2.65f, out float yipW, out float yipH);
-        Assert(yipW > yipH, $"landscape texture (03_yippee) should keep wider aspect ratio: {yipW}x{yipH}");
+        EvadeAssetPairing.ComputeBillboardScale(264, 377, 4.5f, out float saulW, out float saulH);
+        Assert(saulH > saulW && saulH >= 4.4f && saulH <= EvadeAssetPairing.MaxBillboardHeight,
+            $"portrait texture (02_saul) should keep taller aspect ratio at 4.5m scale within ceiling clamp: {saulW}x{saulH}");
+        EvadeAssetPairing.ComputeBillboardScale(320, 240, 4.5f, out float yipW, out float yipH);
+        Assert(yipW > yipH && yipH >= 3.8f, $"landscape texture (03_yippee) should keep wider aspect ratio at 4.5m scale: {yipW}x{yipH}");
 
         string evadeModeSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Evade", "EvadeMode.cs"));
         Assert(evadeModeSrc.Contains("EvadeAssetLibrary.SelectRoundVariantIndices("),
@@ -674,6 +676,82 @@ static class EvadeTests
         List<ushort> winners = survivalWin.DetermineWinners(new ushort[] { 1, 2, 3 });
         Assert(winners.Count == 2 && winners[0] == 3 && winners[1] == 2,
             "timer survival must award win only to surviving players ordered by fewest downs");
+
+        // 9. Taller vertical contact bounds (fair for 4.5m nextbot without hitting through floors 5m above)
+        Assert(EvadeChaserBrain.IsWithinContactBounds(0f, 0f, 0f, 1.8f, 0f, 0f),
+            "player within 2.25m horizontal radius on same floor must be caught");
+        Assert(EvadeChaserBrain.IsWithinContactBounds(0f, 0f, 0f, 1.0f, 3.2f, 0f),
+            "player touching upper body of 4.5m nextbot billboard must be caught");
+        Assert(EvadeChaserBrain.IsWithinContactBounds(0f, 0f, 0f, 1.0f, -1.2f, 0f),
+            "player slightly lower on stairs/ramp must be caught");
+        Assert(!EvadeChaserBrain.IsWithinContactBounds(0f, 0f, 0f, 0.5f, 5.0f, 0f),
+            "player 5m above chaser through a floor/ceiling must NOT be caught");
+        Assert(!EvadeChaserBrain.IsWithinContactBounds(0f, 0f, 0f, 2.6f, 0f, 0f),
+            "player beyond 2.25m horizontal radius must NOT be caught");
+        Assert(!EvadeChaserBrain.IsWithinContactBounds(float.NaN, 0f, 0f, 0f, 0f, 0f),
+            "NaN contact coordinates must safely return false");
+
+        // 10. Ledge-climbing / jumping trigger, displacement, and exit math
+        Assert(!EvadeChaserBrain.ShouldStartClimbOrJump(
+            isChasing: false, isAlreadyClimbing: false, climbCooldownRemaining: 0f,
+            heightDeltaY: 3.5f, horizontalDistance: 4f, navPathBlockedOrPartial: true,
+            isStuckWhileChasing: true, obstacleAhead: true),
+            "wandering chaser must not trigger chase climb");
+        Assert(!EvadeChaserBrain.ShouldStartClimbOrJump(
+            isChasing: true, isAlreadyClimbing: false, climbCooldownRemaining: 0.2f,
+            heightDeltaY: 3.5f, horizontalDistance: 4f, navPathBlockedOrPartial: true,
+            isStuckWhileChasing: true, obstacleAhead: true),
+            "chaser on climb cooldown must wait before climbing again");
+        Assert(!EvadeChaserBrain.ShouldStartClimbOrJump(
+            isChasing: true, isAlreadyClimbing: false, climbCooldownRemaining: 0f,
+            heightDeltaY: 0.4f, horizontalDistance: 8f, navPathBlockedOrPartial: false,
+            isStuckWhileChasing: false, obstacleAhead: false),
+            "flat open-ground chase must stay on normal NavMesh");
+        Assert(EvadeChaserBrain.ShouldStartClimbOrJump(
+            isChasing: true, isAlreadyClimbing: false, climbCooldownRemaining: 0f,
+            heightDeltaY: 2.8f, horizontalDistance: 12f, navPathBlockedOrPartial: true,
+            isStuckWhileChasing: false, obstacleAhead: false),
+            "higher target with partial/blocked NavMesh path must trigger climb");
+        Assert(EvadeChaserBrain.ShouldStartClimbOrJump(
+            isChasing: true, isAlreadyClimbing: false, climbCooldownRemaining: 0f,
+            heightDeltaY: 2.2f, horizontalDistance: 5f, navPathBlockedOrPartial: false,
+            isStuckWhileChasing: false, obstacleAhead: false),
+            "close target on crate/ledge above chaser must trigger climb immediately");
+        Assert(EvadeChaserBrain.ShouldStartClimbOrJump(
+            isChasing: true, isAlreadyClimbing: false, climbCooldownRemaining: 0f,
+            heightDeltaY: 0.3f, horizontalDistance: 4f, navPathBlockedOrPartial: false,
+            isStuckWhileChasing: true, obstacleAhead: true),
+            "stuck chasing against a crate/barrier ahead must trigger vault/climb");
+
+        // Wall climb prioritizes vertical rise while pressing obstacleAhead, then surges horizontally over the lip
+        EvadeChaserBrain.ComputeClimbDisplacement(
+            0f, 0f, 0f, 5f, 4f, 0f,
+            EvadeChaserBrain.BaseChaseSpeed, 1f, obstacleAhead: true, elapsedClimbSeconds: 0.1f, deltaTime: 0.1f,
+            out float wallMoveX, out float wallMoveY, out float wallMoveZ);
+        Assert(wallMoveY > 1.0f && wallMoveX > 0f && Math.Abs(wallMoveZ) < 0.001f,
+            $"climbing wall face should rise quickly with jump boost: ({wallMoveX}, {wallMoveY}, {wallMoveZ})");
+
+        EvadeChaserBrain.ComputeClimbDisplacement(
+            0f, 4.1f, 0f, 5f, 4f, 0f,
+            EvadeChaserBrain.BaseChaseSpeed, 1f, obstacleAhead: false, elapsedClimbSeconds: 0.5f, deltaTime: 0.1f,
+            out float topMoveX, out float topMoveY, out _);
+        Assert(topMoveX > wallMoveX * 1.8f,
+            $"after clearing ledge lip, horizontal surge ({topMoveX}) must exceed wall-hug horizontal step ({wallMoveX})");
+
+        EvadeChaserBrain.ComputeClimbDisplacement(
+            0f, 0f, 0f, 5f, 4f, 0f,
+            EvadeChaserBrain.BaseChaseSpeed, 1f, false, 0.1f, float.NaN,
+            out float nanX, out float nanY, out float nanZ);
+        Assert(nanX == 0f && nanY == 0f && nanZ == 0f, "NaN deltaTime must produce zero climb displacement");
+
+        Assert(!EvadeChaserBrain.ShouldFinishClimb(0.1f, 4.5f, 4.0f, obstacleAhead: false, ceilingBlocked: false, hasWalkableSurfaceBelow: true),
+            "climb must not exit before ClimbMinDurationSeconds unless ceiling-blocked");
+        Assert(EvadeChaserBrain.ShouldFinishClimb(0.1f, 1.0f, 4.0f, obstacleAhead: true, ceilingBlocked: true, hasWalkableSurfaceBelow: false),
+            "solid ceiling overhead must end climb immediately");
+        Assert(EvadeChaserBrain.ShouldFinishClimb(0.6f, 3.8f, 4.0f, obstacleAhead: false, ceilingBlocked: false, hasWalkableSurfaceBelow: true),
+            "reaching target height on walkable surface must finish climb cleanly");
+        Assert(EvadeChaserBrain.ShouldFinishClimb(EvadeChaserBrain.ClimbMaxDurationSeconds + 0.1f, 1.0f, 10f, obstacleAhead: true, ceilingBlocked: false, hasWalkableSurfaceBelow: false),
+            "exceeding max climb duration must end climb");
     }
 
     public static void RunUnityRuntimeAndProtocolAudit(DirectoryInfo repoRoot)
@@ -694,9 +772,18 @@ static class EvadeTests
         string gameModeTipSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Menu", "GameModeTip.cs"));
         string graphicsSettings = File.ReadAllText(Path.Combine(repoRoot.FullName, "ProjectSettings", "GraphicsSettings.asset"));
 
-        // 1. NavMesh-less map fallback exists in both EvadeChaserServer and EvadeMode spawn selection
+        // 1. NavMesh-less map fallback + vertical ledge-climbing exist in EvadeChaserServer and EvadeMode
         Assert(chaserServerSrc.Contains("_useNavMesh") && chaserServerSrc.Contains("SteerDirectlyToward") && chaserServerSrc.Contains("ProjectToGround"),
             "EvadeChaserServer must support direct-steering fallback on NavMesh-less maps");
+        Assert(chaserServerSrc.Contains("BeginClimb")
+            && chaserServerSrc.Contains("TickClimbStep")
+            && chaserServerSrc.Contains("FinishClimb")
+            && chaserServerSrc.Contains("TryReattachNavMeshAtCurrentElevation")
+            && chaserServerSrc.Contains("EvadeChaserBrain.IsWithinContactBounds"),
+            "EvadeChaserServer must support vertical jump/ledge-climbing with NavMesh handoff and updated contact bounds");
+        Assert(chaserVisualSrc.Contains("BillboardSize = 4.5f")
+            && chaserVisualSrc.Contains("BillboardHeightOffset = 2.45f"),
+            "EvadeChaserVisual must use enlarged 4.5f billboard size and 2.45f height offset");
         Assert(evadeModeSrc.Contains("rawSpawns"),
             "EvadeMode.SelectChaserSpawnPositions must fall back to raw map spawns on NavMesh-less maps");
 

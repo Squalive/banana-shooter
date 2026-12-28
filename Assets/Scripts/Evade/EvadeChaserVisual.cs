@@ -12,8 +12,8 @@ namespace Evade
     /// </summary>
     public sealed class EvadeChaserVisual : MonoBehaviour
     {
-        private const float BillboardSize = 2.65f;
-        private const float BillboardHeightOffset = 1.55f;
+        private const float BillboardSize = 4.5f;
+        private const float BillboardHeightOffset = 2.45f;
         private const float SpritePixelsPerUnit = 100f;
         private const float PositionLerpSpeed = 16f;
         private const float TeleportSnapDistance = 10f;
@@ -261,7 +261,7 @@ namespace Evade
             _flickerLight = lightGo.AddComponent<Light>();
             _flickerLight.type = LightType.Point;
             _flickerLight.color = new Color(1f, 0.24f, 0.16f, 1f);
-            _flickerLight.range = 8.5f;
+            _flickerLight.range = 11.5f;
             _flickerLight.intensity = 1.65f;
             _flickerLight.shadows = LightShadows.None;
         }

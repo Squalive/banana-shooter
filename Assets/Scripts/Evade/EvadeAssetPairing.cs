@@ -29,7 +29,7 @@ namespace Evade
         public const float ShortClipChaseGapSeconds = 0.18f;
         public const float MinBillboardAspect = 0.65f;
         public const float MaxBillboardAspect = 1.45f;
-        public const float MaxBillboardHeight = 2.95f;
+        public const float MaxBillboardHeight = 5.1f;
 
         public static string NormalizeStem(string assetName)
         {
@@ -279,7 +279,7 @@ namespace Evade
         {
             float safeBase = (!float.IsNaN(baseSize) && !float.IsInfinity(baseSize) && baseSize > 0.1f)
                 ? baseSize
-                : 2.65f;
+                : 4.5f;
 
             if (textureWidth <= 0 || textureHeight <= 0)
             {

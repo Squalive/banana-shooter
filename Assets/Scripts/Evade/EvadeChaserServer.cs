@@ -9,23 +9,38 @@ namespace Evade
 {
     /// <summary>
     /// Server-authoritative nextbot chaser driven by NavMeshAgent and EvadeChaserBrain,
-    /// with a direct-steering ground-projected fallback when running on a map without a baked NavMesh.
+    /// with vertical ledge-climbing / jumping onto crates & platforms and a direct-steering
+    /// ground-projected fallback when off-NavMesh or on a map without a baked NavMesh.
     /// </summary>
     public sealed class EvadeChaserServer : MonoBehaviour
     {
         private const float StuckCheckInterval = 1.5f;
         private const float StuckMinMovement = 0.45f;
+        private const float ChaseStuckCheckInterval = 0.45f;
+        private const float ChaseStuckMinMovement = 0.55f;
         private const float DestinationUpdateInterval = 0.12f;
+        private const float NavMeshReattachInterval = 0.35f;
+        private const float ObstacleProbeDistance = 1.45f;
+        private const float DirectFallSpeed = 18f;
 
         private static int _losBlockMask = -1;
 
         public ushort ChaserId { get; private set; }
         public byte VariantIndex { get; private set; }
         public bool UsingNavMesh => _useNavMesh;
+        public bool IsClimbing => _isClimbing;
         public EvadeChaserBrain Brain { get; } = new EvadeChaserBrain();
 
         private NavMeshAgent _agent;
+        private bool _mapHasNavMesh;
         private bool _useNavMesh;
+        private bool _isClimbing;
+        private float _climbElapsed;
+        private float _climbCooldown;
+        private float _chaseStuckTimer;
+        private Vector3 _lastChaseProgressPos;
+        private bool _isStuckWhileChasing;
+        private float _navMeshReattachTimer;
         private readonly List<EvadeChaserCandidate> _candidates = new List<EvadeChaserCandidate>(16);
         private Vector3 _wanderDestination;
         private bool _hasWanderDestination;
@@ -54,13 +69,14 @@ namespace Evade
             bool foundNavMesh = NavMesh.SamplePosition(spawnPosition, out NavMeshHit hit, 12f, NavMesh.AllAreas);
             Vector3 startPos = foundNavMesh ? hit.position : ProjectToGround(spawnPosition);
             transform.position = startPos;
+            _mapHasNavMesh = foundNavMesh;
 
             if (foundNavMesh)
             {
                 _agent = gameObject.AddComponent<NavMeshAgent>();
                 _agent.radius = 0.55f;
                 _agent.height = 2.4f;
-                _agent.acceleration = 32f;
+                _agent.acceleration = 34f;
                 _agent.angularSpeed = 720f;
                 _agent.stoppingDistance = 0.25f;
                 _agent.autoBraking = false;
@@ -78,9 +94,16 @@ namespace Evade
             }
 
             Brain.ResetToWander();
+            _isClimbing = false;
+            _climbElapsed = 0f;
+            _climbCooldown = 0f;
             _lastProgressPos = startPos;
+            _lastChaseProgressPos = startPos;
             _stuckTimer = 0f;
+            _chaseStuckTimer = 0f;
+            _isStuckWhileChasing = false;
             _destinationTimer = 0f;
+            _navMeshReattachTimer = 0f;
             PickNewWanderDestination();
         }
 
@@ -95,6 +118,11 @@ namespace Evade
 
         public void ApplyKnockback(Vector3 horizontalDirection, float impulseSpeed, float staggerSeconds)
         {
+            if (_isClimbing)
+            {
+                FinishClimb(reattachNavMesh: true);
+            }
+
             Vector3 flat = new Vector3(horizontalDirection.x, 0f, horizontalDirection.z);
             if (flat.sqrMagnitude < 0.0001f)
             {
@@ -120,7 +148,12 @@ namespace Evade
 
         public void TickServer(float deltaTime, bool chasingAllowed, System.Func<ushort, bool> canTargetPlayer)
         {
-            if (_useNavMesh)
+            if (_climbCooldown > 0f)
+            {
+                _climbCooldown = Mathf.Max(0f, _climbCooldown - deltaTime);
+            }
+
+            if (!_isClimbing && _useNavMesh)
             {
                 if (_agent == null || !_agent.enabled)
                 {
@@ -128,15 +161,16 @@ namespace Evade
                 }
                 else if (!_agent.isOnNavMesh)
                 {
-                    if (NavMesh.SamplePosition(transform.position, out NavMeshHit recoverHit, 8f, NavMesh.AllAreas)
+                    if (NavMesh.SamplePosition(transform.position, out NavMeshHit recoverHit, 3f, NavMesh.AllAreas)
+                        && Mathf.Abs(recoverHit.position.y - transform.position.y) <= EvadeChaserBrain.ClimbNavMeshReattachMaxVerticalDelta
                         && _agent.Warp(recoverHit.position)
                         && _agent.isOnNavMesh)
                     {
-                        // Recovered onto NavMesh cleanly.
+                        // Recovered onto NavMesh cleanly at the same elevation.
                     }
                     else
                     {
-                        // Gracefully fall back to direct steering instead of freezing.
+                        // Gracefully fall back to direct steering instead of freezing or snapping off a crate.
                         _agent.enabled = false;
                         _useNavMesh = false;
                     }
@@ -146,6 +180,11 @@ namespace Evade
             // Apply knockback slide while staggered.
             if (Brain.StaggerRemaining > 0f)
             {
+                if (_isClimbing)
+                {
+                    FinishClimb(reattachNavMesh: true);
+                }
+
                 if (_knockbackVelocity.sqrMagnitude > 0.04f)
                 {
                     Vector3 proposed = transform.position + _knockbackVelocity * deltaTime;
@@ -177,6 +216,11 @@ namespace Evade
 
             if (!chasingAllowed)
             {
+                if (_isClimbing)
+                {
+                    FinishClimb(reattachNavMesh: true);
+                }
+
                 // During countdown, remain poised without hunting players.
                 if (_useNavMesh && _agent != null && _agent.enabled && _agent.isOnNavMesh)
                 {
@@ -193,7 +237,7 @@ namespace Evade
             BuildCandidates(canTargetPlayer);
 
             bool reachedWander;
-            if (_useNavMesh && _agent != null && _agent.isOnNavMesh)
+            if (!_isClimbing && _useNavMesh && _agent != null && _agent.isOnNavMesh)
             {
                 reachedWander = !_hasWanderDestination
                     || (!_agent.pathPending && _agent.remainingDistance <= 1.6f);
@@ -207,7 +251,7 @@ namespace Evade
 
             Brain.Update(deltaTime, _candidates, reachedWander, out bool requestNewWanderPoint);
             float moveSpeed = Brain.GetMoveSpeed(_speedMultiplier);
-            if (_useNavMesh && _agent != null && _agent.enabled)
+            if (!_isClimbing && _useNavMesh && _agent != null && _agent.enabled)
             {
                 _agent.speed = moveSpeed;
             }
@@ -220,7 +264,39 @@ namespace Evade
                     && targetPlayer.PlayerTransform != null)
                 {
                     Vector3 targetPos = targetPlayer.PlayerTransform.position;
-                    if (_useNavMesh && _agent != null && _agent.isOnNavMesh)
+                    UpdateChaseStuckProgress(deltaTime);
+
+                    if (!_isClimbing)
+                    {
+                        TryPeriodicNavMeshReattach(deltaTime, targetPos);
+
+                        Vector3 toTarget = targetPos - transform.position;
+                        float horizDist = Mathf.Sqrt(toTarget.x * toTarget.x + toTarget.z * toTarget.z);
+                        bool navPathBlockedOrPartial = !_useNavMesh
+                            || _agent == null
+                            || !_agent.isOnNavMesh
+                            || (!_agent.pathPending && (_agent.pathStatus != NavMeshPathStatus.PathComplete || !_agent.hasPath));
+                        bool obstacleAhead = HasObstacleAhead(targetPos, out _);
+
+                        if (EvadeChaserBrain.ShouldStartClimbOrJump(
+                            isChasing: true,
+                            isAlreadyClimbing: false,
+                            climbCooldownRemaining: _climbCooldown,
+                            heightDeltaY: toTarget.y,
+                            horizontalDistance: horizDist,
+                            navPathBlockedOrPartial: navPathBlockedOrPartial,
+                            isStuckWhileChasing: _isStuckWhileChasing,
+                            obstacleAhead: obstacleAhead))
+                        {
+                            BeginClimb();
+                        }
+                    }
+
+                    if (_isClimbing)
+                    {
+                        TickClimbStep(targetPos, moveSpeed, deltaTime);
+                    }
+                    else if (_useNavMesh && _agent != null && _agent.isOnNavMesh)
                     {
                         if (_destinationTimer <= 0f)
                         {
@@ -240,9 +316,24 @@ namespace Evade
                         SteerDirectlyToward(targetPos, moveSpeed, deltaTime);
                     }
                 }
+                else if (_isClimbing)
+                {
+                    FinishClimb(reattachNavMesh: true);
+                }
             }
             else
             {
+                _isStuckWhileChasing = false;
+                _chaseStuckTimer = 0f;
+                _lastChaseProgressPos = transform.position;
+
+                if (_isClimbing)
+                {
+                    FinishClimb(reattachNavMesh: true);
+                }
+
+                TryPeriodicNavMeshReattach(deltaTime, transform.position);
+
                 if (requestNewWanderPoint || !_hasWanderDestination)
                 {
                     PickNewWanderDestination();
@@ -254,7 +345,7 @@ namespace Evade
                 }
             }
 
-            // Stuck recovery so chasers never freeze against corners or ledges.
+            // Stuck recovery so wandering chasers never freeze against corners or ledges.
             _stuckTimer += deltaTime;
             if (_stuckTimer >= StuckCheckInterval)
             {
@@ -270,17 +361,248 @@ namespace Evade
 
         public bool IsTouchingPosition(Vector3 playerPosition)
         {
-            Vector3 diff = playerPosition - transform.position;
-            float horizontalSq = diff.x * diff.x + diff.z * diff.z;
-            float vertical = Mathf.Abs(diff.y);
-            float radius = EvadeChaserBrain.ContactDownRadius;
-            return horizontalSq <= radius * radius && vertical <= 2.3f;
+            Vector3 pos = transform.position;
+            return EvadeChaserBrain.IsWithinContactBounds(
+                pos.x, pos.y, pos.z,
+                playerPosition.x, playerPosition.y, playerPosition.z);
+        }
+
+        private void BeginClimb()
+        {
+            _isClimbing = true;
+            _climbElapsed = 0f;
+            _isStuckWhileChasing = false;
+            _chaseStuckTimer = 0f;
+            _lastChaseProgressPos = transform.position;
+
+            if (_agent != null && _agent.enabled)
+            {
+                if (_agent.isOnNavMesh)
+                {
+                    _agent.ResetPath();
+                    _agent.velocity = Vector3.zero;
+                }
+
+                _agent.enabled = false;
+            }
+
+            _useNavMesh = false;
+        }
+
+        private void TickClimbStep(Vector3 targetPos, float moveSpeed, float deltaTime)
+        {
+            _climbElapsed += deltaTime;
+            bool obstacleAhead = HasObstacleAhead(targetPos, out RaycastHit obstacleHit);
+
+            Vector3 cur = transform.position;
+            EvadeChaserBrain.ComputeClimbDisplacement(
+                cur.x, cur.y, cur.z,
+                targetPos.x, targetPos.y, targetPos.z,
+                moveSpeed,
+                _speedMultiplier,
+                obstacleAhead,
+                _climbElapsed,
+                deltaTime,
+                out float moveX,
+                out float moveY,
+                out float moveZ);
+
+            int mask = GetLosBlockMask();
+            bool ceilingBlocked = false;
+            if (moveY > 0.001f)
+            {
+                ceilingBlocked = Physics.Raycast(
+                    cur + Vector3.up * 1.4f,
+                    Vector3.up,
+                    moveY + 1.0f,
+                    mask,
+                    QueryTriggerInteraction.Ignore);
+                if (ceilingBlocked)
+                {
+                    moveY = 0f;
+                }
+            }
+
+            Vector3 horizMove = new Vector3(moveX, 0f, moveZ);
+            float horizDist = horizMove.magnitude;
+            if (horizDist > 0.0001f)
+            {
+                Vector3 horizDir = horizMove / horizDist;
+                if (obstacleAhead)
+                {
+                    // Hug the wall/crate face cleanly while rising instead of clipping inside it.
+                    float safeApproach = Mathf.Max(0f, obstacleHit.distance - 0.65f);
+                    horizMove = horizDir * Mathf.Min(horizDist, safeApproach);
+                }
+                else if (Physics.Raycast(
+                    cur + Vector3.up * 1.0f,
+                    horizDir,
+                    out RaycastHit wallHit,
+                    horizDist + 0.55f,
+                    mask,
+                    QueryTriggerInteraction.Ignore))
+                {
+                    Vector3 slide = Vector3.ProjectOnPlane(horizMove, wallHit.normal);
+                    slide.y = 0f;
+                    horizMove = slide;
+                }
+
+                transform.forward = horizDir;
+            }
+
+            Vector3 nextPos = new Vector3(cur.x + horizMove.x, cur.y + moveY, cur.z + horizMove.z);
+            transform.position = nextPos;
+
+            bool hasWalkableBelow = HasWalkableSurfaceBelow(nextPos, out Vector3 groundPoint);
+            if (EvadeChaserBrain.ShouldFinishClimb(
+                _climbElapsed,
+                nextPos.y,
+                targetPos.y,
+                obstacleAhead,
+                ceilingBlocked,
+                hasWalkableBelow))
+            {
+                if (hasWalkableBelow && Mathf.Abs(groundPoint.y - nextPos.y) <= 1.25f)
+                {
+                    transform.position = new Vector3(nextPos.x, groundPoint.y, nextPos.z);
+                }
+
+                FinishClimb(reattachNavMesh: true);
+            }
+        }
+
+        private void FinishClimb(bool reattachNavMesh)
+        {
+            _isClimbing = false;
+            _climbElapsed = 0f;
+            _climbCooldown = EvadeChaserBrain.ClimbCooldownSeconds;
+            _isStuckWhileChasing = false;
+            _chaseStuckTimer = 0f;
+            _lastChaseProgressPos = transform.position;
+
+            if (!reattachNavMesh)
+            {
+                return;
+            }
+
+            if (HasWalkableSurfaceBelow(transform.position, out Vector3 groundPoint)
+                && Mathf.Abs(groundPoint.y - transform.position.y) <= 2.0f)
+            {
+                transform.position = new Vector3(transform.position.x, groundPoint.y, transform.position.z);
+            }
+
+            TryReattachNavMeshAtCurrentElevation();
+        }
+
+        private void TryPeriodicNavMeshReattach(float deltaTime, Vector3 referenceTarget)
+        {
+            if (_useNavMesh || !_mapHasNavMesh || _agent == null)
+            {
+                return;
+            }
+
+            _navMeshReattachTimer += deltaTime;
+            if (_navMeshReattachTimer < NavMeshReattachInterval)
+            {
+                return;
+            }
+
+            _navMeshReattachTimer = 0f;
+            // Stay on direct steering while chasing someone above us until we land near a NavMesh at our elevation.
+            if (referenceTarget.y - transform.position.y > EvadeChaserBrain.ClimbMinHeightDelta)
+            {
+                return;
+            }
+
+            TryReattachNavMeshAtCurrentElevation();
+        }
+
+        private bool TryReattachNavMeshAtCurrentElevation()
+        {
+            if (!_mapHasNavMesh || _agent == null)
+            {
+                return false;
+            }
+
+            if (NavMesh.SamplePosition(transform.position, out NavMeshHit navHit, 1.8f, NavMesh.AllAreas)
+                && Mathf.Abs(navHit.position.y - transform.position.y) <= EvadeChaserBrain.ClimbNavMeshReattachMaxVerticalDelta)
+            {
+                _agent.enabled = true;
+                if (_agent.Warp(navHit.position) && _agent.isOnNavMesh)
+                {
+                    _agent.speed = Brain.GetMoveSpeed(_speedMultiplier);
+                    _useNavMesh = true;
+                    _destinationTimer = 0f;
+                    return true;
+                }
+
+                _agent.enabled = false;
+            }
+
+            _useNavMesh = false;
+            return false;
+        }
+
+        private void UpdateChaseStuckProgress(float deltaTime)
+        {
+            _chaseStuckTimer += deltaTime;
+            if (_chaseStuckTimer < ChaseStuckCheckInterval)
+            {
+                return;
+            }
+
+            _chaseStuckTimer = 0f;
+            Vector3 diff = transform.position - _lastChaseProgressPos;
+            diff.y = 0f;
+            _isStuckWhileChasing = diff.magnitude < ChaseStuckMinMovement;
+            _lastChaseProgressPos = transform.position;
+        }
+
+        private bool HasObstacleAhead(Vector3 targetPos, out RaycastHit hit)
+        {
+            hit = default;
+            Vector3 dir = targetPos - transform.position;
+            dir.y = 0f;
+            float distSq = dir.sqrMagnitude;
+            if (distSq < 0.01f)
+            {
+                return false;
+            }
+
+            dir /= Mathf.Sqrt(distSq);
+            int mask = GetLosBlockMask();
+            if (Physics.Raycast(transform.position + Vector3.up * 0.65f, dir, out hit, ObstacleProbeDistance, mask, QueryTriggerInteraction.Ignore))
+            {
+                return true;
+            }
+
+            return Physics.Raycast(transform.position + Vector3.up * 1.65f, dir, out hit, ObstacleProbeDistance, mask, QueryTriggerInteraction.Ignore);
+        }
+
+        private static bool HasWalkableSurfaceBelow(Vector3 position, out Vector3 groundPoint)
+        {
+            int mask = GetLosBlockMask();
+            if (Physics.Raycast(position + Vector3.up * 0.6f, Vector3.down, out RaycastHit downHit, 1.5f, mask, QueryTriggerInteraction.Ignore))
+            {
+                groundPoint = downHit.point;
+                return true;
+            }
+
+            if (NavMesh.SamplePosition(position, out NavMeshHit navHit, 1.2f, NavMesh.AllAreas)
+                && Mathf.Abs(navHit.position.y - position.y) <= 0.9f)
+            {
+                groundPoint = navHit.position;
+                return true;
+            }
+
+            groundPoint = position;
+            return false;
         }
 
         private void BuildCandidates(System.Func<ushort, bool> canTargetPlayer)
         {
             _candidates.Clear();
-            Vector3 eyePos = transform.position + Vector3.up * 1.6f;
+            Vector3 eyePos = transform.position + Vector3.up * 2.2f;
             int losMask = GetLosBlockMask();
 
             foreach (KeyValuePair<ushort, IPlayerServer> kv in ServerPlayer.list)
@@ -420,8 +742,20 @@ namespace Evade
                 }
             }
 
-            Vector3 nextPos = ProjectToGround(transform.position + step);
-            transform.position = nextPos;
+            Vector3 candidatePos = transform.position + step;
+            Vector3 groundPos = ProjectToGround(candidatePos);
+            // Smoothly fall when stepping off a high crate/platform instead of teleporting downward.
+            if (groundPos.y < candidatePos.y - 0.6f)
+            {
+                float nextY = Mathf.Max(groundPos.y, candidatePos.y - DirectFallSpeed * deltaTime);
+                candidatePos.y = nextY;
+            }
+            else
+            {
+                candidatePos.y = groundPos.y;
+            }
+
+            transform.position = candidatePos;
             transform.forward = dir;
         }
 
