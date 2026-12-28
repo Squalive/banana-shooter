@@ -851,11 +851,8 @@ namespace Evade
             int playerCount = ServerPlayer.list != null ? ServerPlayer.list.Count : 1;
             int desiredCount = EvadeChaserBrain.ChooseNormalChaserCount(playerCount, Random.Range(0, 1024))
                 + Mathf.Max(0, extraChaserCount);
-            Texture2D[] availableTextures = EvadeAssetLibrary.GetChaserTextures();
-            int variantPool = availableTextures != null && availableTextures.Length > 0 ? availableTextures.Length : 4;
-
+            List<byte> selectedVariants = EvadeAssetLibrary.SelectRoundVariantIndices(desiredCount);
             List<Vector3> spawnPositions = SelectChaserSpawnPositions(desiredCount);
-            int startVariant = Random.Range(0, variantPool);
 
             for (int i = 0; i < desiredCount; i++)
             {
@@ -865,7 +862,7 @@ namespace Evade
                     _nextChaserId = 1;
                 }
 
-                byte variantIndex = (byte)((startVariant + i) % variantPool);
+                byte variantIndex = i < selectedVariants.Count ? selectedVariants[i] : (byte)(i % 4);
                 Vector3 pos = i < spawnPositions.Count ? spawnPositions[i] : Vector3.zero;
 
                 GameObject chaserGo = new GameObject($"EvadeChaserServer_{chaserId}");

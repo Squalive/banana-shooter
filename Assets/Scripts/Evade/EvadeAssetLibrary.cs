@@ -101,6 +101,15 @@ namespace Evade
             return true;
         }
 
+        public static System.Collections.Generic.List<byte> SelectRoundVariantIndices(int desiredCount)
+        {
+            GetChaserTextures();
+            return EvadeAssetPairing.SelectRoundTextureIndices(
+                _cachedChaserNames,
+                desiredCount,
+                max => UnityEngine.Random.Range(0, max));
+        }
+
         public static Texture2D GetChaserTexture(int variantIndex, out string assetName)
         {
             Texture2D[] textures = GetChaserTextures();
