@@ -59,13 +59,17 @@ static class EvadeTests
 
     public static void RunCheckpoint2(DirectoryInfo repoRoot)
     {
-        // 1. Chaser count always stays in [2, 4] for normal rounds.
+        // 1. Chaser count always stays in [4, 6] for normal rounds, and [5, 6] for 6+ player lobbies.
+        Assert(EvadeChaserBrain.MinNormalChaserCount == 4 && EvadeChaserBrain.MaxNormalChaserCount == 6,
+            "normal chaser count bounds must be [4, 6]");
         for (int players = 1; players <= 12; players++)
         {
             for (int roll = -5; roll <= 20; roll++)
             {
                 int count = EvadeChaserBrain.ChooseNormalChaserCount(players, roll);
-                Assert(count >= 2 && count <= 4, $"normal chaser count out of [2,4]: {count} for players={players}, roll={roll}");
+                int minExpected = players >= 6 ? 5 : 4;
+                Assert(count >= minExpected && count <= 6,
+                    $"normal chaser count out of [{minExpected},6]: {count} for players={players}, roll={roll}");
             }
         }
 
@@ -237,6 +241,19 @@ static class EvadeTests
         }
         Assert(seenAmogusVariantsAcrossRounds.SetEquals(new byte[] { 5, 6, 7 }),
             "all 3 Amogus variants (06_amogus__01/02/03) must be selectable across rounds");
+
+        // Normal rounds (4..6 chasers) must always return zero duplicate nextbot base stems
+        for (int desired = EvadeChaserBrain.MinNormalChaserCount; desired <= EvadeChaserBrain.MaxNormalChaserCount; desired++)
+        {
+            var rng = new Random(desired * 37);
+            List<byte> picks = EvadeAssetPairing.SelectRoundTextureIndices(expectedChaserTextures, desired, max => rng.Next(max));
+            Assert(picks.Count == desired, $"expected {desired} picks, got {picks.Count}");
+            var uniqueStems = new HashSet<string>(
+                picks.Select(idx => EvadeAssetPairing.GetBaseStem(expectedChaserTextures[idx])),
+                StringComparer.OrdinalIgnoreCase);
+            Assert(uniqueStems.Count == desired,
+                $"normal round with {desired} chasers must have zero duplicate nextbot variants");
+        }
 
         // Extra dropped-in image without a matching stem picks an unclaimed clip first instead of stealing a paired clip
         var extendedTextures = expectedChaserTextures.Concat(new[] { "08_custom_bot" }).ToArray();

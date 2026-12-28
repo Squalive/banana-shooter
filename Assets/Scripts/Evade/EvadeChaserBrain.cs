@@ -32,8 +32,8 @@ namespace Evade
     /// </summary>
     public sealed class EvadeChaserBrain
     {
-        public const int MinNormalChaserCount = 2;
-        public const int MaxNormalChaserCount = 4;
+        public const int MinNormalChaserCount = 4;
+        public const int MaxNormalChaserCount = 6;
 
         /// <summary>
         /// Banana Shooter player sprint top speed (Movement.maxSpeed) is 16.0.
@@ -254,9 +254,9 @@ namespace Evade
             int span = MaxNormalChaserCount - MinNormalChaserCount + 1;
             int roll = ((randomRoll % span) + span) % span;
             int baseCount = MinNormalChaserCount + roll;
-            if (playerCount >= 6 && baseCount < 3)
+            if (playerCount >= 6 && baseCount < 5)
             {
-                baseCount = 3;
+                baseCount = 5;
             }
 
             if (baseCount < MinNormalChaserCount)
