@@ -26,6 +26,7 @@ namespace Evade
         private SpriteRenderer _spriteRenderer;
         private Sprite _runtimeSprite;
         private AudioSource _audioSource;
+        private AudioSource _boostAudioSource;
         private bool _useNativeAudioLoop = true;
         private float _shortClipReplayTimer;
         private Light _flickerLight;
@@ -86,17 +87,24 @@ namespace Evade
 
             if (_audioSource != null)
             {
+                float targetPitch;
                 switch (state)
                 {
                     case EvadeChaserState.Chase:
-                        _audioSource.pitch = 1.12f;
+                        targetPitch = 1.12f;
                         break;
                     case EvadeChaserState.Staggered:
-                        _audioSource.pitch = 0.78f;
+                        targetPitch = 0.78f;
                         break;
                     default:
-                        _audioSource.pitch = 1.0f;
+                        targetPitch = 1.0f;
                         break;
+                }
+
+                _audioSource.pitch = targetPitch;
+                if (_boostAudioSource != null)
+                {
+                    _boostAudioSource.pitch = targetPitch;
                 }
             }
         }
@@ -165,6 +173,11 @@ namespace Evade
                 if (_shortClipReplayTimer <= 0f)
                 {
                     _audioSource.Play();
+                    if (_boostAudioSource != null && _boostAudioSource.clip != null)
+                    {
+                        _boostAudioSource.Play();
+                    }
+
                     _shortClipReplayTimer = EvadeAssetPairing.GetShortClipRepeatGap(CurrentState == EvadeChaserState.Chase);
                 }
             }
@@ -200,6 +213,12 @@ namespace Evade
             {
                 _audioSource.Stop();
                 _audioSource.clip = null;
+            }
+
+            if (_boostAudioSource != null)
+            {
+                _boostAudioSource.Stop();
+                _boostAudioSource.clip = null;
             }
 
             if (_runtimeSprite != null)
@@ -271,39 +290,56 @@ namespace Evade
             EvadeAssetLibrary.GetChaserTexture(VariantIndex, out string texName);
             AudioClip clip = EvadeAssetLibrary.GetChaserAudioClip(VariantIndex, texName);
 
-            _audioSource = gameObject.AddComponent<AudioSource>();
-            if (Audio.AudioManager.Instance != null && Audio.AudioManager.Instance.soundEffect != null)
-            {
-                _audioSource.outputAudioMixerGroup = Audio.AudioManager.Instance.soundEffect;
-            }
-
-            _audioSource.clip = clip;
             _useNativeAudioLoop = clip == null || EvadeAssetPairing.ShouldUseNativeLoop(clip.length);
-            _audioSource.loop = _useNativeAudioLoop;
             _shortClipReplayTimer = EvadeAssetPairing.GetShortClipRepeatGap(false);
-            _audioSource.spatialBlend = 1f;
-            _audioSource.minDistance = EvadeProximityMath.DefaultChaserAudioMinDistance;
-            _audioSource.maxDistance = EvadeProximityMath.DefaultChaserAudioMaxDistance;
-            _audioSource.rolloffMode = AudioRolloffMode.Custom;
 
             // Unity's CustomRolloff curve X-axis is world distance in meters [0, maxDistance], NOT normalized [0, 1].
             EvadeProximityMath.AudioRolloffPoint[] points = EvadeProximityMath.BuildChaserAudioRolloffPoints(
-                _audioSource.minDistance,
-                _audioSource.maxDistance);
+                EvadeProximityMath.DefaultChaserAudioMinDistance,
+                EvadeProximityMath.DefaultChaserAudioMaxDistance);
             Keyframe[] keys = new Keyframe[points.Length];
             for (int i = 0; i < points.Length; i++)
             {
                 keys[i] = new Keyframe(points[i].DistanceMeters, points[i].Volume);
             }
 
-            _audioSource.SetCustomCurve(AudioSourceCurveType.CustomRolloff, new AnimationCurve(keys));
-            _audioSource.volume = 0.95f;
-            _audioSource.dopplerLevel = 0.35f;
-            _audioSource.playOnAwake = false;
+            AnimationCurve rolloffCurve = new AnimationCurve(keys);
+
+            _audioSource = CreateConfiguredChaserAudioSource(clip, rolloffCurve, volume: 1.0f, spread: 90f);
+            // Stacked phase-aligned 3D boost source punches cleanly above Unity's 1.0 single-source cap while still obeying SFX volume.
+            _boostAudioSource = CreateConfiguredChaserAudioSource(clip, rolloffCurve, volume: 0.85f, spread: 110f);
+
             if (clip != null)
             {
                 _audioSource.Play();
+                _boostAudioSource.Play();
             }
+        }
+
+        private AudioSource CreateConfiguredChaserAudioSource(AudioClip clip, AnimationCurve rolloffCurve, float volume, float spread)
+        {
+            AudioSource source = gameObject.AddComponent<AudioSource>();
+            if (Audio.AudioManager.Instance != null && Audio.AudioManager.Instance.soundEffect != null)
+            {
+                source.outputAudioMixerGroup = Audio.AudioManager.Instance.soundEffect;
+            }
+
+            source.clip = clip;
+            source.loop = _useNativeAudioLoop;
+            source.spatialBlend = 1f;
+            source.minDistance = EvadeProximityMath.DefaultChaserAudioMinDistance;
+            source.maxDistance = EvadeProximityMath.DefaultChaserAudioMaxDistance;
+            source.rolloffMode = AudioRolloffMode.Custom;
+            source.SetCustomCurve(AudioSourceCurveType.CustomRolloff, rolloffCurve);
+            source.volume = volume;
+            source.dopplerLevel = 0f;
+            source.spread = spread;
+            source.priority = 0;
+            source.bypassEffects = true;
+            source.bypassListenerEffects = true;
+            source.bypassReverbZones = true;
+            source.playOnAwake = false;
+            return source;
         }
 
         private static Transform ResolveActiveCamera()

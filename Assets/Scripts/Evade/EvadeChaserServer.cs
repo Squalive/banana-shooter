@@ -9,8 +9,8 @@ namespace Evade
 {
     /// <summary>
     /// Server-authoritative nextbot chaser driven by NavMeshAgent and EvadeChaserBrain,
-    /// with vertical ledge-climbing / jumping onto crates & platforms and a direct-steering
-    /// ground-projected fallback when off-NavMesh or on a map without a baked NavMesh.
+    /// with vertical ledge-climbing / jumping onto crates & platforms, direct ledge drop-off
+    /// leaps toward lower targets, and a ground-projected direct-steering fallback.
     /// </summary>
     public sealed class EvadeChaserServer : MonoBehaviour
     {
@@ -18,10 +18,10 @@ namespace Evade
         private const float StuckMinMovement = 0.45f;
         private const float ChaseStuckCheckInterval = 0.45f;
         private const float ChaseStuckMinMovement = 0.55f;
-        private const float DestinationUpdateInterval = 0.12f;
+        private const float DestinationUpdateInterval = 0.10f;
         private const float NavMeshReattachInterval = 0.35f;
         private const float ObstacleProbeDistance = 1.45f;
-        private const float DirectFallSpeed = 18f;
+        private const float DirectFallSpeed = 24f;
 
         private static int _losBlockMask = -1;
 
@@ -29,13 +29,17 @@ namespace Evade
         public byte VariantIndex { get; private set; }
         public bool UsingNavMesh => _useNavMesh;
         public bool IsClimbing => _isClimbing;
+        public bool IsDropping => _isDropping;
         public EvadeChaserBrain Brain { get; } = new EvadeChaserBrain();
 
         private NavMeshAgent _agent;
         private bool _mapHasNavMesh;
         private bool _useNavMesh;
         private bool _isClimbing;
+        private bool _isDropping;
         private float _climbElapsed;
+        private float _dropElapsed;
+        private float _dropVelocityY;
         private float _climbCooldown;
         private float _chaseStuckTimer;
         private Vector3 _lastChaseProgressPos;
@@ -49,6 +53,8 @@ namespace Evade
         private float _destinationTimer;
         private Vector3 _knockbackVelocity;
         private float _speedMultiplier = 1f;
+
+        private bool IsInVerticalAction => _isClimbing || _isDropping;
 
         private static int GetLosBlockMask()
         {
@@ -76,8 +82,8 @@ namespace Evade
                 _agent = gameObject.AddComponent<NavMeshAgent>();
                 _agent.radius = 0.55f;
                 _agent.height = 2.4f;
-                _agent.acceleration = 34f;
-                _agent.angularSpeed = 720f;
+                _agent.acceleration = 48f;
+                _agent.angularSpeed = 900f;
                 _agent.stoppingDistance = 0.25f;
                 _agent.autoBraking = false;
                 _agent.obstacleAvoidanceType = ObstacleAvoidanceType.LowQualityObstacleAvoidance;
@@ -95,7 +101,10 @@ namespace Evade
 
             Brain.ResetToWander();
             _isClimbing = false;
+            _isDropping = false;
             _climbElapsed = 0f;
+            _dropElapsed = 0f;
+            _dropVelocityY = 0f;
             _climbCooldown = 0f;
             _lastProgressPos = startPos;
             _lastChaseProgressPos = startPos;
@@ -118,10 +127,7 @@ namespace Evade
 
         public void ApplyKnockback(Vector3 horizontalDirection, float impulseSpeed, float staggerSeconds)
         {
-            if (_isClimbing)
-            {
-                FinishClimb(reattachNavMesh: true);
-            }
+            AbortVerticalAction(reattachNavMesh: true);
 
             Vector3 flat = new Vector3(horizontalDirection.x, 0f, horizontalDirection.z);
             if (flat.sqrMagnitude < 0.0001f)
@@ -153,7 +159,7 @@ namespace Evade
                 _climbCooldown = Mathf.Max(0f, _climbCooldown - deltaTime);
             }
 
-            if (!_isClimbing && _useNavMesh)
+            if (!IsInVerticalAction && _useNavMesh)
             {
                 if (_agent == null || !_agent.enabled)
                 {
@@ -180,10 +186,7 @@ namespace Evade
             // Apply knockback slide while staggered.
             if (Brain.StaggerRemaining > 0f)
             {
-                if (_isClimbing)
-                {
-                    FinishClimb(reattachNavMesh: true);
-                }
+                AbortVerticalAction(reattachNavMesh: true);
 
                 if (_knockbackVelocity.sqrMagnitude > 0.04f)
                 {
@@ -216,10 +219,7 @@ namespace Evade
 
             if (!chasingAllowed)
             {
-                if (_isClimbing)
-                {
-                    FinishClimb(reattachNavMesh: true);
-                }
+                AbortVerticalAction(reattachNavMesh: true);
 
                 // During countdown, remain poised without hunting players.
                 if (_useNavMesh && _agent != null && _agent.enabled && _agent.isOnNavMesh)
@@ -237,7 +237,7 @@ namespace Evade
             BuildCandidates(canTargetPlayer);
 
             bool reachedWander;
-            if (!_isClimbing && _useNavMesh && _agent != null && _agent.isOnNavMesh)
+            if (!IsInVerticalAction && _useNavMesh && _agent != null && _agent.isOnNavMesh)
             {
                 reachedWander = !_hasWanderDestination
                     || (!_agent.pathPending && _agent.remainingDistance <= 1.6f);
@@ -251,7 +251,7 @@ namespace Evade
 
             Brain.Update(deltaTime, _candidates, reachedWander, out bool requestNewWanderPoint);
             float moveSpeed = Brain.GetMoveSpeed(_speedMultiplier);
-            if (!_isClimbing && _useNavMesh && _agent != null && _agent.enabled)
+            if (!IsInVerticalAction && _useNavMesh && _agent != null && _agent.enabled)
             {
                 _agent.speed = moveSpeed;
             }
@@ -266,7 +266,7 @@ namespace Evade
                     Vector3 targetPos = targetPlayer.PlayerTransform.position;
                     UpdateChaseStuckProgress(deltaTime);
 
-                    if (!_isClimbing)
+                    if (!IsInVerticalAction)
                     {
                         TryPeriodicNavMeshReattach(deltaTime, targetPos);
 
@@ -277,6 +277,7 @@ namespace Evade
                             || !_agent.isOnNavMesh
                             || (!_agent.pathPending && (_agent.pathStatus != NavMeshPathStatus.PathComplete || !_agent.hasPath));
                         bool obstacleAhead = HasObstacleAhead(targetPos, out _);
+                        bool targetIsAirborne = IsTargetAirborne(targetPos);
 
                         if (EvadeChaserBrain.ShouldStartClimbOrJump(
                             isChasing: true,
@@ -286,9 +287,30 @@ namespace Evade
                             horizontalDistance: horizDist,
                             navPathBlockedOrPartial: navPathBlockedOrPartial,
                             isStuckWhileChasing: _isStuckWhileChasing,
-                            obstacleAhead: obstacleAhead))
+                            obstacleAhead: obstacleAhead,
+                            targetIsAirborne: targetIsAirborne))
                         {
                             BeginClimb();
+                        }
+                        else
+                        {
+                            float navPathLength = (!navPathBlockedOrPartial && _agent != null && _agent.hasPath && !_agent.pathPending)
+                                ? ComputeAgentPathLength(_agent.path)
+                                : 0f;
+                            bool wallBlockingLedge = HasWallBlockingLedgeEdge(targetPos);
+
+                            if (EvadeChaserBrain.ShouldStartLedgeDrop(
+                                isChasing: true,
+                                isAlreadyInVerticalAction: false,
+                                verticalCooldownRemaining: _climbCooldown,
+                                heightDeltaY: toTarget.y,
+                                horizontalDistance: horizDist,
+                                navPathBlockedOrPartial: navPathBlockedOrPartial,
+                                navPathLength: navPathLength,
+                                wallBlockingLedgeEdge: wallBlockingLedge))
+                            {
+                                BeginLedgeDrop();
+                            }
                         }
                     }
 
@@ -296,19 +318,23 @@ namespace Evade
                     {
                         TickClimbStep(targetPos, moveSpeed, deltaTime);
                     }
+                    else if (_isDropping)
+                    {
+                        TickDropStep(targetPos, moveSpeed, deltaTime);
+                    }
                     else if (_useNavMesh && _agent != null && _agent.isOnNavMesh)
                     {
-                        if (_destinationTimer <= 0f)
+                        ResolveGroundProjectedTarget(targetPos, out Vector3 chaseDest, out bool useDirectFallback);
+                        if (useDirectFallback)
+                        {
+                            // Target is far off-NavMesh (e.g. swinging over a gap): keep sprinting toward them instead of stalling.
+                            DisableAgentForVerticalAction();
+                            SteerDirectlyToward(chaseDest, moveSpeed, deltaTime);
+                        }
+                        else if (_destinationTimer <= 0f)
                         {
                             _destinationTimer = DestinationUpdateInterval;
-                            if (NavMesh.SamplePosition(targetPos, out NavMeshHit targetHit, 4f, NavMesh.AllAreas))
-                            {
-                                _agent.SetDestination(targetHit.position);
-                            }
-                            else
-                            {
-                                _agent.SetDestination(targetPos);
-                            }
+                            _agent.SetDestination(chaseDest);
                         }
                     }
                     else
@@ -316,9 +342,9 @@ namespace Evade
                         SteerDirectlyToward(targetPos, moveSpeed, deltaTime);
                     }
                 }
-                else if (_isClimbing)
+                else
                 {
-                    FinishClimb(reattachNavMesh: true);
+                    AbortVerticalAction(reattachNavMesh: true);
                 }
             }
             else
@@ -327,11 +353,7 @@ namespace Evade
                 _chaseStuckTimer = 0f;
                 _lastChaseProgressPos = transform.position;
 
-                if (_isClimbing)
-                {
-                    FinishClimb(reattachNavMesh: true);
-                }
-
+                AbortVerticalAction(reattachNavMesh: true);
                 TryPeriodicNavMeshReattach(deltaTime, transform.position);
 
                 if (requestNewWanderPoint || !_hasWanderDestination)
@@ -367,14 +389,20 @@ namespace Evade
                 playerPosition.x, playerPosition.y, playerPosition.z);
         }
 
-        private void BeginClimb()
+        private void AbortVerticalAction(bool reattachNavMesh)
         {
-            _isClimbing = true;
-            _climbElapsed = 0f;
-            _isStuckWhileChasing = false;
-            _chaseStuckTimer = 0f;
-            _lastChaseProgressPos = transform.position;
+            if (_isClimbing)
+            {
+                FinishClimb(reattachNavMesh);
+            }
+            else if (_isDropping)
+            {
+                FinishLedgeDrop(reattachNavMesh);
+            }
+        }
 
+        private void DisableAgentForVerticalAction()
+        {
             if (_agent != null && _agent.enabled)
             {
                 if (_agent.isOnNavMesh)
@@ -387,6 +415,29 @@ namespace Evade
             }
 
             _useNavMesh = false;
+        }
+
+        private void BeginClimb()
+        {
+            _isClimbing = true;
+            _isDropping = false;
+            _climbElapsed = 0f;
+            _isStuckWhileChasing = false;
+            _chaseStuckTimer = 0f;
+            _lastChaseProgressPos = transform.position;
+            DisableAgentForVerticalAction();
+        }
+
+        private void BeginLedgeDrop()
+        {
+            _isDropping = true;
+            _isClimbing = false;
+            _dropElapsed = 0f;
+            _dropVelocityY = EvadeChaserBrain.DropInitialJumpVelocityY;
+            _isStuckWhileChasing = false;
+            _chaseStuckTimer = 0f;
+            _lastChaseProgressPos = transform.position;
+            DisableAgentForVerticalAction();
         }
 
         private void TickClimbStep(Vector3 targetPos, float moveSpeed, float deltaTime)
@@ -471,11 +522,112 @@ namespace Evade
             }
         }
 
+        private void TickDropStep(Vector3 targetPos, float moveSpeed, float deltaTime)
+        {
+            _dropElapsed += deltaTime;
+            Vector3 cur = transform.position;
+
+            EvadeChaserBrain.ComputeLedgeDropStep(
+                cur.x, cur.y, cur.z,
+                targetPos.x, targetPos.y, targetPos.z,
+                moveSpeed,
+                ref _dropVelocityY,
+                deltaTime,
+                out float moveX,
+                out float moveY,
+                out float moveZ);
+
+            int mask = GetLosBlockMask();
+            Vector3 horizMove = new Vector3(moveX, 0f, moveZ);
+            float horizDist = horizMove.magnitude;
+            if (horizDist > 0.0001f)
+            {
+                Vector3 horizDir = horizMove / horizDist;
+                if (Physics.Raycast(
+                    cur + Vector3.up * 1.25f,
+                    horizDir,
+                    out RaycastHit wallHit,
+                    horizDist + 0.55f,
+                    mask,
+                    QueryTriggerInteraction.Ignore))
+                {
+                    Vector3 slide = Vector3.ProjectOnPlane(horizMove, wallHit.normal);
+                    slide.y = 0f;
+                    horizMove = slide;
+                }
+
+                transform.forward = horizDir;
+            }
+
+            float nextX = cur.x + horizMove.x;
+            float nextZ = cur.z + horizMove.z;
+            float nextY = cur.y + moveY;
+
+            // Sweep downward while falling so high-speed drops land cleanly on thin floors without tunneling.
+            bool hitGroundBelow = false;
+            Vector3 landingPoint = new Vector3(nextX, nextY, nextZ);
+            if (_dropVelocityY <= 0f)
+            {
+                float sweepStartOffset = 0.65f;
+                float sweepDist = sweepStartOffset + Mathf.Abs(moveY) + 0.35f;
+                Vector3 sweepOrigin = new Vector3(nextX, cur.y + sweepStartOffset, nextZ);
+                if (Physics.Raycast(sweepOrigin, Vector3.down, out RaycastHit downHit, sweepDist, mask, QueryTriggerInteraction.Ignore))
+                {
+                    hitGroundBelow = true;
+                    landingPoint = downHit.point;
+                    nextY = downHit.point.y;
+                }
+                else if (NavMesh.SamplePosition(landingPoint, out NavMeshHit navHit, 1.0f, NavMesh.AllAreas)
+                    && Mathf.Abs(navHit.position.y - landingPoint.y) <= 0.65f)
+                {
+                    hitGroundBelow = true;
+                    landingPoint = navHit.position;
+                    nextY = navHit.position.y;
+                }
+            }
+
+            transform.position = new Vector3(nextX, nextY, nextZ);
+
+            if (EvadeChaserBrain.ShouldFinishLedgeDrop(_dropElapsed, _dropVelocityY, hitGroundBelow))
+            {
+                if (hitGroundBelow)
+                {
+                    transform.position = new Vector3(nextX, landingPoint.y, nextZ);
+                }
+
+                FinishLedgeDrop(reattachNavMesh: true);
+            }
+        }
+
         private void FinishClimb(bool reattachNavMesh)
         {
             _isClimbing = false;
             _climbElapsed = 0f;
             _climbCooldown = EvadeChaserBrain.ClimbCooldownSeconds;
+            _isStuckWhileChasing = false;
+            _chaseStuckTimer = 0f;
+            _lastChaseProgressPos = transform.position;
+
+            if (!reattachNavMesh)
+            {
+                return;
+            }
+
+            if (HasWalkableSurfaceBelow(transform.position, out Vector3 groundPoint)
+                && Mathf.Abs(groundPoint.y - transform.position.y) <= 2.0f)
+            {
+                transform.position = new Vector3(transform.position.x, groundPoint.y, transform.position.z);
+            }
+
+            TryReattachNavMeshAtCurrentElevation();
+        }
+
+        private void FinishLedgeDrop(bool reattachNavMesh)
+        {
+            _isDropping = false;
+            _dropElapsed = 0f;
+            _dropVelocityY = 0f;
+            _climbCooldown = EvadeChaserBrain.DropCooldownSeconds;
             _isStuckWhileChasing = false;
             _chaseStuckTimer = 0f;
             _lastChaseProgressPos = transform.position;
@@ -577,6 +729,88 @@ namespace Evade
             }
 
             return Physics.Raycast(transform.position + Vector3.up * 1.65f, dir, out hit, ObstacleProbeDistance, mask, QueryTriggerInteraction.Ignore);
+        }
+
+        private bool HasWallBlockingLedgeEdge(Vector3 targetPos)
+        {
+            Vector3 dir = targetPos - transform.position;
+            dir.y = 0f;
+            float distSq = dir.sqrMagnitude;
+            if (distSq < 0.01f)
+            {
+                return false;
+            }
+
+            dir /= Mathf.Sqrt(distSq);
+            // Probe at chest height (1.35m) so low balcony railings don't stop a leap off, while real solid walls do.
+            return Physics.Raycast(transform.position + Vector3.up * 1.35f, dir, ObstacleProbeDistance, GetLosBlockMask(), QueryTriggerInteraction.Ignore);
+        }
+
+        private static float ComputeAgentPathLength(NavMeshPath path)
+        {
+            if (path == null || path.corners == null || path.corners.Length < 2)
+            {
+                return 0f;
+            }
+
+            float total = 0f;
+            Vector3[] corners = path.corners;
+            for (int i = 1; i < corners.Length; i++)
+            {
+                total += Vector3.Distance(corners[i - 1], corners[i]);
+            }
+
+            return total;
+        }
+
+        private static bool IsTargetAirborne(Vector3 targetPos)
+        {
+            return !Physics.Raycast(
+                targetPos + Vector3.up * 0.35f,
+                Vector3.down,
+                1.45f,
+                GetLosBlockMask(),
+                QueryTriggerInteraction.Ignore);
+        }
+
+        private void ResolveGroundProjectedTarget(Vector3 targetPos, out Vector3 chaseDest, out bool useDirectFallback)
+        {
+            int mask = GetLosBlockMask();
+            bool hasGroundHit = Physics.Raycast(
+                targetPos + Vector3.up * 0.5f,
+                Vector3.down,
+                out RaycastHit groundHit,
+                40f,
+                mask,
+                QueryTriggerInteraction.Ignore);
+            Vector3 probePoint = hasGroundHit
+                ? groundHit.point
+                : new Vector3(targetPos.x, transform.position.y, targetPos.z);
+
+            bool hasNavSample = NavMesh.SamplePosition(probePoint, out NavMeshHit navHit, 12f, NavMesh.AllAreas);
+            if (!hasNavSample)
+            {
+                Vector3 sameHeightProbe = new Vector3(targetPos.x, transform.position.y, targetPos.z);
+                hasNavSample = NavMesh.SamplePosition(sameHeightProbe, out navHit, 16f, NavMesh.AllAreas);
+            }
+
+            EvadeChaserBrain.ResolveChaseDestination(
+                transform.position.y,
+                targetPos.x,
+                targetPos.y,
+                targetPos.z,
+                hasGroundHit,
+                hasGroundHit ? groundHit.point.y : 0f,
+                hasNavSample,
+                hasNavSample ? navHit.position.x : 0f,
+                hasNavSample ? navHit.position.y : 0f,
+                hasNavSample ? navHit.position.z : 0f,
+                out float destX,
+                out float destY,
+                out float destZ,
+                out useDirectFallback);
+
+            chaseDest = new Vector3(destX, destY, destZ);
         }
 
         private static bool HasWalkableSurfaceBelow(Vector3 position, out Vector3 groundPoint)

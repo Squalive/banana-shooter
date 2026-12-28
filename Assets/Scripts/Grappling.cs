@@ -20,7 +20,43 @@ public class Grappling : MonoBehaviour
     private Vector3 grapplePoint;
     public LayerMask whatIsGrappleable, whatIsPlayer;
     private float maxDistance = 100f;
+    private const float EvadeSurfaceGrappleDistance = 65f;
+    private static int _evadeSurfaceMask = -1;
     private SpringJoint joint;
+
+    private static int GetEvadeSurfaceMask()
+    {
+        if (_evadeSurfaceMask < 0)
+        {
+            _evadeSurfaceMask = LayerMask.GetMask("Default", "Ground", "Grapple");
+        }
+
+        return _evadeSurfaceMask;
+    }
+
+    private bool TryFindGrappleTarget(out RaycastHit targetHit, out Vector3 hintPosition)
+    {
+        Vector3 camPos = playerMovement.playerCam.position;
+        Vector3 camForward = playerMovement.playerCam.forward;
+
+        if (Physics.Raycast(camPos, camForward, out targetHit, maxDistance, whatIsGrappleable)
+            || Physics.SphereCast(camPos, 3.5f, camForward, out targetHit, maxDistance, whatIsGrappleable))
+        {
+            hintPosition = targetHit.transform.position;
+            return true;
+        }
+
+        if (NetworkManager.ClientGameMode == GameMode.Evade
+            && Physics.Raycast(camPos, camForward, out targetHit, EvadeSurfaceGrappleDistance, GetEvadeSurfaceMask(), QueryTriggerInteraction.Ignore))
+        {
+            hintPosition = targetHit.point;
+            return true;
+        }
+
+        targetHit = default;
+        hintPosition = Vector3.zero;
+        return false;
+    }
 
     private void Start()
     {
@@ -65,36 +101,56 @@ public class Grappling : MonoBehaviour
         if (TabHolder.Instance != null) return;
         if (_isplayerMovementNotNull && _player.Health > 0 && !NetworkManager.Instance.CheckMultiplayerGameModeStarted())
         {
-            if (!tutorial && (Physics.Raycast(playerMovement.playerCam.position, playerMovement.playerCam.forward, maxDistance,
-                whatIsGrappleable) || Physics.SphereCast(playerMovement.playerCam.position, 3.5f, playerMovement.playerCam.forward, out hit, maxDistance,
-                whatIsGrappleable)))
+            if (NetworkManager.ClientGameMode == GameMode.Evade && Evade.EvadeMode.IsLocalPlayerDownedOrCarried())
             {
+                hitGrapplePoint = false;
+                if (GrappleHint.Instance != null)
+                {
+                    GrappleHint.Instance.DisableTarget();
+                }
 
-                Tutorial.Instance.SetText("GrapplingTip", 5);
+                return;
+            }
+
+            bool foundTarget = TryFindGrappleTarget(out hit, out Vector3 hitPoint);
+            if (!tutorial && foundTarget)
+            {
+                if (Tutorial.Instance != null)
+                {
+                    Tutorial.Instance.SetText("GrapplingTip", 5);
+                }
+
                 tutorial = true;
             }
 
-
-            if ((Physics.Raycast(playerMovement.playerCam.position, playerMovement.playerCam.forward, out hit, maxDistance, whatIsGrappleable) || Physics.SphereCast(playerMovement.playerCam.position, 3.5f, playerMovement.playerCam.forward, out hit, maxDistance, whatIsGrappleable)))
+            if (foundTarget)
             {
-                Vector3 hitPoint = hit.transform.position;
                 if (Physics.Raycast(playerMovement.playerCam.position, (hitPoint - playerMovement.playerCam.position).normalized, hit.distance, whatIsPlayer))
                 {
-
                     hitGrapplePoint = false;
-                    GrappleHint.Instance.DisableTarget();
+                    if (GrappleHint.Instance != null)
+                    {
+                        GrappleHint.Instance.DisableTarget();
+                    }
+
                     return;
                 }
+
                 hitGrapplePoint = true;
-                GrappleHint.Instance.SetTargetPos(hitPoint);
+                if (GrappleHint.Instance != null)
+                {
+                    GrappleHint.Instance.SetTargetPos(hitPoint);
+                }
             }
             else
             {
                 hitGrapplePoint = false;
-                GrappleHint.Instance.DisableTarget();
+                if (GrappleHint.Instance != null)
+                {
+                    GrappleHint.Instance.DisableTarget();
+                }
             }
         }
-
     }
 
     float force = 5500f;
@@ -110,6 +166,11 @@ public class Grappling : MonoBehaviour
     private Vector3 currentGrapplePosition;
     void StartGrapple(InputAction.CallbackContext ctx)
     {
+        if (NetworkManager.Instance != null && NetworkManager.Instance.CantPlay())
+        {
+            return;
+        }
+
         if (NetworkManager.ClientGameMode == GameMode.Evade && Evade.EvadeMode.IsLocalPlayerDownedOrCarried())
         {
             return;
@@ -117,20 +178,11 @@ public class Grappling : MonoBehaviour
 
         if (TabHolder.Instance != null || (playerMovement != null && _player.Health > 0 && !NetworkManager.Instance.CheckMultiplayerGameModeStarted()))
         {
-            RaycastHit hit;
-            if (Physics.Raycast(playerMovement.playerCam.position, playerMovement.playerCam.forward, out hit, maxDistance,
-                whatIsGrappleable))
+            if (TryFindGrappleTarget(out RaycastHit targetHit, out _))
             {
-                Grapple(hit);
-
-            }
-            else if (Physics.SphereCast(playerMovement.playerCam.position, 3.5f, playerMovement.playerCam.forward, out hit, maxDistance,
-                whatIsGrappleable))
-            {
-                Grapple(hit);
+                Grapple(targetHit);
             }
         }
-
     }
 
     private GameObject lastObj;
@@ -146,12 +198,22 @@ public class Grappling : MonoBehaviour
         if (!grappled)
         {
             grappled = true;
-            QuestManager.Instance.GetProgress(QuestType.GrappleMan);
+            if (QuestManager.Instance != null)
+            {
+                QuestManager.Instance.GetProgress(QuestType.GrappleMan);
+            }
         }
+
+        if (joint != null)
+        {
+            Destroy(joint);
+        }
+
         isGrappling = true;
         if (GrappleHint.Instance)
             GrappleHint.Instance.DisableTarget();
-        CameraShaker.Instance.ShakeOnce(.5f, .5f, 0.1f, 0.2f);
+        if (CameraShaker.Instance != null)
+            CameraShaker.Instance.ShakeOnce(.5f, .5f, 0.1f, 0.2f);
         grapplePoint = hit.point;
         joint = playerMovement.gameObject.AddComponent<SpringJoint>();
         joint.autoConfigureConnectedAnchor = false;
@@ -167,7 +229,8 @@ public class Grappling : MonoBehaviour
         joint.spring = 4.5f;
         joint.damper = 7f;
         joint.massScale = 4.5f;
-        AudioManager.Instance.Play("Grapple");
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play("Grapple");
 
         if (TabHolder.Instance != null) return;
 
@@ -178,7 +241,10 @@ public class Grappling : MonoBehaviour
         NetworkManager.Instance.SendByte += message.WrittenLength;
         NetworkManager.Instance.Client.Send(message);
 
-        DemoManager.Instance.AddPlayerGrapple(ClientPlayer.LocalPlayer.demoPlayer.Id, true, grapplePoint);
+        if (DemoManager.Instance != null && ClientPlayer.LocalPlayer != null && ClientPlayer.LocalPlayer.demoPlayer != null)
+        {
+            DemoManager.Instance.AddPlayerGrapple(ClientPlayer.LocalPlayer.demoPlayer.Id, true, grapplePoint);
+        }
 
         if (GrapplingAchivement.Instance)
         {
@@ -193,14 +259,24 @@ public class Grappling : MonoBehaviour
     public void StopGrapple(InputAction.CallbackContext ctx)
     {
         isGrappling = false;
-        Destroy(joint);
+        if (joint != null)
+        {
+            Destroy(joint);
+            joint = null;
+        }
         if (TabHolder.Instance != null) return;
-        Message message = Message.Create(MessageSendMode.Reliable, (ushort)ClientToServerId.StopGrapple);
-        NetworkManager.Instance.SendByte += message.WrittenLength;
+        if (NetworkManager.Instance != null && NetworkManager.Instance.Client != null)
+        {
+            Message message = Message.Create(MessageSendMode.Reliable, (ushort)ClientToServerId.StopGrapple);
+            NetworkManager.Instance.SendByte += message.WrittenLength;
 
-        NetworkManager.Instance.Client.Send(message);
+            NetworkManager.Instance.Client.Send(message);
+        }
 
-        DemoManager.Instance.AddPlayerGrapple(ClientPlayer.LocalPlayer.demoPlayer.Id, false, Vector3.zero);
+        if (DemoManager.Instance != null && ClientPlayer.LocalPlayer != null && ClientPlayer.LocalPlayer.demoPlayer != null)
+        {
+            DemoManager.Instance.AddPlayerGrapple(ClientPlayer.LocalPlayer.demoPlayer.Id, false, Vector3.zero);
+        }
     }
     private Spring spring;
     public int quality;

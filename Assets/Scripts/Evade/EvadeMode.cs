@@ -1548,8 +1548,8 @@ namespace Evade
                 _clientDownedCount,
                 _clientTotalParticipants);
             string shoveText = _localShoveCooldownRemaining > 0.05f
-                ? $"SHOVE [LMB/F]: {_localShoveCooldownRemaining:0.0}s  |  GRAPPLE: ON"
-                : "SHOVE [LMB/F]: READY  |  GRAPPLE: ON";
+                ? $"SHOVE [LMB/F]: {_localShoveCooldownRemaining:0.0}s  |  GRAPPLE [RMB]: READY"
+                : "SHOVE [LMB/F]: READY  |  GRAPPLE [RMB]: READY";
             _overlayUI.SetStatus(string.IsNullOrEmpty(aliveText) ? shoveText : $"{aliveText}   |   {shoveText}");
             _overlayUI.SetPrompt(BuildLocalInteractionPrompt());
         }

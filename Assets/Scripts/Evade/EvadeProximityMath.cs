@@ -14,8 +14,8 @@ namespace Evade
         public const float PulseAmplitude = 0.05f;
         public const float MaxTotalAlpha = 0.78f;
 
-        public const float DefaultChaserAudioMinDistance = 4f;
-        public const float DefaultChaserAudioMaxDistance = 42f;
+        public const float DefaultChaserAudioMinDistance = 14f;
+        public const float DefaultChaserAudioMaxDistance = 75f;
 
         public readonly struct AudioRolloffPoint
         {
@@ -32,6 +32,7 @@ namespace Evade
         /// <summary>
         /// Builds world-space distance/volume control points for Unity's AudioSource CustomRolloff curve.
         /// Unity's SetCustomCurve expects X values in world meters [0, maxDistance] (NOT normalized [0, 1]).
+        /// Keeps full 1.0 volume out to minDistance (14m) and carries loud across the arena to maxDistance (75m).
         /// </summary>
         public static AudioRolloffPoint[] BuildChaserAudioRolloffPoints(float minDistance, float maxDistance)
         {
@@ -40,16 +41,16 @@ namespace Evade
                 : DefaultChaserAudioMinDistance;
             float safeMax = (!float.IsNaN(maxDistance) && !float.IsInfinity(maxDistance) && maxDistance > safeMin + 1f)
                 ? maxDistance
-                : Math.Max(DefaultChaserAudioMaxDistance, safeMin + 10f);
+                : Math.Max(DefaultChaserAudioMaxDistance, safeMin + 20f);
 
             float span = safeMax - safeMin;
             return new[]
             {
                 new AudioRolloffPoint(0f, 1.0f),
-                new AudioRolloffPoint(safeMin, 0.96f),
-                new AudioRolloffPoint(safeMin + span * 0.22f, 0.58f),
-                new AudioRolloffPoint(safeMin + span * 0.52f, 0.24f),
-                new AudioRolloffPoint(safeMin + span * 0.80f, 0.08f),
+                new AudioRolloffPoint(safeMin, 1.0f),
+                new AudioRolloffPoint(safeMin + span * 0.164f, 0.75f),
+                new AudioRolloffPoint(safeMin + span * 0.426f, 0.40f),
+                new AudioRolloffPoint(safeMin + span * 0.721f, 0.15f),
                 new AudioRolloffPoint(safeMax, 0.0f),
             };
         }

@@ -73,13 +73,20 @@ static class EvadeTests
             }
         }
 
-        // 2. Chase speed is slightly slower than player sprint (16.0), and faster than wander.
-        Assert(EvadeChaserBrain.BaseChaseSpeed < EvadeChaserBrain.PlayerSprintReferenceSpeed,
-            "base chase speed must be slightly slower than sprint (16.0)");
-        Assert(Math.Abs(EvadeChaserBrain.BaseChaseSpeed - 14.6f) < 0.001f,
-            $"base chase speed {EvadeChaserBrain.BaseChaseSpeed} should be 14.6f");
+        // 2. Chase speed is aggressively faster than plain sprint (19.5 vs 16.0), forcing bhop/slides/grapples/shoves.
+        Assert(EvadeChaserBrain.BaseChaseSpeed > EvadeChaserBrain.PlayerSprintReferenceSpeed,
+            "base chase speed must exceed plain sprint (16.0) so players must use movement tech");
+        Assert(Math.Abs(EvadeChaserBrain.BaseChaseSpeed - 19.5f) < 0.001f,
+            $"base chase speed {EvadeChaserBrain.BaseChaseSpeed} should be 19.5f");
+        Assert(Math.Abs(EvadeChaserBrain.BaseWanderSpeed - 11.5f) < 0.001f,
+            $"base wander speed {EvadeChaserBrain.BaseWanderSpeed} should be 11.5f");
         Assert(EvadeChaserBrain.BaseWanderSpeed < EvadeChaserBrain.BaseChaseSpeed,
             "wander speed must be slower than chase speed");
+        Assert(Math.Abs(EvadeChaserBrain.SightRange - 55f) < 0.001f
+            && Math.Abs(EvadeChaserBrain.CloseSenseRange - 12f) < 0.001f
+            && Math.Abs(EvadeChaserBrain.LoseTargetRange - 75f) < 0.001f
+            && Math.Abs(EvadeChaserBrain.TargetMemorySeconds - 7f) < 0.001f,
+            "aggro sight/close-sense/lose-target/memory constants must match aggressive tuning");
         Assert(Math.Abs(EvadeChaserBrain.ContactDownRadius - 2.25f) < 0.001f,
             "contact down radius should match enlarged 4.5m nextbot billboard");
 
@@ -87,29 +94,29 @@ static class EvadeTests
         var brain = new EvadeChaserBrain();
         Assert(brain.State == EvadeChaserState.Wander, "initial state must be Wander");
 
-        // Player within SightRange but blocked by wall -> stays Wander
-        brain.Update(0.5f, new[] { new EvadeChaserCandidate(10, 18f, hasLineOfSight: false, canBeTargeted: true) }, false, out _);
-        Assert(brain.State == EvadeChaserState.Wander && !brain.HasTarget, "blocked player at 18m should not trigger Chase");
+        // Player within SightRange but blocked by wall (beyond CloseSenseRange=12m) -> stays Wander
+        brain.Update(0.5f, new[] { new EvadeChaserCandidate(10, 24f, hasLineOfSight: false, canBeTargeted: true) }, false, out _);
+        Assert(brain.State == EvadeChaserState.Wander && !brain.HasTarget, "blocked player at 24m should not trigger Chase");
 
         // Player within SightRange with clear LOS -> transitions to Chase
-        brain.Update(0.1f, new[] { new EvadeChaserCandidate(10, 18f, hasLineOfSight: true, canBeTargeted: true) }, false, out _);
+        brain.Update(0.1f, new[] { new EvadeChaserCandidate(10, 24f, hasLineOfSight: true, canBeTargeted: true) }, false, out _);
         Assert(brain.State == EvadeChaserState.Chase && brain.HasTarget && brain.TargetPlayerId == 10,
-            "visible player at 18m must trigger Chase");
+            "visible player at 24m must trigger Chase");
         Assert(Math.Abs(brain.GetMoveSpeed(1f) - EvadeChaserBrain.BaseChaseSpeed) < 0.001f,
             "chasing move speed mismatch");
 
-        // Target breaks LOS -> retains chase within memory window, then returns to Wander after TargetMemorySeconds
-        brain.Update(2.0f, new[] { new EvadeChaserCandidate(10, 22f, hasLineOfSight: false, canBeTargeted: true) }, false, out _);
-        Assert(brain.State == EvadeChaserState.Chase, "should keep chasing while within memory window");
+        // Target breaks LOS -> retains chase within 7s memory window, then returns to Wander after TargetMemorySeconds
+        brain.Update(3.5f, new[] { new EvadeChaserCandidate(10, 28f, hasLineOfSight: false, canBeTargeted: true) }, false, out _);
+        Assert(brain.State == EvadeChaserState.Chase, "should keep chasing while within 7s memory window");
 
-        brain.Update(2.5f, new[] { new EvadeChaserCandidate(10, 22f, hasLineOfSight: false, canBeTargeted: true) }, false, out bool needWander);
+        brain.Update(4.0f, new[] { new EvadeChaserCandidate(10, 28f, hasLineOfSight: false, canBeTargeted: true) }, false, out bool needWander);
         Assert(brain.State == EvadeChaserState.Wander && !brain.HasTarget && needWander,
             "should return to Wander and request a new waypoint after losing target");
 
-        // Close sense spots a player within CloseSenseRange even without LOS
-        brain.Update(0.1f, new[] { new EvadeChaserCandidate(11, 4.5f, hasLineOfSight: false, canBeTargeted: true) }, false, out _);
+        // Close sense spots a player within CloseSenseRange (12m) even without LOS
+        brain.Update(0.1f, new[] { new EvadeChaserCandidate(11, 10.5f, hasLineOfSight: false, canBeTargeted: true) }, false, out _);
         Assert(brain.State == EvadeChaserState.Chase && brain.TargetPlayerId == 11,
-            "close-range player must trigger Chase via close sense");
+            "close-range player within 12m must trigger Chase via close sense");
 
         // Downed / non-targetable player immediately drops target
         brain.Update(0.1f, new[] { new EvadeChaserCandidate(11, 2.0f, hasLineOfSight: true, canBeTargeted: false) }, false, out _);
@@ -641,14 +648,19 @@ static class EvadeTests
         Assert(badTargetHits.Count == 1 && badTargetHits[0].ChaserId == 2,
             "non-finite target skipped while valid close target still hit safely");
 
-        // 7. World-space 3D audio rolloff curve (Unity CustomRolloff uses meters [0..maxDistance], not [0..1])
-        EvadeProximityMath.AudioRolloffPoint[] rolloff = EvadeProximityMath.BuildChaserAudioRolloffPoints(4f, 42f);
-        Assert(rolloff.Length >= 4, "rolloff curve must have at least 4 control points");
+        // 7. World-space 3D audio rolloff curve (loud Roblox Evade blast: 1.0 out to 14m, audible out to 75m)
+        Assert(Math.Abs(EvadeProximityMath.DefaultChaserAudioMinDistance - 14f) < 0.001f
+            && Math.Abs(EvadeProximityMath.DefaultChaserAudioMaxDistance - 75f) < 0.001f,
+            "chaser audio min/max distance must be 14m..75m");
+        EvadeProximityMath.AudioRolloffPoint[] rolloff = EvadeProximityMath.BuildChaserAudioRolloffPoints(14f, 75f);
+        Assert(rolloff.Length >= 5, "rolloff curve must have at least 5 control points");
         Assert(Math.Abs(rolloff[0].DistanceMeters - 0f) < 0.001f && Math.Abs(rolloff[0].Volume - 1f) < 0.001f,
             "rolloff must start at (0m, 1.0)");
-        Assert(Math.Abs(rolloff[rolloff.Length - 1].DistanceMeters - 42f) < 0.001f
+        Assert(Math.Abs(rolloff[1].DistanceMeters - 14f) < 0.001f && Math.Abs(rolloff[1].Volume - 1f) < 0.001f,
+            "rolloff must stay at full 1.0 volume out to 14m");
+        Assert(Math.Abs(rolloff[rolloff.Length - 1].DistanceMeters - 75f) < 0.001f
             && Math.Abs(rolloff[rolloff.Length - 1].Volume - 0f) < 0.001f,
-            "rolloff must reach 0 volume at maxDistance (42m), not 1.0m");
+            "rolloff must reach 0 volume at maxDistance (75m), not 1.0m");
         for (int i = 1; i < rolloff.Length; i++)
         {
             Assert(rolloff[i].DistanceMeters > rolloff[i - 1].DistanceMeters,
@@ -657,10 +669,12 @@ static class EvadeTests
                 "rolloff volume must monotonically decrease with distance");
         }
 
-        Assert(rolloff.Any(p => p.DistanceMeters >= 10f && p.Volume >= 0.45f),
-            "chaser audio must still be clearly audible beyond 10m");
+        Assert(rolloff.Any(p => p.DistanceMeters >= 23f && p.Volume >= 0.70f),
+            "chaser audio must still be loud (>=0.70) around 24m");
+        Assert(rolloff.Any(p => p.DistanceMeters >= 39f && p.Volume >= 0.35f),
+            "chaser audio must remain audible (>=0.35) around 40m");
         EvadeProximityMath.AudioRolloffPoint[] safeRolloff = EvadeProximityMath.BuildChaserAudioRolloffPoints(float.NaN, -5f);
-        Assert(safeRolloff[safeRolloff.Length - 1].DistanceMeters >= 40f,
+        Assert(safeRolloff[safeRolloff.Length - 1].DistanceMeters >= 70f,
             "invalid rolloff min/max must fall back to safe world-meter defaults");
 
         // 8. Round winner selection: All-Out wipe must produce ZERO human winners (Nextbots win)
@@ -769,6 +783,72 @@ static class EvadeTests
             "reaching target height on walkable surface must finish climb cleanly");
         Assert(EvadeChaserBrain.ShouldFinishClimb(EvadeChaserBrain.ClimbMaxDurationSeconds + 0.1f, 1.0f, 10f, obstacleAhead: true, ceilingBlocked: false, hasWalkableSurfaceBelow: false),
             "exceeding max climb duration must end climb");
+
+        // 11. Airborne target tracking (no stall when player jumps/bhops/grapples midair; no climbing empty air from afar)
+        Assert(!EvadeChaserBrain.ShouldStartClimbOrJump(
+            isChasing: true, isAlreadyClimbing: false, climbCooldownRemaining: 0f,
+            heightDeltaY: 4.0f, horizontalDistance: 14f, navPathBlockedOrPartial: true,
+            isStuckWhileChasing: false, obstacleAhead: false, targetIsAirborne: true),
+            "must NOT climb empty air 14m away when target simply jumped/grappled midair");
+        Assert(EvadeChaserBrain.ShouldStartClimbOrJump(
+            isChasing: true, isAlreadyClimbing: false, climbCooldownRemaining: 0f,
+            heightDeltaY: 3.0f, horizontalDistance: 5f, navPathBlockedOrPartial: false,
+            isStuckWhileChasing: false, obstacleAhead: false, targetIsAirborne: true),
+            "should leap up to tag a close airborne player directly overhead");
+
+        EvadeChaserBrain.ResolveChaseDestination(
+            chaserY: 0f, targetX: 20f, targetY: 12f, targetZ: -5f,
+            hasGroundHitBelowTarget: true, groundHitY: 0.5f,
+            hasNavSample: true, navSampleX: 19.5f, navSampleY: 0.5f, navSampleZ: -5f,
+            out float navDestX, out float navDestY, out float navDestZ, out bool useDirect1);
+        Assert(!useDirect1 && Math.Abs(navDestX - 19.5f) < 0.001f && Math.Abs(navDestY - 0.5f) < 0.001f,
+            "airborne player over NavMesh must ground-project destination to NavMesh underneath them");
+
+        EvadeChaserBrain.ResolveChaseDestination(
+            chaserY: 2f, targetX: 30f, targetY: 15f, targetZ: 10f,
+            hasGroundHitBelowTarget: false, groundHitY: 0f,
+            hasNavSample: false, navSampleX: 0f, navSampleY: 0f, navSampleZ: 0f,
+            out float fbX, out float fbY, out float fbZ, out bool useDirect2);
+        Assert(useDirect2 && Math.Abs(fbX - 30f) < 0.001f && Math.Abs(fbY - 2f) < 0.001f && Math.Abs(fbZ - 10f) < 0.001f,
+            "airborne player far off-NavMesh must fall back to direct XZ steering instead of stalling");
+
+        // 12. Direct ledge drop-off / leap-off instead of detouring around stairs
+        Assert(!EvadeChaserBrain.ShouldStartLedgeDrop(
+            isChasing: true, isAlreadyInVerticalAction: false, verticalCooldownRemaining: 0f,
+            heightDeltaY: -0.4f, horizontalDistance: 8f, navPathBlockedOrPartial: false,
+            navPathLength: 25f, wallBlockingLedgeEdge: false),
+            "target at similar elevation must not trigger ledge drop");
+        Assert(!EvadeChaserBrain.ShouldStartLedgeDrop(
+            isChasing: true, isAlreadyInVerticalAction: false, verticalCooldownRemaining: 0f,
+            heightDeltaY: -4.0f, horizontalDistance: 10f, navPathBlockedOrPartial: false,
+            navPathLength: 11f, wallBlockingLedgeEdge: false),
+            "direct short NavMesh ramp (11m vs 10m) should stay on NavMesh");
+        Assert(!EvadeChaserBrain.ShouldStartLedgeDrop(
+            isChasing: true, isAlreadyInVerticalAction: false, verticalCooldownRemaining: 0f,
+            heightDeltaY: -4.0f, horizontalDistance: 10f, navPathBlockedOrPartial: true,
+            navPathLength: 30f, wallBlockingLedgeEdge: true),
+            "solid wall blocking ledge edge must prevent trying to drop through wall");
+        Assert(EvadeChaserBrain.ShouldStartLedgeDrop(
+            isChasing: true, isAlreadyInVerticalAction: false, verticalCooldownRemaining: 0f,
+            heightDeltaY: -3.5f, horizontalDistance: 10f, navPathBlockedOrPartial: false,
+            navPathLength: 22f, wallBlockingLedgeEdge: false),
+            "detouring NavMesh path (>1.4x direct distance) to lower target must trigger direct ledge drop");
+        Assert(EvadeChaserBrain.ShouldStartLedgeDrop(
+            isChasing: true, isAlreadyInVerticalAction: false, verticalCooldownRemaining: 0f,
+            heightDeltaY: -2.0f, horizontalDistance: 6f, navPathBlockedOrPartial: true,
+            navPathLength: 0f, wallBlockingLedgeEdge: false),
+            "partial/missing NavMesh path to lower target must trigger direct ledge drop");
+
+        float dropVelY = EvadeChaserBrain.DropInitialJumpVelocityY;
+        EvadeChaserBrain.ComputeLedgeDropStep(
+            0f, 8f, 0f, 10f, 0f, 0f, EvadeChaserBrain.BaseChaseSpeed, ref dropVelY, 0.25f,
+            out float dMoveX, out float dMoveY, out float dMoveZ);
+        Assert(dMoveX > 3f && dMoveY < 0f && dropVelY < 0f && Math.Abs(dMoveZ) < 0.001f,
+            $"ledge drop must accelerate forward & downward under gravity: ({dMoveX}, {dMoveY}, velY={dropVelY})");
+        Assert(!EvadeChaserBrain.ShouldFinishLedgeDrop(0.1f, -5f, hitGroundBelow: true),
+            "ledge drop must not finish before DropMinDurationSeconds");
+        Assert(EvadeChaserBrain.ShouldFinishLedgeDrop(0.4f, -8f, hitGroundBelow: true),
+            "ledge drop hitting ground while descending must finish and re-snap to NavMesh");
     }
 
     public static void RunUnityRuntimeAndProtocolAudit(DirectoryInfo repoRoot)
@@ -789,18 +869,31 @@ static class EvadeTests
         string gameModeTipSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Menu", "GameModeTip.cs"));
         string graphicsSettings = File.ReadAllText(Path.Combine(repoRoot.FullName, "ProjectSettings", "GraphicsSettings.asset"));
 
-        // 1. NavMesh-less map fallback + vertical ledge-climbing exist in EvadeChaserServer and EvadeMode
+        // 1. NavMesh-less map fallback + vertical ledge-climbing + direct ledge drop-off + airborne target projection
         Assert(chaserServerSrc.Contains("_useNavMesh") && chaserServerSrc.Contains("SteerDirectlyToward") && chaserServerSrc.Contains("ProjectToGround"),
             "EvadeChaserServer must support direct-steering fallback on NavMesh-less maps");
         Assert(chaserServerSrc.Contains("BeginClimb")
             && chaserServerSrc.Contains("TickClimbStep")
             && chaserServerSrc.Contains("FinishClimb")
+            && chaserServerSrc.Contains("BeginLedgeDrop")
+            && chaserServerSrc.Contains("TickDropStep")
+            && chaserServerSrc.Contains("FinishLedgeDrop")
+            && chaserServerSrc.Contains("ResolveGroundProjectedTarget")
+            && chaserServerSrc.Contains("IsTargetAirborne")
             && chaserServerSrc.Contains("TryReattachNavMeshAtCurrentElevation")
             && chaserServerSrc.Contains("EvadeChaserBrain.IsWithinContactBounds"),
-            "EvadeChaserServer must support vertical jump/ledge-climbing with NavMesh handoff and updated contact bounds");
+            "EvadeChaserServer must support vertical climb, direct ledge drop-off, airborne target tracking, and updated contact bounds");
         Assert(chaserVisualSrc.Contains("BillboardSize = 4.5f")
-            && chaserVisualSrc.Contains("BillboardHeightOffset = 2.45f"),
-            "EvadeChaserVisual must use enlarged 4.5f billboard size and 2.45f height offset");
+            && chaserVisualSrc.Contains("BillboardHeightOffset = 2.45f")
+            && chaserVisualSrc.Contains("source.priority = 0;")
+            && chaserVisualSrc.Contains("source.dopplerLevel = 0f;")
+            && chaserVisualSrc.Contains("_boostAudioSource"),
+            "EvadeChaserVisual must use enlarged 4.5f billboard and loud stacked priority-0 3D audio");
+        string grapplingSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Grappling.cs"));
+        Assert(grapplingSrc.Contains("TryFindGrappleTarget")
+            && grapplingSrc.Contains("GetEvadeSurfaceMask")
+            && grapplingSrc.Contains("GameMode.Evade"),
+            "Grappling.cs must allow grappling solid world surfaces in Evade mode");
         Assert(evadeModeSrc.Contains("rawSpawns"),
             "EvadeMode.SelectChaserSpawnPositions must fall back to raw map spawns on NavMesh-less maps");
 
