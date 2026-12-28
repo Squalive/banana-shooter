@@ -7,7 +7,8 @@ using UnityEngine.AI;
 namespace Evade
 {
     /// <summary>
-    /// Server-authoritative nextbot chaser driven by NavMeshAgent and EvadeChaserBrain.
+    /// Server-authoritative nextbot chaser driven by NavMeshAgent and EvadeChaserBrain,
+    /// with a direct-steering ground-projected fallback when running on a map without a baked NavMesh.
     /// </summary>
     public sealed class EvadeChaserServer : MonoBehaviour
     {
@@ -19,9 +20,11 @@ namespace Evade
 
         public ushort ChaserId { get; private set; }
         public byte VariantIndex { get; private set; }
+        public bool UsingNavMesh => _useNavMesh;
         public EvadeChaserBrain Brain { get; } = new EvadeChaserBrain();
 
         private NavMeshAgent _agent;
+        private bool _useNavMesh;
         private readonly List<EvadeChaserCandidate> _candidates = new List<EvadeChaserCandidate>(16);
         private Vector3 _wanderDestination;
         private bool _hasWanderDestination;
@@ -47,24 +50,34 @@ namespace Evade
             VariantIndex = variantIndex;
             _speedMultiplier = speedMultiplier > 0.1f ? speedMultiplier : 1f;
 
-            Vector3 navPos = NavMesh.SamplePosition(spawnPosition, out NavMeshHit hit, 12f, NavMesh.AllAreas)
-                ? hit.position
-                : spawnPosition;
+            bool foundNavMesh = NavMesh.SamplePosition(spawnPosition, out NavMeshHit hit, 12f, NavMesh.AllAreas);
+            Vector3 startPos = foundNavMesh ? hit.position : ProjectToGround(spawnPosition);
+            transform.position = startPos;
 
-            transform.position = navPos;
-            _agent = gameObject.AddComponent<NavMeshAgent>();
-            _agent.radius = 0.55f;
-            _agent.height = 2.4f;
-            _agent.acceleration = 32f;
-            _agent.angularSpeed = 720f;
-            _agent.stoppingDistance = 0.25f;
-            _agent.autoBraking = false;
-            _agent.obstacleAvoidanceType = ObstacleAvoidanceType.LowQualityObstacleAvoidance;
-            _agent.speed = EvadeChaserBrain.BaseWanderSpeed * _speedMultiplier;
-            _agent.Warp(navPos);
+            if (foundNavMesh)
+            {
+                _agent = gameObject.AddComponent<NavMeshAgent>();
+                _agent.radius = 0.55f;
+                _agent.height = 2.4f;
+                _agent.acceleration = 32f;
+                _agent.angularSpeed = 720f;
+                _agent.stoppingDistance = 0.25f;
+                _agent.autoBraking = false;
+                _agent.obstacleAvoidanceType = ObstacleAvoidanceType.LowQualityObstacleAvoidance;
+                _agent.speed = EvadeChaserBrain.BaseWanderSpeed * _speedMultiplier;
+                _useNavMesh = _agent.Warp(startPos) && _agent.isOnNavMesh;
+                if (!_useNavMesh)
+                {
+                    _agent.enabled = false;
+                }
+            }
+            else
+            {
+                _useNavMesh = false;
+            }
 
             Brain.ResetToWander();
-            _lastProgressPos = navPos;
+            _lastProgressPos = startPos;
             _stuckTimer = 0f;
             _destinationTimer = 0f;
             PickNewWanderDestination();
@@ -73,7 +86,7 @@ namespace Evade
         public void SetSpeedMultiplier(float multiplier)
         {
             _speedMultiplier = multiplier > 0.1f ? multiplier : 1f;
-            if (_agent != null && _agent.enabled)
+            if (_useNavMesh && _agent != null && _agent.enabled)
             {
                 _agent.speed = Brain.GetMoveSpeed(_speedMultiplier);
             }
@@ -88,11 +101,16 @@ namespace Evade
                 flat.y = 0f;
             }
 
+            if (flat.sqrMagnitude < 0.0001f)
+            {
+                flat = Vector3.forward;
+            }
+
             flat.Normalize();
             _knockbackVelocity = flat * impulseSpeed;
             Brain.TriggerStagger(staggerSeconds);
 
-            if (_agent != null && _agent.enabled && _agent.isOnNavMesh)
+            if (_useNavMesh && _agent != null && _agent.enabled && _agent.isOnNavMesh)
             {
                 _agent.ResetPath();
                 _agent.velocity = Vector3.zero;
@@ -101,20 +119,26 @@ namespace Evade
 
         public void TickServer(float deltaTime, bool chasingAllowed, System.Func<ushort, bool> canTargetPlayer)
         {
-            if (_agent == null)
+            if (_useNavMesh)
             {
-                return;
-            }
-
-            if (!_agent.isOnNavMesh)
-            {
-                if (NavMesh.SamplePosition(transform.position, out NavMeshHit recoverHit, 8f, NavMesh.AllAreas))
+                if (_agent == null || !_agent.enabled)
                 {
-                    _agent.Warp(recoverHit.position);
+                    _useNavMesh = false;
                 }
-                else
+                else if (!_agent.isOnNavMesh)
                 {
-                    return;
+                    if (NavMesh.SamplePosition(transform.position, out NavMeshHit recoverHit, 8f, NavMesh.AllAreas)
+                        && _agent.Warp(recoverHit.position)
+                        && _agent.isOnNavMesh)
+                    {
+                        // Recovered onto NavMesh cleanly.
+                    }
+                    else
+                    {
+                        // Gracefully fall back to direct steering instead of freezing.
+                        _agent.enabled = false;
+                        _useNavMesh = false;
+                    }
                 }
             }
 
@@ -124,16 +148,27 @@ namespace Evade
                 if (_knockbackVelocity.sqrMagnitude > 0.04f)
                 {
                     Vector3 proposed = transform.position + _knockbackVelocity * deltaTime;
-                    if (NavMesh.SamplePosition(proposed, out NavMeshHit slideHit, 2.5f, NavMesh.AllAreas))
+                    if (_useNavMesh && _agent != null && _agent.isOnNavMesh)
                     {
-                        _agent.Warp(slideHit.position);
+                        if (NavMesh.SamplePosition(proposed, out NavMeshHit slideHit, 2.5f, NavMesh.AllAreas))
+                        {
+                            _agent.Warp(slideHit.position);
+                        }
+                    }
+                    else
+                    {
+                        MoveDirectStep(_knockbackVelocity, deltaTime);
                     }
 
                     _knockbackVelocity = Vector3.MoveTowards(_knockbackVelocity, Vector3.zero, 24f * deltaTime);
                 }
 
                 Brain.Update(deltaTime, null, false, out _);
-                _agent.speed = Brain.GetMoveSpeed(_speedMultiplier);
+                if (_useNavMesh && _agent != null && _agent.enabled)
+                {
+                    _agent.speed = Brain.GetMoveSpeed(_speedMultiplier);
+                }
+
                 return;
             }
 
@@ -142,10 +177,13 @@ namespace Evade
             if (!chasingAllowed)
             {
                 // During countdown, remain poised without hunting players.
-                _agent.speed = 0f;
-                if (_agent.hasPath)
+                if (_useNavMesh && _agent != null && _agent.enabled && _agent.isOnNavMesh)
                 {
-                    _agent.ResetPath();
+                    _agent.speed = 0f;
+                    if (_agent.hasPath)
+                    {
+                        _agent.ResetPath();
+                    }
                 }
 
                 return;
@@ -153,11 +191,25 @@ namespace Evade
 
             BuildCandidates(canTargetPlayer);
 
-            bool reachedWander = !_hasWanderDestination
-                || (!_agent.pathPending && _agent.remainingDistance <= 1.6f);
+            bool reachedWander;
+            if (_useNavMesh && _agent != null && _agent.isOnNavMesh)
+            {
+                reachedWander = !_hasWanderDestination
+                    || (!_agent.pathPending && _agent.remainingDistance <= 1.6f);
+            }
+            else
+            {
+                Vector3 toGoal = _wanderDestination - transform.position;
+                toGoal.y = 0f;
+                reachedWander = !_hasWanderDestination || toGoal.sqrMagnitude <= 1.8f * 1.8f;
+            }
 
             Brain.Update(deltaTime, _candidates, reachedWander, out bool requestNewWanderPoint);
-            _agent.speed = Brain.GetMoveSpeed(_speedMultiplier);
+            float moveSpeed = Brain.GetMoveSpeed(_speedMultiplier);
+            if (_useNavMesh && _agent != null && _agent.enabled)
+            {
+                _agent.speed = moveSpeed;
+            }
 
             _destinationTimer -= deltaTime;
             if (Brain.State == EvadeChaserState.Chase && Brain.HasTarget)
@@ -166,18 +218,25 @@ namespace Evade
                     && targetPlayer != null
                     && targetPlayer.PlayerTransform != null)
                 {
-                    if (_destinationTimer <= 0f)
+                    Vector3 targetPos = targetPlayer.PlayerTransform.position;
+                    if (_useNavMesh && _agent != null && _agent.isOnNavMesh)
                     {
-                        _destinationTimer = DestinationUpdateInterval;
-                        Vector3 targetPos = targetPlayer.PlayerTransform.position;
-                        if (NavMesh.SamplePosition(targetPos, out NavMeshHit targetHit, 4f, NavMesh.AllAreas))
+                        if (_destinationTimer <= 0f)
                         {
-                            _agent.SetDestination(targetHit.position);
+                            _destinationTimer = DestinationUpdateInterval;
+                            if (NavMesh.SamplePosition(targetPos, out NavMeshHit targetHit, 4f, NavMesh.AllAreas))
+                            {
+                                _agent.SetDestination(targetHit.position);
+                            }
+                            else
+                            {
+                                _agent.SetDestination(targetPos);
+                            }
                         }
-                        else
-                        {
-                            _agent.SetDestination(targetPos);
-                        }
+                    }
+                    else
+                    {
+                        SteerDirectlyToward(targetPos, moveSpeed, deltaTime);
                     }
                 }
             }
@@ -186,6 +245,11 @@ namespace Evade
                 if (requestNewWanderPoint || !_hasWanderDestination)
                 {
                     PickNewWanderDestination();
+                }
+
+                if (!_useNavMesh && _hasWanderDestination)
+                {
+                    SteerDirectlyToward(_wanderDestination, moveSpeed, deltaTime);
                 }
             }
 
@@ -261,34 +325,114 @@ namespace Evade
 
             if (MapBound.Instance != null && MapBound.Instance.spawnPos != null && MapBound.Instance.spawnPos.Count > 0)
             {
-                // Half the time pick a random map spawn landmark so chasers roam across the whole map.
+                // Often pick a random map spawn landmark so chasers roam across the whole map.
                 if (Random.value < 0.6f)
                 {
                     int idx = Random.Range(0, MapBound.Instance.spawnPos.Count);
                     Transform anchor = MapBound.Instance.spawnPos[idx];
-                    if (anchor != null && NavMesh.SamplePosition(anchor.position, out NavMeshHit spawnHit, 6f, NavMesh.AllAreas))
+                    if (anchor != null)
                     {
-                        _wanderDestination = spawnHit.position;
+                        if (_useNavMesh && _agent != null && _agent.enabled && _agent.isOnNavMesh)
+                        {
+                            if (NavMesh.SamplePosition(anchor.position, out NavMeshHit spawnHit, 6f, NavMesh.AllAreas))
+                            {
+                                _wanderDestination = spawnHit.position;
+                                _hasWanderDestination = true;
+                                _agent.SetDestination(_wanderDestination);
+                                return;
+                            }
+                        }
+                        else
+                        {
+                            _wanderDestination = ProjectToGround(anchor.position);
+                            _hasWanderDestination = true;
+                            return;
+                        }
+                    }
+                }
+            }
+
+            if (_useNavMesh && _agent != null && _agent.enabled && _agent.isOnNavMesh)
+            {
+                for (int attempt = 0; attempt < 8; attempt++)
+                {
+                    Vector3 randomOffset = Random.insideUnitSphere * 24f;
+                    randomOffset.y = 0f;
+                    Vector3 probe = transform.position + randomOffset;
+                    if (NavMesh.SamplePosition(probe, out NavMeshHit hit, 8f, NavMesh.AllAreas))
+                    {
+                        _wanderDestination = hit.position;
                         _hasWanderDestination = true;
                         _agent.SetDestination(_wanderDestination);
                         return;
                     }
                 }
             }
-
-            for (int attempt = 0; attempt < 8; attempt++)
+            else
             {
-                Vector3 randomOffset = Random.insideUnitSphere * 24f;
+                Vector3 randomOffset = Random.insideUnitSphere * 20f;
                 randomOffset.y = 0f;
-                Vector3 probe = transform.position + randomOffset;
-                if (NavMesh.SamplePosition(probe, out NavMeshHit hit, 8f, NavMesh.AllAreas))
+                _wanderDestination = ProjectToGround(transform.position + randomOffset);
+                _hasWanderDestination = true;
+            }
+        }
+
+        private void SteerDirectlyToward(Vector3 targetPosition, float moveSpeed, float deltaTime)
+        {
+            Vector3 toTarget = targetPosition - transform.position;
+            toTarget.y = 0f;
+            float distSq = toTarget.sqrMagnitude;
+            if (distSq < 0.01f || moveSpeed <= 0f)
+            {
+                return;
+            }
+
+            Vector3 dir = toTarget / Mathf.Sqrt(distSq);
+            MoveDirectStep(dir * moveSpeed, deltaTime);
+        }
+
+        private void MoveDirectStep(Vector3 horizontalVelocity, float deltaTime)
+        {
+            Vector3 step = horizontalVelocity * deltaTime;
+            step.y = 0f;
+            float stepDist = step.magnitude;
+            if (stepDist <= 0.0001f)
+            {
+                return;
+            }
+
+            Vector3 dir = step / stepDist;
+            Vector3 chestOrigin = transform.position + Vector3.up * 1.1f;
+            int mask = GetLosBlockMask();
+            if (Physics.Raycast(chestOrigin, dir, out RaycastHit wallHit, stepDist + 0.6f, mask, QueryTriggerInteraction.Ignore))
+            {
+                Vector3 slideDir = Vector3.ProjectOnPlane(dir, wallHit.normal);
+                slideDir.y = 0f;
+                if (slideDir.sqrMagnitude > 0.001f)
                 {
-                    _wanderDestination = hit.position;
-                    _hasWanderDestination = true;
-                    _agent.SetDestination(_wanderDestination);
+                    dir = slideDir.normalized;
+                    step = dir * (stepDist * 0.75f);
+                }
+                else
+                {
                     return;
                 }
             }
+
+            Vector3 nextPos = ProjectToGround(transform.position + step);
+            transform.position = nextPos;
+            transform.forward = dir;
+        }
+
+        private static Vector3 ProjectToGround(Vector3 position)
+        {
+            int mask = GetLosBlockMask();
+            if (Physics.Raycast(position + Vector3.up * 2.5f, Vector3.down, out RaycastHit groundHit, 16f, mask, QueryTriggerInteraction.Ignore))
+            {
+                return groundHit.point;
+            }
+
+            return position;
         }
 
         public static bool SampleNavMeshPoint(Vector3 origin, float maxDistance, out bool success)

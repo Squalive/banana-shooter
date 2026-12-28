@@ -61,5 +61,13 @@ namespace Evade
                 tmp.SetText(fallbackText);
             }
         }
+
+        public static void RestoreLocalization(LocalizeStringEvent localizeEvent)
+        {
+            if (localizeEvent != null && !localizeEvent.enabled)
+            {
+                localizeEvent.enabled = true;
+            }
+        }
     }
 }

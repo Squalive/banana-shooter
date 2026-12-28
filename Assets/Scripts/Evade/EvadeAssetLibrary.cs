@@ -39,7 +39,7 @@ namespace Evade
 
         public static Texture2D[] GetChaserTextures()
         {
-            if (_cachedChaserTextures != null && _cachedChaserTextures.Length > 0)
+            if (HasValidCachedEntries(_cachedChaserTextures))
             {
                 return _cachedChaserTextures;
             }
@@ -60,6 +60,24 @@ namespace Evade
                 BuildProceduralChaserTexture(3),
             };
             return _cachedChaserTextures;
+        }
+
+        private static bool HasValidCachedEntries<T>(T[] items) where T : UnityEngine.Object
+        {
+            if (items == null || items.Length == 0)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < items.Length; i++)
+            {
+                if (items[i] == null)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         public static Texture2D GetChaserTexture(int variantIndex, out string assetName)
@@ -105,7 +123,7 @@ namespace Evade
                 return _cachedAudioClips[safeIndex];
             }
 
-            if (_proceduralAudioClips == null)
+            if (!HasValidCachedEntries(_proceduralAudioClips))
             {
                 _proceduralAudioClips = new[]
                 {
@@ -130,6 +148,7 @@ namespace Evade
             const int size = 128;
             Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             tex.name = "EvadeRedVignette";
+            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
             tex.wrapMode = TextureWrapMode.Clamp;
 
             for (int y = 0; y < size; y++)
@@ -155,6 +174,7 @@ namespace Evade
             const int size = 128;
             Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             tex.name = "EvadePlaceholderVoteIcon";
+            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
             tex.wrapMode = TextureWrapMode.Clamp;
 
             Color bg = new Color(0.11f, 0.04f, 0.06f, 1f);
@@ -199,6 +219,7 @@ namespace Evade
             const int size = 64;
             Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             tex.name = $"EvadeProceduralChaser_{variant}";
+            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
             tex.wrapMode = TextureWrapMode.Clamp;
 
             Color[] palette =
@@ -263,6 +284,7 @@ namespace Evade
             }
 
             AudioClip clip = AudioClip.Create($"EvadeProceduralLoop_{variant}", sampleCount, 1, sampleRate, false);
+            clip.hideFlags = HideFlags.DontUnloadUnusedAsset;
             clip.SetData(samples, 0);
             return clip;
         }

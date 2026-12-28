@@ -23,6 +23,8 @@ namespace Evade
         private Renderer _quadRenderer;
         private Material _material;
         private AudioSource _audioSource;
+        private Light _flickerLight;
+        private float _flickerSeed;
         private Vector3 _targetPosition;
         private float _visibilityAlpha = 1f;
         private float _knockbackFlashTimer;
@@ -33,9 +35,11 @@ namespace Evade
             VariantIndex = variantIndex;
             _targetPosition = initialPosition;
             _visibilityAlpha = Mathf.Clamp01(visibilityAlpha);
+            _flickerSeed = (chaserId * 1.73f) + (variantIndex * 3.11f);
             transform.position = initialPosition;
 
             BuildBillboardQuad();
+            BuildFlickerLight();
             BuildAudioSource();
             SetVisibilityAlpha(_visibilityAlpha);
         }
@@ -104,6 +108,11 @@ namespace Evade
             {
                 _quadRenderer.enabled = effectiveAlpha > 0.01f;
             }
+
+            if (_flickerLight != null)
+            {
+                _flickerLight.enabled = effectiveAlpha > 0.01f;
+            }
         }
 
         private void Update()
@@ -117,6 +126,16 @@ namespace Evade
                     _knockbackFlashTimer = 0f;
                     ApplyEffectiveVisibility();
                 }
+            }
+
+            if (_flickerLight != null && _flickerLight.enabled)
+            {
+                float t = Time.time;
+                float pulse = 0.55f
+                    + 0.25f * Mathf.Sin((t * 11.5f) + _flickerSeed)
+                    + 0.20f * Mathf.Sin((t * 27.3f) + _flickerSeed * 2.1f);
+                float baseIntensity = CurrentState == EvadeChaserState.Chase ? 2.8f : 1.65f;
+                _flickerLight.intensity = Mathf.Max(0.25f, baseIntensity * pulse);
             }
         }
 
@@ -145,6 +164,12 @@ namespace Evade
 
         private void OnDestroy()
         {
+            if (_audioSource != null)
+            {
+                _audioSource.Stop();
+                _audioSource.clip = null;
+            }
+
             if (_material != null)
             {
                 Destroy(_material);
@@ -171,31 +196,84 @@ namespace Evade
 
             Texture2D texture = EvadeAssetLibrary.GetChaserTexture(VariantIndex, out _);
             Shader shader = Shader.Find("Sprites/Default");
+            bool isUrpUnlit = false;
             if (shader == null)
             {
                 shader = Shader.Find("Universal Render Pipeline/Unlit");
+                isUrpUnlit = shader != null;
             }
 
             if (shader == null)
             {
-                shader = Shader.Find("Unlit/Transparent");
+                shader = Shader.Find("UI/Default");
             }
 
-            _material = new Material(shader);
-            _material.mainTexture = texture;
-            if (_material.HasProperty("_BaseMap"))
+            if (shader != null)
             {
-                _material.SetTexture("_BaseMap", texture);
+                _material = new Material(shader);
+                _material.mainTexture = texture;
+                if (_material.HasProperty("_BaseMap"))
+                {
+                    _material.SetTexture("_BaseMap", texture);
+                }
+
+                if (isUrpUnlit)
+                {
+                    // Configure URP 12.1 Unlit for proper alpha transparency without opaque black cutouts.
+                    if (_material.HasProperty("_Surface"))
+                    {
+                        _material.SetFloat("_Surface", 1f);
+                    }
+
+                    if (_material.HasProperty("_Blend"))
+                    {
+                        _material.SetFloat("_Blend", 0f);
+                    }
+
+                    if (_material.HasProperty("_SrcBlend"))
+                    {
+                        _material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                    }
+
+                    if (_material.HasProperty("_DstBlend"))
+                    {
+                        _material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                    }
+
+                    if (_material.HasProperty("_ZWrite"))
+                    {
+                        _material.SetFloat("_ZWrite", 0f);
+                    }
+
+                    if (_material.HasProperty("_Cull"))
+                    {
+                        _material.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Off);
+                    }
+
+                    _material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                    _material.SetOverrideTag("RenderType", "Transparent");
+                    _material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                }
+
+                _quadRenderer.sharedMaterial = _material;
             }
 
-            if (_material.HasProperty("_Surface"))
-            {
-                _material.SetFloat("_Surface", 1f);
-            }
-
-            _quadRenderer.sharedMaterial = _material;
             _quadRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             _quadRenderer.receiveShadows = false;
+        }
+
+        private void BuildFlickerLight()
+        {
+            GameObject lightGo = new GameObject("ChaserFlickerLight");
+            lightGo.transform.SetParent(transform, false);
+            lightGo.transform.localPosition = new Vector3(0f, BillboardHeightOffset, 0f);
+
+            _flickerLight = lightGo.AddComponent<Light>();
+            _flickerLight.type = LightType.Point;
+            _flickerLight.color = new Color(1f, 0.24f, 0.16f, 1f);
+            _flickerLight.range = 8.5f;
+            _flickerLight.intensity = 1.65f;
+            _flickerLight.shadows = LightShadows.None;
         }
 
         private void BuildAudioSource()
@@ -212,9 +290,16 @@ namespace Evade
             _audioSource.clip = clip;
             _audioSource.loop = true;
             _audioSource.spatialBlend = 1f;
-            _audioSource.rolloffMode = AudioRolloffMode.Logarithmic;
             _audioSource.minDistance = 4f;
             _audioSource.maxDistance = 42f;
+            // Custom curve decays smoothly to true 0.0 at maxDistance so distant chasers don't drone across the map.
+            _audioSource.rolloffMode = AudioRolloffMode.Custom;
+            _audioSource.SetCustomCurve(AudioSourceCurveType.CustomRolloff, new AnimationCurve(
+                new Keyframe(0f, 1f),
+                new Keyframe(0.12f, 0.85f),
+                new Keyframe(0.35f, 0.38f),
+                new Keyframe(0.68f, 0.12f),
+                new Keyframe(1f, 0f)));
             _audioSource.volume = 0.95f;
             _audioSource.dopplerLevel = 0.35f;
             _audioSource.playOnAwake = false;

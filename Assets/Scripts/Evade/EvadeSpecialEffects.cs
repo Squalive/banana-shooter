@@ -99,8 +99,35 @@ namespace Evade
 #endif
         }
 
+        public void UpdateDarknessFlicker(float timeSeconds)
+        {
+#if !UNITY_SERVER
+            if (_appliedType != EvadeSpecialRoundType.Darkness || _dimmedLights.Count == 0)
+            {
+                return;
+            }
+
+            for (int i = 0; i < _dimmedLights.Count; i++)
+            {
+                Light l = _dimmedLights[i].light;
+                if (l == null)
+                {
+                    continue;
+                }
+
+                float wave = 0.72f + 0.28f * Mathf.Sin(timeSeconds * (6.5f + (i % 5) * 2.1f) + i * 1.7f);
+                l.intensity = _dimmedLights[i].originalIntensity * 0.12f * wave;
+            }
+#endif
+        }
+
         public void RestoreAll()
         {
+            if (!_capturedBaseline && _dimmedLights.Count == 0 && _flashlightObject == null && _appliedType == EvadeSpecialRoundType.None)
+            {
+                return;
+            }
+
             if (_capturedBaseline)
             {
                 Physics.gravity = _origGravity;
@@ -113,6 +140,7 @@ namespace Evade
                 RenderSettings.ambientLight = _origAmbientLight;
                 RenderSettings.ambientIntensity = _origAmbientIntensity;
 #endif
+                _capturedBaseline = false;
             }
 
             for (int i = 0; i < _dimmedLights.Count; i++)
@@ -169,7 +197,7 @@ namespace Evade
             for (int i = 0; i < sceneLights.Length; i++)
             {
                 Light l = sceneLights[i];
-                if (l == null || l.gameObject == _flashlightObject)
+                if (l == null || l.gameObject == _flashlightObject || l.GetComponentInParent<EvadeChaserVisual>() != null)
                 {
                     continue;
                 }

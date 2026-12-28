@@ -93,11 +93,20 @@ namespace Evade
             }
         }
 
+        public void SetHudVisible(bool visible)
+        {
+            if (_canvas != null && _canvas.enabled != visible)
+            {
+                _canvas.enabled = visible;
+            }
+        }
+
         private void BuildUI()
         {
             _canvas = gameObject.AddComponent<Canvas>();
             _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            _canvas.sortingOrder = 50;
+            // Keep below pause, scoreboard, and loading screen overlays.
+            _canvas.sortingOrder = 5;
 
             CanvasScaler scaler = gameObject.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -148,6 +157,8 @@ namespace Evade
             tmp.fontSize = fontSize;
             tmp.alignment = alignment;
             tmp.color = Color.white;
+            tmp.outlineWidth = 0.18f;
+            tmp.outlineColor = new Color32(0, 0, 0, 210);
             tmp.raycastTarget = false;
             tmp.enableWordWrapping = true;
             tmp.fontStyle = FontStyles.Bold;
