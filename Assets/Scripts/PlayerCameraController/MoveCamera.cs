@@ -26,6 +26,10 @@ namespace PlayerCameraController
         #endregion
         private float _desiredTilt;
         public Vector3 vaultOffset;
+        public Vector3 evadeCameraOffset;
+        public float evadeCameraRoll;
+        public float evadeCameraPositionBlend;
+        public Vector3 evadeWorldCameraPosition;
 
         private float _tilt;
 
@@ -43,11 +47,32 @@ namespace PlayerCameraController
             gameObject.SetActive(false);
         }
 
+        private void OnDisable()
+        {
+            ResetEvadeCameraOverrides();
+        }
+
+        public void ResetEvadeCameraOverrides()
+        {
+            evadeCameraOffset = Vector3.zero;
+            evadeCameraRoll = 0f;
+            evadeCameraPositionBlend = 0f;
+            evadeWorldCameraPosition = Vector3.zero;
+        }
+
 
         private void LateUpdate()
         {
             UpdateBob();
-            _transform.position = player.position + _bobOffset + vaultOffset;
+            Vector3 basePosition = player.position + _bobOffset + vaultOffset + evadeCameraOffset;
+            if (evadeCameraPositionBlend > 0.001f)
+            {
+                _transform.position = Vector3.Lerp(basePosition, evadeWorldCameraPosition, Mathf.Clamp01(evadeCameraPositionBlend));
+            }
+            else
+            {
+                _transform.position = basePosition;
+            }
 
             if (PlayerMovement.Instance && PlayerMovement.Instance.IsWallRunning())
             {
@@ -69,7 +94,7 @@ namespace PlayerCameraController
 
             _rot = player.rotation.eulerAngles;
 
-            _rot.z = _tilt;
+            _rot.z = _tilt + evadeCameraRoll;
             _transform.rotation = Quaternion.Euler(_rot);
 
             vaultOffset = Vector3.Slerp(vaultOffset, Vector3.zero, Time.deltaTime * 7f);
@@ -92,6 +117,7 @@ namespace PlayerCameraController
 
         public void DeInitialize()
         {
+            ResetEvadeCameraOverrides();
             if (playerState && playerState.model)
             {
                 playerState.model.SetActive(true);
@@ -113,6 +139,7 @@ namespace PlayerCameraController
 
         public void SetPlayer(PlayerState ps)
         {
+            ResetEvadeCameraOverrides();
             if (playerState && playerState.model)
             {
                 playerState.model.SetActive(true);

@@ -113,15 +113,21 @@ static class EvadeTests
             $"base wander speed {EvadeChaserBrain.BaseWanderSpeed} should be 9.5f");
         Assert(EvadeChaserBrain.BaseWanderSpeed < EvadeChaserBrain.BaseChaseSpeed,
             "wander speed must be slower than chase speed");
-        Assert(Math.Abs(EvadeChaserBrain.MaxClimbHeight - 3.5f) < 0.001f,
-            $"MaxClimbHeight {EvadeChaserBrain.MaxClimbHeight} should be 3.5f");
+        Assert(Math.Abs(EvadeChaserBrain.ClimbSpeedRatio - 0.75f) < 0.001f
+            && Math.Abs(EvadeChaserBrain.GetClimbVerticalSpeed(EvadeChaserBrain.BaseChaseSpeed) - 11.85f) < 0.001f,
+            "climb vertical speed must be 0.75x chase speed (11.85 m/s at base 15.8)");
+        Assert(EvadeChaserBrain.ClimbMaxDurationSeconds >= 15.0f
+            && EvadeChaserBrain.ClimbMaxHorizontalTriggerRange >= 55.0f,
+            "tall climb duration and horizontal trigger range must allow scaling high walls");
         Assert(Math.Abs(EvadeChaserBrain.SightRange - 55f) < 0.001f
             && Math.Abs(EvadeChaserBrain.CloseSenseRange - 12f) < 0.001f
             && Math.Abs(EvadeChaserBrain.LoseTargetRange - 75f) < 0.001f
             && Math.Abs(EvadeChaserBrain.TargetMemorySeconds - 7f) < 0.001f,
             "aggro sight/close-sense/lose-target/memory constants must match aggressive tuning");
-        Assert(Math.Abs(EvadeChaserBrain.ContactDownRadius - 2.25f) < 0.001f,
-            "contact down radius should match enlarged 4.5m nextbot billboard");
+        Assert(Math.Abs(EvadeChaserBrain.ContactDownRadius - 1.05f) < 0.001f
+            && Math.Abs(EvadeChaserBrain.ContactDownMaxAboveY - 2.6f) < 0.001f
+            && Math.Abs(EvadeChaserBrain.ContactDownMaxBelowY - 1.2f) < 0.001f,
+            "contact bounds must be a small player-sized pill in the center of the billboard");
 
         // 3. Wander until spotting someone (LOS or close sense), then chase; lose target after memory expires.
         var brain = new EvadeChaserBrain();
@@ -796,21 +802,24 @@ static class EvadeTests
         Assert(winners.Count == 2 && winners[0] == 3 && winners[1] == 2,
             "timer survival must award win only to surviving players ordered by fewest downs");
 
-        // 9. Taller vertical contact bounds (fair for 4.5m nextbot without hitting through floors 5m above)
-        Assert(EvadeChaserBrain.IsWithinContactBounds(0f, 0f, 0f, 1.8f, 0f, 0f),
-            "player within 2.25m horizontal radius on same floor must be caught");
-        Assert(EvadeChaserBrain.IsWithinContactBounds(0f, 0f, 0f, 1.0f, 3.2f, 0f),
-            "player touching upper body of 4.5m nextbot billboard must be caught");
-        Assert(EvadeChaserBrain.IsWithinContactBounds(0f, 0f, 0f, 1.0f, -1.2f, 0f),
-            "player slightly lower on stairs/ramp must be caught");
-        Assert(!EvadeChaserBrain.IsWithinContactBounds(0f, 0f, 0f, 0.5f, 5.0f, 0f),
-            "player 5m above chaser through a floor/ceiling must NOT be caught");
-        Assert(!EvadeChaserBrain.IsWithinContactBounds(0f, 0f, 0f, 2.6f, 0f, 0f),
-            "player beyond 2.25m horizontal radius must NOT be caught");
+        // 9. Small player-sized pill contact bounds (1.05m horizontal radius, [-1.2, +2.6] vertical window)
+        // Standing player on same floor: chaser floor pivot y=0, player capsule center y=1.50
+        Assert(EvadeChaserBrain.IsWithinContactBounds(0f, 0f, 0f, 0.95f, 1.50f, 0f),
+            "standing player directly against bot core (r=0.95m, dy=+1.50m) must be caught");
+        Assert(EvadeChaserBrain.IsWithinContactBounds(0f, 0f, 0f, 0.85f, 1.05f, 0f),
+            "crouching player directly against bot core (r=0.85m, dy=+1.05m) must be caught");
+        Assert(EvadeChaserBrain.IsWithinContactBounds(0f, 0f, 0f, 0.8f, -1.1f, 0f),
+            "player slightly lower on stairs/ramp (dy=-1.1m) must be caught");
+        Assert(!EvadeChaserBrain.IsWithinContactBounds(0f, 0f, 0f, 1.5f, 1.50f, 0f),
+            "player near outer edge of 4.5m billboard (r=1.5m > 1.05m) must NOT be caught");
+        Assert(!EvadeChaserBrain.IsWithinContactBounds(0f, 0f, 0f, 0.4f, 3.0f, 0f),
+            "player jumping over bot's head (dy=+3.0m > +2.6m) must reliably NOT be caught");
+        Assert(!EvadeChaserBrain.IsWithinContactBounds(0f, 0f, 0f, 0.4f, -1.4f, 0f),
+            "player below vertical window (dy=-1.4m < -1.2m) must NOT be caught");
         Assert(!EvadeChaserBrain.IsWithinContactBounds(float.NaN, 0f, 0f, 0f, 0f, 0f),
             "NaN contact coordinates must safely return false");
 
-        // 10. Ledge-climbing / jumping trigger, displacement, and exit math
+        // 10. Unlimited-height wall climbing at 0.75x chase speed + ceiling/mall roof protection
         Assert(!EvadeChaserBrain.ShouldStartClimbOrJump(
             isChasing: false, isAlreadyClimbing: false, climbCooldownRemaining: 0f,
             heightDeltaY: 3.5f, horizontalDistance: 4f, navPathBlockedOrPartial: true,
@@ -821,6 +830,11 @@ static class EvadeTests
             heightDeltaY: 3.5f, horizontalDistance: 4f, navPathBlockedOrPartial: true,
             isStuckWhileChasing: true, obstacleAhead: true),
             "chaser on climb cooldown must wait before climbing again");
+        Assert(!EvadeChaserBrain.ShouldStartClimbOrJump(
+            isChasing: true, isAlreadyClimbing: false, climbCooldownRemaining: 0f,
+            heightDeltaY: 8.0f, horizontalDistance: 5f, navPathBlockedOrPartial: true,
+            isStuckWhileChasing: true, obstacleAhead: true, targetIsAirborne: false, ceilingBlocked: true),
+            "ceiling/roof overhead must prevent starting a climb");
         Assert(!EvadeChaserBrain.ShouldStartClimbOrJump(
             isChasing: true, isAlreadyClimbing: false, climbCooldownRemaining: 0f,
             heightDeltaY: 0.4f, horizontalDistance: 8f, navPathBlockedOrPartial: false,
@@ -844,32 +858,36 @@ static class EvadeTests
 
         Assert(EvadeChaserBrain.ShouldStartClimbOrJump(
             isChasing: true, isAlreadyClimbing: false, climbCooldownRemaining: 0f,
-            heightDeltaY: 3.5f, horizontalDistance: 6f, navPathBlockedOrPartial: true,
-            isStuckWhileChasing: false, obstacleAhead: true),
-            "target at exact MaxClimbHeight (3.5m) crate/low wall must still be climbable");
-        Assert(!EvadeChaserBrain.ShouldStartClimbOrJump(
-            isChasing: true, isAlreadyClimbing: false, climbCooldownRemaining: 0f,
-            heightDeltaY: 3.6f, horizontalDistance: 4f, navPathBlockedOrPartial: true,
-            isStuckWhileChasing: true, obstacleAhead: true),
-            "target above MaxClimbHeight (3.5m) must NOT trigger climb (use ramps/stairs instead)");
-        Assert(!EvadeChaserBrain.ShouldStartClimbOrJump(
-            isChasing: true, isAlreadyClimbing: false, climbCooldownRemaining: 0f,
             heightDeltaY: 7.0f, horizontalDistance: 5f, navPathBlockedOrPartial: true,
-            isStuckWhileChasing: true, obstacleAhead: true),
-            "full second-floor height (7.0m) must NOT allow scaling a full building wall");
+            isStuckWhileChasing: false, obstacleAhead: true),
+            "second-floor height (7.0m) must now be climbable");
+        Assert(EvadeChaserBrain.ShouldStartClimbOrJump(
+            isChasing: true, isAlreadyClimbing: false, climbCooldownRemaining: 0f,
+            heightDeltaY: 24.0f, horizontalDistance: 42f, navPathBlockedOrPartial: true,
+            isStuckWhileChasing: false, obstacleAhead: true),
+            "tall 24m tower/wall at 42m horizontal distance must be climbable (no 3.5m or 28m cap)");
 
-        // Wall climb prioritizes vertical rise while pressing obstacleAhead, then surges horizontally over the lip
+        // Climb vertical speed is exactly 0.75x current chase speed (11.85 m/s at base 15.8, scaling with FasterBots)
         EvadeChaserBrain.ComputeClimbDisplacement(
-            0f, 0f, 0f, 5f, 3.2f, 0f,
+            0f, 0f, 0f, 5f, 12.0f, 0f,
             EvadeChaserBrain.BaseChaseSpeed, 1f, obstacleAhead: true, elapsedClimbSeconds: 0.1f, deltaTime: 0.1f,
             out float wallMoveX, out float wallMoveY, out float wallMoveZ);
-        Assert(wallMoveY > 1.0f && wallMoveX > 0f && Math.Abs(wallMoveZ) < 0.001f,
-            $"climbing wall face should rise quickly with jump boost: ({wallMoveX}, {wallMoveY}, {wallMoveZ})");
+        Assert(Math.Abs(wallMoveY - (15.8f * 0.75f * 0.1f)) < 0.001f && wallMoveX > 0f && Math.Abs(wallMoveZ) < 0.001f,
+            $"base climb rate must be exact 0.75x chase speed (1.185m in 0.1s), got ({wallMoveX}, {wallMoveY}, {wallMoveZ})");
+
+        float fasterChaseSpeed = EvadeChaserBrain.BaseChaseSpeed * EvadeSpecialRounds.GetConfig(EvadeSpecialRoundType.FasterBots).ChaserSpeedMultiplier;
+        EvadeChaserBrain.ComputeClimbDisplacement(
+            0f, 0f, 0f, 5f, 12.0f, 0f,
+            fasterChaseSpeed, EvadeSpecialRounds.GetConfig(EvadeSpecialRoundType.FasterBots).ChaserSpeedMultiplier,
+            obstacleAhead: true, elapsedClimbSeconds: 0.5f, deltaTime: 0.1f,
+            out _, out float fasterWallMoveY, out _);
+        Assert(Math.Abs(fasterWallMoveY - (fasterChaseSpeed * 0.75f * 0.1f)) < 0.001f && fasterWallMoveY > wallMoveY,
+            $"FasterBots climb speed must scale automatically to 0.75x boosted chase speed, got {fasterWallMoveY}");
 
         EvadeChaserBrain.ComputeClimbDisplacement(
-            0f, 3.3f, 0f, 5f, 3.2f, 0f,
-            EvadeChaserBrain.BaseChaseSpeed, 1f, obstacleAhead: false, elapsedClimbSeconds: 0.5f, deltaTime: 0.1f,
-            out float topMoveX, out float topMoveY, out _);
+            0f, 7.2f, 0f, 5f, 8.5f, 0f,
+            EvadeChaserBrain.BaseChaseSpeed, 1f, obstacleAhead: false, elapsedClimbSeconds: 0.8f, deltaTime: 0.1f,
+            out float topMoveX, out _, out _);
         Assert(topMoveX > wallMoveX * 1.8f,
             $"after clearing ledge lip, horizontal surge ({topMoveX}) must exceed wall-hug horizontal step ({wallMoveX})");
 
@@ -879,20 +897,91 @@ static class EvadeTests
             out float nanX, out float nanY, out float nanZ);
         Assert(nanX == 0f && nanY == 0f && nanZ == 0f, "NaN deltaTime must produce zero climb displacement");
 
-        Assert(!EvadeChaserBrain.ShouldFinishClimb(0.1f, 2.5f, 3.0f, obstacleAhead: false, ceilingBlocked: false, hasWalkableSurfaceBelow: true, climbStartY: 0f),
-            "climb must not exit before ClimbMinDurationSeconds unless ceiling-blocked or at MaxClimbHeight");
-        Assert(EvadeChaserBrain.ShouldFinishClimb(0.1f, 1.0f, 3.0f, obstacleAhead: true, ceilingBlocked: true, hasWalkableSurfaceBelow: false, climbStartY: 0f),
+        Assert(!EvadeChaserBrain.ShouldFinishClimb(0.1f, 2.5f, 3.0f, obstacleAhead: false, ceilingBlocked: false, hasWalkableSurfaceBelow: true),
+            "climb must not exit before ClimbMinDurationSeconds unless ceiling-blocked");
+        Assert(EvadeChaserBrain.ShouldFinishClimb(0.1f, 1.0f, 12.0f, obstacleAhead: true, ceilingBlocked: true, hasWalkableSurfaceBelow: false),
             "solid ceiling overhead must end climb immediately");
-        Assert(EvadeChaserBrain.ShouldFinishClimb(0.15f, 3.5f, 7.0f, obstacleAhead: true, ceilingBlocked: false, hasWalkableSurfaceBelow: false, climbStartY: 0f),
-            "active climb must abort immediately once chaser rises MaxClimbHeight (3.5m) above climbStartY");
-        Assert(EvadeChaserBrain.ShouldFinishClimb(0.4f, 10.6f, 14.0f, obstacleAhead: true, ceilingBlocked: false, hasWalkableSurfaceBelow: false, climbStartY: 7.0f),
-            "active climb starting on upper floor (y=7.0) must abort once rising 3.5m to y=10.5+");
-        Assert(!EvadeChaserBrain.ShouldFinishClimb(0.4f, 9.8f, 10.2f, obstacleAhead: true, ceilingBlocked: false, hasWalkableSurfaceBelow: false, climbStartY: 7.0f),
-            "climb still below MaxClimbHeight (2.8m rise) against crate face should continue");
-        Assert(EvadeChaserBrain.ShouldFinishClimb(0.6f, 3.1f, 3.2f, obstacleAhead: false, ceilingBlocked: false, hasWalkableSurfaceBelow: true, climbStartY: 0f),
-            "reaching target height on walkable surface must finish climb cleanly");
-        Assert(EvadeChaserBrain.ShouldFinishClimb(EvadeChaserBrain.ClimbMaxDurationSeconds + 0.1f, 1.0f, 3.0f, obstacleAhead: true, ceilingBlocked: false, hasWalkableSurfaceBelow: false, climbStartY: 0f),
-            "exceeding max climb duration must end climb");
+        Assert(!EvadeChaserBrain.ShouldFinishClimb(4.0f, 8.0f, 20.0f, obstacleAhead: true, ceilingBlocked: false, hasWalkableSurfaceBelow: false),
+            "tall climb past 3.2s and 3.5m height must keep climbing smoothly");
+        Assert(EvadeChaserBrain.ShouldFinishClimb(0.8f, 7.05f, 8.50f, obstacleAhead: false, ceilingBlocked: false, hasWalkableSurfaceBelow: true),
+            "clearing onto upper floor (y=7.05) for standing player (center y=8.50) must finish climb cleanly");
+        Assert(EvadeChaserBrain.ShouldFinishClimb(EvadeChaserBrain.ClimbMaxDurationSeconds + 0.1f, 1.0f, 300f, obstacleAhead: true, ceilingBlocked: false, hasWalkableSurfaceBelow: false),
+            "exceeding safety max climb duration must end climb");
+
+        // Sealed mall ceiling clamp keeps chasers inside EvadeMall (atrium 16m ceiling, perimeter 14m ceiling)
+        Assert(Math.Abs(EvadeMallLayout.GetInteriorCeilingY(0f, 0f) - EvadeMallLayout.AtriumCeilingY) < 0.001f,
+            "atrium center must report AtriumCeilingY (16m)");
+        Assert(Math.Abs(EvadeMallLayout.GetInteriorCeilingY(40f, 15f) - EvadeMallLayout.PerimeterCeilingY) < 0.001f,
+            "storefront/corridor perimeter must report PerimeterCeilingY (14m)");
+        float clampedMallY = EvadeChaserBrain.ClampToInteriorCeiling(15.0f, EvadeMallLayout.GetMaxChaserPivotY(40f, 15f), out bool hitMallCeil);
+        Assert(hitMallCeil && clampedMallY < EvadeMallLayout.PerimeterCeilingY,
+            "sealed mall ceiling clamp must stop chasers before reaching the roof");
+        float unclampedMallY = EvadeChaserBrain.ClampToInteriorCeiling(7.0f, EvadeMallLayout.GetMaxChaserPivotY(0f, 0f), out bool hitAtriumMid);
+        Assert(!hitAtriumMid && Math.Abs(unclampedMallY - 7.0f) < 0.001f,
+            "climbing to upper mezzanine (y=7.0) inside mall must not be blocked by ceiling clamp");
+
+        // 13. Downed / Carry / Revive procedural pose math, smooth 0.25s blends, and local camera offsets
+        Assert(EvadePlayerPoseMath.ResolveTargetPose(EvadeSurvivalStatus.Standing, 0, 0) == EvadePlayerVisualPose.Standing,
+            "normal standing player must resolve to Standing pose");
+        Assert(EvadePlayerPoseMath.ResolveTargetPose(EvadeSurvivalStatus.Downed, 0, 0) == EvadePlayerVisualPose.DownedProne,
+            "uncarried downed player must resolve to DownedProne");
+        Assert(EvadePlayerPoseMath.ResolveTargetPose(EvadeSurvivalStatus.Downed, 2, 0) == EvadePlayerVisualPose.CarriedShoulder,
+            "carried downed player must resolve to CarriedShoulder");
+        Assert(EvadePlayerPoseMath.ResolveTargetPose(EvadeSurvivalStatus.Standing, 0, 1) == EvadePlayerVisualPose.RevivingKneel,
+            "standing reviver holding E must resolve to RevivingKneel");
+        Assert(EvadePlayerPoseMath.ResolveTargetPose(EvadeSurvivalStatus.Eliminated, 2, 1) == EvadePlayerVisualPose.Standing,
+            "eliminated player must resolve cleanly back to Standing");
+
+        var blend = new EvadePoseBlendState();
+        Assert(!blend.HasAnyActiveWeight, "fresh pose blend must start with zero weights");
+        blend.Step(EvadePlayerVisualPose.DownedProne, false, 3.0f, 0.125f);
+        Assert(blend.ProneWeight > 0.45f && blend.ProneWeight < 0.55f,
+            $"prone weight halfway through 0.25s blend should be ~0.5, got {blend.ProneWeight}");
+        blend.Step(EvadePlayerVisualPose.DownedProne, false, 3.0f, 0.15f);
+        Assert(Math.Abs(blend.ProneWeight - 1f) < 0.001f && blend.CrawlAmplitude > 0.5f && blend.CrawlPhase > 0f,
+            "moving downed player must reach full prone weight and active crawl cycle");
+
+        EvadePlayerPoseMath.ComputeLocalCameraPose(blend, headWorldY: 2.67f, floorWorldY: 0f,
+            out float downedCamOffsetY, out float downedCamRoll, out float downedCarryBlend);
+        float effectiveDownedEyeY = 2.67f + downedCamOffsetY;
+        Assert(effectiveDownedEyeY >= 0.48f && effectiveDownedEyeY <= 0.58f && downedCamRoll > 4.5f && downedCarryBlend == 0f,
+            $"downed camera must drop near 0.5m above floor with roll tilt (got eyeY={effectiveDownedEyeY}, roll={downedCamRoll})");
+
+        // Crouched player getting downed still lands at ~0.50m above floor without clipping underneath
+        float crouchedDownOffset = EvadePlayerPoseMath.ComputeDownedCameraOffsetY(headWorldY: 1.87f, floorWorldY: 0f);
+        Assert(Math.Abs((1.87f + crouchedDownOffset) - EvadePlayerPoseMath.DownedCameraEyeHeightAboveFloor) < 0.01f,
+            $"crouched downed camera must also land at 0.50m above floor, got {1.87f + crouchedDownOffset}");
+
+        EvadeProceduralBonePose pronePoseA = EvadePlayerPoseMath.ComputeBonePose(blend);
+        Assert(Math.Abs(pronePoseA.ModelLocalEuler.X - EvadePlayerPoseMath.PronePitchDegrees) < 0.1f,
+            "prone model root must pitch forward face-down (~82 deg)");
+        blend.Step(EvadePlayerVisualPose.DownedProne, false, 3.0f, 0.2f);
+        EvadeProceduralBonePose pronePoseB = EvadePlayerPoseMath.ComputeBonePose(blend);
+        Assert(Math.Abs(pronePoseB.UpperArmLEuler.X - pronePoseA.UpperArmLEuler.X) > 2f,
+            "crawling downed player must animate arms continuously as CrawlPhase advances");
+
+        // Transition to CarriedShoulder -> blends CarryWeight to 1 and ProneWeight to 0 over 0.25s
+        blend.Step(EvadePlayerVisualPose.CarriedShoulder, false, 0f, 0.30f);
+        Assert(Math.Abs(blend.CarryWeight - 1f) < 0.001f && blend.ProneWeight == 0f,
+            "picking up downed player must smoothly blend into CarriedShoulder");
+        EvadePlayerPoseMath.ComputeLocalCameraPose(blend, 2.67f, 0f, out _, out float carriedRoll, out float carriedBlend);
+        Assert(Math.Abs(carriedBlend - 1f) < 0.001f && carriedRoll < -5f,
+            $"carried camera must blend fully to carrier shoulder view with subtle roll, got blend={carriedBlend}, roll={carriedRoll}");
+
+        // Reviver kneel + clean blend back out to Standing
+        blend.ResetImmediate();
+        Assert(!blend.HasAnyActiveWeight, "ResetImmediate must zero all pose weights");
+        blend.Step(EvadePlayerVisualPose.RevivingKneel, false, 0f, 0.30f);
+        Assert(Math.Abs(blend.ReviveWeight - 1f) < 0.001f, "holding E must blend reviver into kneeling pose");
+        EvadeProceduralBonePose revivePose = EvadePlayerPoseMath.ComputeBonePose(blend);
+        Assert(revivePose.ModelLocalOffset.Y < -0.4f && revivePose.SpineEuler.X > 20f && revivePose.LowerLegREuler.X > 50f,
+            "reviver kneel must lower body, lean torso forward, and bend knees");
+        EvadePlayerPoseMath.ComputeLocalCameraPose(blend, 2.67f, 0f, out float reviveCamDrop, out _, out _);
+        Assert(reviveCamDrop < -0.5f, "local reviver camera must dip when kneeling to revive");
+        blend.Step(EvadePlayerVisualPose.Standing, false, 0f, 0.30f);
+        Assert(!blend.HasAnyActiveWeight, "releasing E / completing revive must smoothly blend all weights back to zero");
+        blend.Step(EvadePlayerVisualPose.DownedProne, false, float.NaN, float.NaN);
+        Assert(!blend.HasAnyActiveWeight, "NaN deltaTime/speed must not corrupt pose blend state");
 
         // 11. Airborne target tracking (no stall when player jumps/bhops/grapples midair; no climbing empty air from afar)
         Assert(!EvadeChaserBrain.ShouldStartClimbOrJump(
@@ -985,9 +1074,9 @@ static class EvadeTests
         Assert(chaserServerSrc.Contains("BeginClimb")
             && chaserServerSrc.Contains("TickClimbStep")
             && chaserServerSrc.Contains("FinishClimb")
-            && chaserServerSrc.Contains("_climbStartY")
-            && chaserServerSrc.Contains("EvadeChaserBrain.MaxClimbHeight")
-            && chaserServerSrc.Contains("abortedAtHeightCap")
+            && chaserServerSrc.Contains("IsClimbBlockedByCeilingOrRoof")
+            && chaserServerSrc.Contains("EvadeMallLayout.GetMaxChaserPivotY")
+            && chaserServerSrc.Contains("abortedAtCeiling")
             && chaserServerSrc.Contains("BeginLedgeDrop")
             && chaserServerSrc.Contains("TickDropStep")
             && chaserServerSrc.Contains("FinishLedgeDrop")
@@ -995,7 +1084,32 @@ static class EvadeTests
             && chaserServerSrc.Contains("IsTargetAirborne")
             && chaserServerSrc.Contains("TryReattachNavMeshAtCurrentElevation")
             && chaserServerSrc.Contains("EvadeChaserBrain.IsWithinContactBounds"),
-            "EvadeChaserServer must support height-capped vertical climb, direct ledge drop-off, airborne target tracking, and updated contact bounds");
+            "EvadeChaserServer must support uncapped vertical climb with sealed-mall ceiling guards, ledge drop-off, airborne tracking, and tight pill contact bounds");
+        Assert(!chaserVisualSrc.Contains("Collider"),
+            "EvadeChaserVisual billboard must have zero colliders/triggers so catch zone stays the small center pill");
+
+        string poseCtrlSrc = File.ReadAllText(Path.Combine(evadeDir, "EvadePlayerPoseController.cs"));
+        string overlayUiSrc = File.ReadAllText(Path.Combine(evadeDir, "EvadeOverlayUI.cs"));
+        string moveCameraSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "PlayerCameraController", "MoveCamera.cs"));
+        Assert(poseCtrlSrc.Contains("[DefaultExecutionOrder(250)]")
+            && poseCtrlSrc.Contains("UpdateLocalFirstPersonCamera")
+            && poseCtrlSrc.Contains("UpdateRemotePlayerModels")
+            && poseCtrlSrc.Contains("ResetAllImmediate"),
+            "EvadePlayerPoseController must drive local camera + remote model/bone poses cleanly");
+        Assert(moveCameraSrc.Contains("evadeCameraOffset")
+            && moveCameraSrc.Contains("evadeCameraRoll")
+            && moveCameraSrc.Contains("evadeCameraPositionBlend")
+            && moveCameraSrc.Contains("ResetEvadeCameraOverrides"),
+            "MoveCamera must support and reset Evade camera offset/roll/shoulder overrides");
+        Assert(overlayUiSrc.Contains("SetReviveProgress")
+            && overlayUiSrc.Contains("FillMethod.Radial360")
+            && overlayUiSrc.Contains("ReviveBarFill"),
+            "EvadeOverlayUI must render a visible revive progress ring/bar");
+        Assert(networkingSrc.Contains("state.RevivingTargetId")
+            && evadeModeSrc.Contains("status.RevivingTargetId")
+            && evadeModeSrc.Contains("UpdateReviveProgressHud")
+            && evadeModeSrc.Contains("_poseController"),
+            "EvadeNetworking and EvadeMode must sync RevivingTargetId and drive pose controller + revive progress HUD");
         Assert(chaserVisualSrc.Contains("BillboardSize = 4.5f")
             && chaserVisualSrc.Contains("BillboardHeightOffset = 2.45f")
             && chaserVisualSrc.Contains("source.priority = 0;")

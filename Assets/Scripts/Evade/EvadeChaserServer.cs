@@ -4,6 +4,7 @@ using Multiplayer.Entity.Interface;
 using Multiplayer.Entity.Server;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.SceneManagement;
 
 namespace Evade
 {
@@ -34,11 +35,11 @@ namespace Evade
 
         private NavMeshAgent _agent;
         private bool _mapHasNavMesh;
+        private bool _isSealedMallScene;
         private bool _useNavMesh;
         private bool _isClimbing;
         private bool _isDropping;
         private float _climbElapsed;
-        private float _climbStartY;
         private float _dropElapsed;
         private float _dropVelocityY;
         private float _climbCooldown;
@@ -77,6 +78,7 @@ namespace Evade
             Vector3 startPos = foundNavMesh ? hit.position : ProjectToGround(spawnPosition);
             transform.position = startPos;
             _mapHasNavMesh = foundNavMesh;
+            _isSealedMallScene = SceneManager.GetActiveScene().name == EvadeMallLayout.SceneName;
 
             if (foundNavMesh)
             {
@@ -104,7 +106,6 @@ namespace Evade
             _isClimbing = false;
             _isDropping = false;
             _climbElapsed = 0f;
-            _climbStartY = startPos.y;
             _dropElapsed = 0f;
             _dropVelocityY = 0f;
             _climbCooldown = 0f;
@@ -280,6 +281,7 @@ namespace Evade
                             || (!_agent.pathPending && (_agent.pathStatus != NavMeshPathStatus.PathComplete || !_agent.hasPath));
                         bool obstacleAhead = HasObstacleAhead(targetPos, out _);
                         bool targetIsAirborne = IsTargetAirborne(targetPos);
+                        bool ceilingBlocked = IsClimbBlockedByCeilingOrRoof(transform.position, targetPos, 0.25f);
 
                         if (EvadeChaserBrain.ShouldStartClimbOrJump(
                             isChasing: true,
@@ -290,7 +292,8 @@ namespace Evade
                             navPathBlockedOrPartial: navPathBlockedOrPartial,
                             isStuckWhileChasing: _isStuckWhileChasing,
                             obstacleAhead: obstacleAhead,
-                            targetIsAirborne: targetIsAirborne))
+                            targetIsAirborne: targetIsAirborne,
+                            ceilingBlocked: ceilingBlocked))
                         {
                             BeginClimb();
                         }
@@ -424,7 +427,6 @@ namespace Evade
             _isClimbing = true;
             _isDropping = false;
             _climbElapsed = 0f;
-            _climbStartY = transform.position.y;
             _isStuckWhileChasing = false;
             _chaseStuckTimer = 0f;
             _lastChaseProgressPos = transform.position;
@@ -465,12 +467,7 @@ namespace Evade
             bool ceilingBlocked = false;
             if (moveY > 0.001f)
             {
-                ceilingBlocked = Physics.Raycast(
-                    cur + Vector3.up * 1.4f,
-                    Vector3.up,
-                    moveY + 1.0f,
-                    mask,
-                    QueryTriggerInteraction.Ignore);
+                ceilingBlocked = IsClimbBlockedByCeilingOrRoof(cur, targetPos, moveY);
                 if (ceilingBlocked)
                 {
                     moveY = 0f;
@@ -504,30 +501,39 @@ namespace Evade
                 transform.forward = horizDir;
             }
 
-            float maxAllowedY = _climbStartY + EvadeChaserBrain.MaxClimbHeight;
-            float clampedNextY = Mathf.Min(cur.y + moveY, maxAllowedY);
-            Vector3 nextPos = new Vector3(cur.x + horizMove.x, clampedNextY, cur.z + horizMove.z);
+            float nextX = cur.x + horizMove.x;
+            float nextZ = cur.z + horizMove.z;
+            float nextY = cur.y + moveY;
+            if (_isSealedMallScene)
+            {
+                float maxPivotY = EvadeMallLayout.GetMaxChaserPivotY(nextX, nextZ);
+                nextY = EvadeChaserBrain.ClampToInteriorCeiling(nextY, maxPivotY, out bool hitMallCeiling);
+                if (hitMallCeiling)
+                {
+                    ceilingBlocked = true;
+                }
+            }
+
+            Vector3 nextPos = new Vector3(nextX, nextY, nextZ);
             transform.position = nextPos;
 
             bool hasWalkableBelow = HasWalkableSurfaceBelow(nextPos, out Vector3 groundPoint);
-            bool hitClimbHeightCap = (nextPos.y - _climbStartY) >= EvadeChaserBrain.MaxClimbHeight - 0.001f;
             if (EvadeChaserBrain.ShouldFinishClimb(
                 _climbElapsed,
                 nextPos.y,
                 targetPos.y,
                 obstacleAhead,
                 ceilingBlocked,
-                hasWalkableBelow,
-                _climbStartY))
+                hasWalkableBelow))
             {
-                if (hasWalkableBelow && Mathf.Abs(groundPoint.y - nextPos.y) <= 1.25f)
+                if (hasWalkableBelow && Mathf.Abs(groundPoint.y - nextPos.y) <= 1.5f)
                 {
                     transform.position = new Vector3(nextPos.x, groundPoint.y, nextPos.z);
-                    FinishClimb(reattachNavMesh: true, abortedAtHeightCap: false);
+                    FinishClimb(reattachNavMesh: true, abortedAtCeiling: false);
                 }
                 else
                 {
-                    FinishClimb(reattachNavMesh: true, abortedAtHeightCap: hitClimbHeightCap);
+                    FinishClimb(reattachNavMesh: true, abortedAtCeiling: ceilingBlocked);
                 }
             }
         }
@@ -609,11 +615,11 @@ namespace Evade
             }
         }
 
-        private void FinishClimb(bool reattachNavMesh, bool abortedAtHeightCap = false)
+        private void FinishClimb(bool reattachNavMesh, bool abortedAtCeiling = false)
         {
             _isClimbing = false;
             _climbElapsed = 0f;
-            _climbCooldown = abortedAtHeightCap
+            _climbCooldown = abortedAtCeiling
                 ? EvadeChaserBrain.ClimbAbortCooldownSeconds
                 : EvadeChaserBrain.ClimbCooldownSeconds;
             _isStuckWhileChasing = false;
@@ -626,16 +632,16 @@ namespace Evade
             }
 
             if (HasWalkableSurfaceBelow(transform.position, out Vector3 groundPoint)
-                && Mathf.Abs(groundPoint.y - transform.position.y) <= 2.0f)
+                && Mathf.Abs(groundPoint.y - transform.position.y) <= 2.2f)
             {
                 transform.position = new Vector3(transform.position.x, groundPoint.y, transform.position.z);
                 TryReattachNavMeshAtCurrentElevation();
                 return;
             }
 
-            if (abortedAtHeightCap)
+            if (abortedAtCeiling)
             {
-                // Fall back down cleanly onto the floor NavMesh instead of hanging mid-wall on tall buildings.
+                // Drop back down cleanly onto the walkable floor NavMesh instead of sticking under a ceiling.
                 _isDropping = true;
                 _dropElapsed = 0f;
                 _dropVelocityY = -2.0f;
@@ -683,14 +689,8 @@ namespace Evade
             }
 
             _navMeshReattachTimer = 0f;
-            // Only defer reattach while finishing a short climbable-crate pursuit;
-            // if the target is a full floor above (> MaxClimbHeight), reattach immediately so NavMesh routes via ramps/stairs.
-            float targetDeltaY = referenceTarget.y - transform.position.y;
-            if (targetDeltaY > EvadeChaserBrain.ClimbMinHeightDelta && targetDeltaY <= EvadeChaserBrain.MaxClimbHeight)
-            {
-                return;
-            }
-
+            // Reattach to NavMesh at the current elevation whenever standing on a valid surface
+            // (for example right after finishing a tall climb onto an upper floor or balcony).
             TryReattachNavMeshAtCurrentElevation();
         }
 
@@ -701,7 +701,7 @@ namespace Evade
                 return false;
             }
 
-            if (NavMesh.SamplePosition(transform.position, out NavMeshHit navHit, 1.8f, NavMesh.AllAreas)
+            if (NavMesh.SamplePosition(transform.position, out NavMeshHit navHit, 2.5f, NavMesh.AllAreas)
                 && Mathf.Abs(navHit.position.y - transform.position.y) <= EvadeChaserBrain.ClimbNavMeshReattachMaxVerticalDelta)
             {
                 _agent.enabled = true;
@@ -718,6 +718,36 @@ namespace Evade
 
             _useNavMesh = false;
             return false;
+        }
+
+        private bool IsClimbBlockedByCeilingOrRoof(Vector3 chaserPos, Vector3 targetPos, float riseDistance)
+        {
+            if (_isSealedMallScene)
+            {
+                // Never treat ceilings or the sealed mall roof as climb targets.
+                float targetCeilingY = EvadeMallLayout.GetInteriorCeilingY(targetPos.x, targetPos.z);
+                if (targetPos.y >= targetCeilingY - 0.25f)
+                {
+                    return true;
+                }
+
+                float maxPivotY = EvadeMallLayout.GetMaxChaserPivotY(chaserPos.x, chaserPos.z);
+                if (chaserPos.y >= maxPivotY - 0.05f)
+                {
+                    return true;
+                }
+            }
+
+            int mask = GetLosBlockMask();
+            float probeDist = Mathf.Max(0.25f, riseDistance) + 1.35f;
+            return Physics.SphereCast(
+                chaserPos + Vector3.up * 1.2f,
+                0.45f,
+                Vector3.up,
+                out _,
+                probeDist,
+                mask,
+                QueryTriggerInteraction.Ignore);
         }
 
         private void UpdateChaseStuckProgress(float deltaTime)
@@ -805,7 +835,7 @@ namespace Evade
                 targetPos + Vector3.up * 0.5f,
                 Vector3.down,
                 out RaycastHit groundHit,
-                40f,
+                80f,
                 mask,
                 QueryTriggerInteraction.Ignore);
             Vector3 probePoint = hasGroundHit
@@ -841,14 +871,14 @@ namespace Evade
         private static bool HasWalkableSurfaceBelow(Vector3 position, out Vector3 groundPoint)
         {
             int mask = GetLosBlockMask();
-            if (Physics.Raycast(position + Vector3.up * 0.6f, Vector3.down, out RaycastHit downHit, 1.5f, mask, QueryTriggerInteraction.Ignore))
+            if (Physics.Raycast(position + Vector3.up * 0.8f, Vector3.down, out RaycastHit downHit, 2.0f, mask, QueryTriggerInteraction.Ignore))
             {
                 groundPoint = downHit.point;
                 return true;
             }
 
-            if (NavMesh.SamplePosition(position, out NavMeshHit navHit, 1.2f, NavMesh.AllAreas)
-                && Mathf.Abs(navHit.position.y - position.y) <= 0.9f)
+            if (NavMesh.SamplePosition(position, out NavMeshHit navHit, 2.0f, NavMesh.AllAreas)
+                && Mathf.Abs(navHit.position.y - position.y) <= EvadeChaserBrain.ClimbNavMeshReattachMaxVerticalDelta)
             {
                 groundPoint = navHit.position;
                 return true;

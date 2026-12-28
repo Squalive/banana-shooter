@@ -317,6 +317,18 @@ namespace Evade
             (16f, GrapplePodY, 10f),
         };
 
+        public static float GetInteriorCeilingY(float x, float z)
+        {
+            return AtriumOpening.ContainsPoint(x, z, margin: 0f)
+                ? AtriumCeilingY
+                : PerimeterCeilingY;
+        }
+
+        public static float GetMaxChaserPivotY(float x, float z)
+        {
+            return GetInteriorCeilingY(x, z) - EvadeChaserBrain.CeilingHeadClearance;
+        }
+
         public static bool IsPointOnWalkableFloor(float x, float z, int floorIndex)
         {
             // Must be strictly inside the sealed indoor footprint (inside outer walls).

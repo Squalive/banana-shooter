@@ -36,6 +36,7 @@ namespace Evade
         public ushort CarriedByPlayerId;
         public ushort CarryingPlayerId;
         public float ReviveProgress;
+        public ushort RevivingTargetId;
     }
 
     /// <summary>
@@ -70,6 +71,7 @@ namespace Evade
         private readonly HashSet<ushort> _broadcastDedupScratch = new HashSet<ushort>();
 
         private EvadeOverlayUI _overlayUI;
+        private EvadePlayerPoseController _poseController;
         private ushort _nextChaserId = 1;
         private float _chaserBroadcastTimer;
         private float _reviveSyncTimer;
@@ -79,7 +81,6 @@ namespace Evade
         private bool _chasersSpawnedForRound;
         private bool _serverRoundEndCleanedUp;
         private bool _clientRoundEndCleanedUp;
-        private bool _appliedCrawlCameraOffset;
         private bool _localGravityDisabledForCarry;
         private bool _spectateTransitionPending;
         private byte _lastBroadcastStanding = 255;
@@ -139,6 +140,8 @@ namespace Evade
             }
 
             _overlayUI = EvadeOverlayUI.Create(transform);
+            _poseController = gameObject.AddComponent<EvadePlayerPoseController>();
+            _poseController.BindStatuses(_clientPlayerStatuses);
             StartCoroutine(ApplyHudLabelsRoutine(sceneName));
 #endif
         }
@@ -227,6 +230,11 @@ namespace Evade
         {
             _specialEffects.RestoreAll();
             _specialJumpMultiplier = 1f;
+            if (_poseController != null)
+            {
+                _poseController.ResetAllImmediate();
+            }
+
             RestoreLocalMovementOverrides();
 #if !UNITY_SERVER
             if (GameUIManager.Instance != null && GameUIManager.Instance.gameModeMap != null)
@@ -534,6 +542,9 @@ namespace Evade
                         status.CarriedByPlayerId = message.GetUShort();
                         status.CarryingPlayerId = message.GetUShort();
                         status.ReviveProgress = message.GetFloat();
+                        status.RevivingTargetId = message.UnreadLength >= sizeof(ushort)
+                            ? message.GetUShort()
+                            : (ushort)0;
                         ApplyClientPlayerVisualMarker(status);
                         MaybeScheduleSpectateForLocalElimination(status);
                     }
@@ -542,6 +553,10 @@ namespace Evade
                     {
                         ushort removedPlayerId = message.GetUShort();
                         _clientPlayerStatuses.Remove(removedPlayerId);
+                        if (_poseController != null)
+                        {
+                            _poseController.ClearPlayer(removedPlayerId);
+                        }
 #if !UNITY_SERVER
                         if (ClientPlayer.list.TryGetValue(removedPlayerId, out ClientPlayer removedCp)
                             && removedCp != null
@@ -1289,6 +1304,11 @@ namespace Evade
                     _clientRoundEndCleanedUp = true;
                     _specialEffects.RestoreAll();
                     _specialJumpMultiplier = 1f;
+                    if (_poseController != null)
+                    {
+                        _poseController.SetRoundStopped(true);
+                    }
+
                     RestoreLocalMovementOverrides();
                     if (_localHoldingRevive)
                     {
@@ -1314,31 +1334,12 @@ namespace Evade
                     bool isCarried = localStatus != null && localStatus.CarriedByPlayerId != 0;
                     pm.moveSpeedFactor = isCarried ? 0f : EvadeDownedSystem.CrawlSpeedFactor;
                     pm.jumpFactor = 0f;
-
-                    if (isCarried)
-                    {
-                        if (_appliedCrawlCameraOffset && MoveCamera.Instance != null)
-                        {
-                            MoveCamera.Instance.vaultOffset = Vector3.zero;
-                            _appliedCrawlCameraOffset = false;
-                        }
-                    }
-                    else if (MoveCamera.Instance != null)
-                    {
-                        MoveCamera.Instance.vaultOffset = new Vector3(0f, -0.75f, 0f);
-                        _appliedCrawlCameraOffset = true;
-                    }
                 }
                 else
                 {
                     bool carrying = localStatus != null && localStatus.CarryingPlayerId != 0;
                     pm.moveSpeedFactor = carrying ? EvadeDownedSystem.CarrySpeedFactor : 1f;
                     pm.jumpFactor = baseJump;
-                    if (_appliedCrawlCameraOffset && MoveCamera.Instance != null)
-                    {
-                        MoveCamera.Instance.vaultOffset = Vector3.zero;
-                        _appliedCrawlCameraOffset = false;
-                    }
                 }
             }
 
@@ -1431,10 +1432,10 @@ namespace Evade
                 }
             }
 
-            if (_appliedCrawlCameraOffset && MoveCamera.Instance != null)
+            if (MoveCamera.Instance != null)
             {
                 MoveCamera.Instance.vaultOffset = Vector3.zero;
-                _appliedCrawlCameraOffset = false;
+                MoveCamera.Instance.ResetEvadeCameraOverrides();
             }
 #endif
         }
@@ -1515,6 +1516,7 @@ namespace Evade
 
                 _overlayUI.SetPrompt(string.Empty);
                 _overlayUI.SetStatus(string.Empty);
+                _overlayUI.SetReviveProgress(false, 0f, string.Empty);
                 return;
             }
 
@@ -1533,6 +1535,7 @@ namespace Evade
 
                 _overlayUI.SetPrompt(string.Empty);
                 _overlayUI.SetStatus(string.Empty);
+                _overlayUI.SetReviveProgress(false, 0f, string.Empty);
                 return;
             }
 
@@ -1556,6 +1559,70 @@ namespace Evade
                 : "SHOVE [LMB/F]: READY  |  GRAPPLE [RMB]: READY";
             _overlayUI.SetStatus(string.IsNullOrEmpty(aliveText) ? shoveText : $"{aliveText}   |   {shoveText}");
             _overlayUI.SetPrompt(BuildLocalInteractionPrompt());
+            UpdateReviveProgressHud();
+        }
+
+        private void UpdateReviveProgressHud()
+        {
+            if (_overlayUI == null
+                || NetworkManager.Instance == null
+                || NetworkManager.Instance.Client == null
+                || ClientPlayer.LocalPlayer == null
+                || ClientPlayer.LocalPlayer.Dead
+                || ClientPlayer.LocalPlayer.specting)
+            {
+                if (_overlayUI != null)
+                {
+                    _overlayUI.SetReviveProgress(false, 0f, string.Empty);
+                }
+
+                return;
+            }
+
+            ushort localId = NetworkManager.Instance.Client.Id;
+            if (!_clientPlayerStatuses.TryGetValue(localId, out EvadeClientPlayerStatus localStatus) || localStatus == null)
+            {
+                _overlayUI.SetReviveProgress(false, 0f, string.Empty);
+                return;
+            }
+
+            // Downed player sees the progress ring/bar when a teammate is reviving them.
+            if (localStatus.Status == EvadeSurvivalStatus.Downed)
+            {
+                bool beingRevivedNow = localStatus.ReviveProgress > 0.001f;
+                if (!beingRevivedNow)
+                {
+                    foreach (EvadeClientPlayerStatus other in _clientPlayerStatuses.Values)
+                    {
+                        if (other != null && other.RevivingTargetId == localId)
+                        {
+                            beingRevivedNow = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (beingRevivedNow)
+                {
+                    int pct = Mathf.Clamp(Mathf.RoundToInt(localStatus.ReviveProgress * 100f), 0, 100);
+                    _overlayUI.SetReviveProgress(true, localStatus.ReviveProgress, $"BEING REVIVED  {pct}%");
+                    return;
+                }
+            }
+
+            // Reviver sees the progress ring/bar immediately while holding E on a downed teammate.
+            if (localStatus.Status == EvadeSurvivalStatus.Standing
+                && localStatus.RevivingTargetId != 0
+                && _clientPlayerStatuses.TryGetValue(localStatus.RevivingTargetId, out EvadeClientPlayerStatus targetStatus)
+                && targetStatus != null
+                && targetStatus.Status == EvadeSurvivalStatus.Downed)
+            {
+                int pct = Mathf.Clamp(Mathf.RoundToInt(targetStatus.ReviveProgress * 100f), 0, 100);
+                _overlayUI.SetReviveProgress(true, targetStatus.ReviveProgress, $"REVIVING TEAMMATE  {pct}%");
+                return;
+            }
+
+            _overlayUI.SetReviveProgress(false, 0f, string.Empty);
         }
 
         private void ApplyClientSpecialModifier(EvadeSpecialRoundType type)

@@ -50,22 +50,28 @@ namespace Evade
         public const float LoseTargetRange = 75f;
         public const float TargetMemorySeconds = 7f;
         public const float WanderRepathSeconds = 6f;
-        public const float ContactDownRadius = 2.25f;
-        public const float ContactDownMaxAboveY = 3.6f;
-        public const float ContactDownMaxBelowY = 1.6f;
+
+        /// <summary>
+        /// Small player-sized catch pill in the center of the 4.5 m billboard:
+        /// player capsule radius (0.50 m) + chaser core radius (0.55 m) = 1.05 m horizontal radius.
+        /// Vertical window [-1.2, +2.6] is measured from the chaser's floor pivot to the player's
+        /// capsule center (standing on the same floor puts player center at +1.50 m, crouching at
+        /// +1.05 m, while jumping cleanly over the chaser rises above +2.6 m).
+        /// </summary>
+        public const float ContactDownRadius = 1.05f;
+        public const float ContactDownMaxAboveY = 2.6f;
+        public const float ContactDownMaxBelowY = 1.2f;
 
         public const float ClimbMinHeightDelta = 1.2f;
-        public const float MaxClimbHeight = 3.5f;
-        public const float ClimbMaxHorizontalTriggerRange = 28f;
+        public const float ClimbMaxHorizontalTriggerRange = 60f;
         public const float ClimbCloseHorizontalTriggerRange = 7.5f;
-        public const float ClimbBaseVerticalSpeed = 13.5f;
-        public const float ClimbInitialJumpBoost = 4.5f;
-        public const float ClimbInitialBoostDuration = 0.25f;
-        public const float ClimbMaxDurationSeconds = 3.2f;
+        public const float ClimbSpeedRatio = 0.75f;
+        public const float ClimbMaxDurationSeconds = 20.0f;
         public const float ClimbMinDurationSeconds = 0.25f;
         public const float ClimbCooldownSeconds = 0.45f;
         public const float ClimbAbortCooldownSeconds = 1.25f;
         public const float ClimbNavMeshReattachMaxVerticalDelta = 1.5f;
+        public const float CeilingHeadClearance = 2.6f;
 
         public const float DropMinHeightDelta = -1.0f;
         public const float DropMaxHorizontalTriggerRange = 36f;
@@ -153,8 +159,9 @@ namespace Evade
         }
 
         /// <summary>
-        /// Determines whether a chasing nextbot should begin jumping/climbing toward a higher target or over a ledge.
-        /// Avoids climbing empty air when a distant target simply jumped or grappled midair.
+        /// Determines whether a chasing nextbot should begin climbing toward a higher target or over a ledge.
+        /// Nextbots can scale any wall or height to reach a target, while avoiding floating up into empty
+        /// air when a distant target simply jumped or grappled midair, and refusing ceiling/roof targets.
         /// </summary>
         public static bool ShouldStartClimbOrJump(
             bool isChasing,
@@ -165,9 +172,10 @@ namespace Evade
             bool navPathBlockedOrPartial,
             bool isStuckWhileChasing,
             bool obstacleAhead,
-            bool targetIsAirborne = false)
+            bool targetIsAirborne = false,
+            bool ceilingBlocked = false)
         {
-            if (!isChasing || isAlreadyClimbing || climbCooldownRemaining > 0f)
+            if (!isChasing || isAlreadyClimbing || climbCooldownRemaining > 0f || ceilingBlocked)
             {
                 return false;
             }
@@ -179,19 +187,12 @@ namespace Evade
                 return false;
             }
 
-            // Cap climb height so bots hop crates, counters, and low walls (<= 3.5m)
-            // instead of scaling full-sized buildings or skipping straight up to a second floor.
-            if (heightDeltaY > MaxClimbHeight)
-            {
-                return false;
-            }
-
-            // Target is moderately higher (crate, counter, low ledge, railing, or leaping up to tag a close airborne player).
+            // Target is higher (any height: crates, balconies, upper floors, towers).
             if (heightDeltaY > ClimbMinHeightDelta && horizontalDistance <= ClimbMaxHorizontalTriggerRange)
             {
                 if (targetIsAirborne)
                 {
-                    // Don't float up into empty air from afar; only climb walls in front of us or leap up when close underneath!
+                    // Don't float up into empty air from afar; climb walls in front of us or rise when close underneath.
                     if (obstacleAhead || horizontalDistance <= ClimbCloseHorizontalTriggerRange)
                     {
                         return true;
@@ -219,8 +220,36 @@ namespace Evade
         }
 
         /// <summary>
-        /// Computes a smooth per-tick jump/climb displacement (dx, dy, dz) in world meters.
-        /// Climbs vertically when pressing against a wall/crate, then surges over the top lip toward the target.
+        /// Returns the vertical climb speed for a given current chase speed:
+        /// 0.75x chase speed (11.85 m/s at base 15.8 m/s, scaling automatically on FasterBots).
+        /// </summary>
+        public static float GetClimbVerticalSpeed(float chaseMoveSpeed)
+        {
+            float safeChaseSpeed = (!float.IsNaN(chaseMoveSpeed) && !float.IsInfinity(chaseMoveSpeed) && chaseMoveSpeed > 0f)
+                ? chaseMoveSpeed
+                : BaseChaseSpeed;
+            return safeChaseSpeed * ClimbSpeedRatio;
+        }
+
+        /// <summary>
+        /// Clamps a proposed climb Y coordinate against an interior ceiling limit (e.g. sealed mall).
+        /// </summary>
+        public static float ClampToInteriorCeiling(float proposedY, float maxInteriorPivotY, out bool hitInteriorCeiling)
+        {
+            if (!float.IsNaN(maxInteriorPivotY) && !float.IsInfinity(maxInteriorPivotY) && proposedY >= maxInteriorPivotY)
+            {
+                hitInteriorCeiling = true;
+                return maxInteriorPivotY;
+            }
+
+            hitInteriorCeiling = false;
+            return proposedY;
+        }
+
+        /// <summary>
+        /// Computes a smooth per-tick climb displacement (dx, dy, dz) in world meters.
+        /// Scales vertically at 0.75x current chase speed when pressing against a wall/crate,
+        /// then surges horizontally over the top lip toward the target.
         /// </summary>
         public static void ComputeClimbDisplacement(
             float chaserX,
@@ -267,26 +296,16 @@ namespace Evade
 
             float desiredY = targetY + 0.35f;
             float dyToDesired = desiredY - chaserY;
-            float climbRate = ClimbBaseVerticalSpeed * safeMult;
-            if (climbRate < 9f)
-            {
-                climbRate = 9f;
-            }
-            else if (climbRate > 24f)
-            {
-                climbRate = 24f;
-            }
-
-            float jumpBoost = elapsedClimbSeconds < ClimbInitialBoostDuration ? ClimbInitialJumpBoost : 0f;
+            float climbRate = GetClimbVerticalSpeed(safeChaseSpeed);
 
             if (obstacleAhead)
             {
-                // Actively scaling a crate/wall/ledge face.
-                moveY = (climbRate + jumpBoost) * deltaTime;
+                // Actively scaling a crate/wall/ledge face at 0.75x chase speed.
+                moveY = climbRate * deltaTime;
             }
             else if (dyToDesired > 0.1f)
             {
-                float maxRise = (climbRate + jumpBoost) * deltaTime;
+                float maxRise = climbRate * deltaTime;
                 moveY = Math.Min(dyToDesired, maxRise);
             }
             else if (dyToDesired < -0.25f)
@@ -298,8 +317,9 @@ namespace Evade
         }
 
         /// <summary>
-        /// Determines whether an active climb/jump should end and transition back to ground / NavMesh movement.
-        /// Aborts immediately if the chaser has already risen MaxClimbHeight (3.5m) above its climb start Y.
+        /// Determines whether an active climb should end and transition back to ground / NavMesh movement.
+        /// Ends immediately if a ceiling blocks upward movement, after the safety timeout, or once the
+        /// bot clears the ledge onto a walkable surface at/above the target's height.
         /// </summary>
         public static bool ShouldFinishClimb(
             float elapsedClimbSeconds,
@@ -307,16 +327,9 @@ namespace Evade
             float targetY,
             bool obstacleAhead,
             bool ceilingBlocked,
-            bool hasWalkableSurfaceBelow,
-            float climbStartY = float.NaN)
+            bool hasWalkableSurfaceBelow)
         {
             if (ceilingBlocked || elapsedClimbSeconds >= ClimbMaxDurationSeconds)
-            {
-                return true;
-            }
-
-            if (!float.IsNaN(climbStartY) && !float.IsInfinity(climbStartY)
-                && (chaserY - climbStartY) >= MaxClimbHeight)
             {
                 return true;
             }
@@ -326,7 +339,9 @@ namespace Evade
                 return false;
             }
 
-            bool reachedTargetHeight = chaserY >= targetY - 0.55f;
+            // PlayerTransform.position.y is capsule center (~floorY + 1.50m) while chaser pivot is feet (floorY),
+            // so reaching within 1.65m below targetY means the chaser's feet have cleared onto the target's floor.
+            bool reachedTargetHeight = chaserY >= targetY - 1.65f;
             return reachedTargetHeight && !obstacleAhead && hasWalkableSurfaceBelow;
         }
 

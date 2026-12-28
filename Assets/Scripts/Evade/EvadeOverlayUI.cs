@@ -16,6 +16,14 @@ namespace Evade
         private TextMeshProUGUI _bannerText;
         private TextMeshProUGUI _promptText;
         private TextMeshProUGUI _statusText;
+        private GameObject _reviveRoot;
+        private Image _reviveRingFill;
+        private Image _reviveBarFill;
+        private TextMeshProUGUI _reviveLabel;
+        private Texture2D _ringTexture;
+        private Sprite _ringSprite;
+        private Texture2D _solidTexture;
+        private Sprite _solidSprite;
 
         public float CurrentRedAlpha { get; private set; }
 
@@ -93,11 +101,74 @@ namespace Evade
             }
         }
 
+        public void SetReviveProgress(bool visible, float normalizedProgress, string label)
+        {
+            if (_reviveRoot == null)
+            {
+                return;
+            }
+
+            if (_reviveRoot.activeSelf != visible)
+            {
+                _reviveRoot.SetActive(visible);
+            }
+
+            if (!visible)
+            {
+                return;
+            }
+
+            float clamped = Mathf.Clamp01(normalizedProgress);
+            if (_reviveRingFill != null)
+            {
+                _reviveRingFill.fillAmount = clamped;
+            }
+
+            if (_reviveBarFill != null)
+            {
+                _reviveBarFill.fillAmount = clamped;
+            }
+
+            if (_reviveLabel != null)
+            {
+                _reviveLabel.text = string.IsNullOrEmpty(label)
+                    ? $"{Mathf.RoundToInt(clamped * 100f)}%"
+                    : label;
+            }
+        }
+
         public void SetHudVisible(bool visible)
         {
             if (_canvas != null && _canvas.enabled != visible)
             {
                 _canvas.enabled = visible;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_ringSprite != null)
+            {
+                Destroy(_ringSprite);
+                _ringSprite = null;
+            }
+
+            if (_ringTexture != null)
+            {
+                Destroy(_ringTexture);
+                _ringTexture = null;
+            }
+
+            if (_solidSprite != null)
+            {
+                Destroy(_solidSprite);
+                _solidSprite = null;
+            }
+
+            if (_solidTexture != null)
+            {
+                Destroy(_solidTexture);
+                _solidTexture = null;
             }
         }
 
@@ -129,12 +200,153 @@ namespace Evade
             _redOverlay.enabled = false;
 
             _bannerText = CreateLabel("RoundBanner", new Vector2(0.5f, 0.87f), new Vector2(960f, 64f), 34f, TextAlignmentOptions.Center);
-            _promptText = CreateLabel("InteractionPrompt", new Vector2(0.5f, 0.24f), new Vector2(920f, 96f), 28f, TextAlignmentOptions.Center);
+            _promptText = CreateLabel("InteractionPrompt", new Vector2(0.5f, 0.22f), new Vector2(920f, 96f), 28f, TextAlignmentOptions.Center);
             _statusText = CreateLabel("EvadeStatus", new Vector2(0.5f, 0.08f), new Vector2(920f, 48f), 24f, TextAlignmentOptions.Center);
+            BuildReviveProgressWidget();
 
             _bannerText.gameObject.SetActive(false);
             _promptText.gameObject.SetActive(false);
             _statusText.gameObject.SetActive(false);
+        }
+
+        private void BuildReviveProgressWidget()
+        {
+            _ringTexture = CreateRingTexture(128, 0.34f, 0.48f);
+            _ringSprite = Sprite.Create(
+                _ringTexture,
+                new Rect(0f, 0f, _ringTexture.width, _ringTexture.height),
+                new Vector2(0.5f, 0.5f),
+                100f,
+                0,
+                SpriteMeshType.FullRect);
+
+            _solidTexture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            _solidTexture.SetPixels(new[] { Color.white, Color.white, Color.white, Color.white });
+            _solidTexture.Apply(false, true);
+            _solidSprite = Sprite.Create(
+                _solidTexture,
+                new Rect(0f, 0f, 2f, 2f),
+                new Vector2(0.5f, 0.5f),
+                100f,
+                0,
+                SpriteMeshType.FullRect);
+
+            _reviveRoot = new GameObject("ReviveProgressWidget");
+            _reviveRoot.transform.SetParent(transform, false);
+            RectTransform rootRect = _reviveRoot.AddComponent<RectTransform>();
+            rootRect.anchorMin = new Vector2(0.5f, 0.34f);
+            rootRect.anchorMax = new Vector2(0.5f, 0.34f);
+            rootRect.pivot = new Vector2(0.5f, 0.5f);
+            rootRect.sizeDelta = new Vector2(360f, 128f);
+            rootRect.anchoredPosition = Vector2.zero;
+
+            // Radial progress ring background
+            GameObject ringBgGo = new GameObject("ReviveRingBg");
+            ringBgGo.transform.SetParent(_reviveRoot.transform, false);
+            RectTransform ringBgRect = ringBgGo.AddComponent<RectTransform>();
+            ringBgRect.anchorMin = new Vector2(0.5f, 0.72f);
+            ringBgRect.anchorMax = new Vector2(0.5f, 0.72f);
+            ringBgRect.pivot = new Vector2(0.5f, 0.5f);
+            ringBgRect.sizeDelta = new Vector2(76f, 76f);
+            Image ringBgImg = ringBgGo.AddComponent<Image>();
+            ringBgImg.sprite = _ringSprite;
+            ringBgImg.color = new Color(0.08f, 0.10f, 0.14f, 0.75f);
+            ringBgImg.raycastTarget = false;
+
+            // Radial progress ring fill
+            GameObject ringFillGo = new GameObject("ReviveRingFill");
+            ringFillGo.transform.SetParent(_reviveRoot.transform, false);
+            RectTransform ringFillRect = ringFillGo.AddComponent<RectTransform>();
+            ringFillRect.anchorMin = new Vector2(0.5f, 0.72f);
+            ringFillRect.anchorMax = new Vector2(0.5f, 0.72f);
+            ringFillRect.pivot = new Vector2(0.5f, 0.5f);
+            ringFillRect.sizeDelta = new Vector2(76f, 76f);
+            _reviveRingFill = ringFillGo.AddComponent<Image>();
+            _reviveRingFill.sprite = _ringSprite;
+            _reviveRingFill.type = Image.Type.Filled;
+            _reviveRingFill.fillMethod = Image.FillMethod.Radial360;
+            _reviveRingFill.fillOrigin = (int)Image.Origin360.Top;
+            _reviveRingFill.fillClockwise = true;
+            _reviveRingFill.fillAmount = 0f;
+            _reviveRingFill.color = new Color(0.28f, 0.94f, 0.52f, 0.98f);
+            _reviveRingFill.raycastTarget = false;
+
+            // Horizontal progress bar track
+            GameObject barBgGo = new GameObject("ReviveBarBg");
+            barBgGo.transform.SetParent(_reviveRoot.transform, false);
+            RectTransform barBgRect = barBgGo.AddComponent<RectTransform>();
+            barBgRect.anchorMin = new Vector2(0.5f, 0.24f);
+            barBgRect.anchorMax = new Vector2(0.5f, 0.24f);
+            barBgRect.pivot = new Vector2(0.5f, 0.5f);
+            barBgRect.sizeDelta = new Vector2(320f, 16f);
+            Image barBgImg = barBgGo.AddComponent<Image>();
+            barBgImg.sprite = _solidSprite;
+            barBgImg.color = new Color(0.08f, 0.10f, 0.14f, 0.82f);
+            barBgImg.raycastTarget = false;
+
+            // Horizontal progress bar fill
+            GameObject barFillGo = new GameObject("ReviveBarFill");
+            barFillGo.transform.SetParent(barBgGo.transform, false);
+            RectTransform barFillRect = barFillGo.AddComponent<RectTransform>();
+            barFillRect.anchorMin = new Vector2(0f, 0f);
+            barFillRect.anchorMax = new Vector2(1f, 1f);
+            barFillRect.offsetMin = new Vector2(2f, 2f);
+            barFillRect.offsetMax = new Vector2(-2f, -2f);
+            _reviveBarFill = barFillGo.AddComponent<Image>();
+            _reviveBarFill.sprite = _solidSprite;
+            _reviveBarFill.type = Image.Type.Filled;
+            _reviveBarFill.fillMethod = Image.FillMethod.Horizontal;
+            _reviveBarFill.fillOrigin = (int)Image.OriginHorizontal.Left;
+            _reviveBarFill.fillAmount = 0f;
+            _reviveBarFill.color = new Color(0.28f, 0.94f, 0.52f, 0.98f);
+            _reviveBarFill.raycastTarget = false;
+
+            // Label beneath bar
+            GameObject labelGo = new GameObject("ReviveLabel");
+            labelGo.transform.SetParent(_reviveRoot.transform, false);
+            RectTransform labelRect = labelGo.AddComponent<RectTransform>();
+            labelRect.anchorMin = new Vector2(0.5f, 0.02f);
+            labelRect.anchorMax = new Vector2(0.5f, 0.02f);
+            labelRect.pivot = new Vector2(0.5f, 0.5f);
+            labelRect.sizeDelta = new Vector2(360f, 34f);
+            _reviveLabel = labelGo.AddComponent<TextMeshProUGUI>();
+            _reviveLabel.fontSize = 22f;
+            _reviveLabel.alignment = TextAlignmentOptions.Center;
+            _reviveLabel.color = new Color(0.88f, 1f, 0.92f, 1f);
+            _reviveLabel.outlineWidth = 0.18f;
+            _reviveLabel.outlineColor = new Color32(0, 0, 0, 220);
+            _reviveLabel.fontStyle = FontStyles.Bold;
+            _reviveLabel.raycastTarget = false;
+
+            _reviveRoot.SetActive(false);
+        }
+
+        private static Texture2D CreateRingTexture(int size, float innerRadiusNorm, float outerRadiusNorm)
+        {
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            Color32[] pixels = new Color32[size * size];
+            float half = (size - 1) * 0.5f;
+            float feather = 1.5f / size;
+
+            for (int y = 0; y < size; y++)
+            {
+                float dy = (y - half) / size;
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half) / size;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float outerAlpha = 1f - Mathf.Clamp01((r - (outerRadiusNorm - feather)) / (feather * 2f));
+                    float innerAlpha = Mathf.Clamp01((r - (innerRadiusNorm - feather)) / (feather * 2f));
+                    byte a = (byte)Mathf.RoundToInt(Mathf.Clamp01(outerAlpha * innerAlpha) * 255f);
+                    pixels[y * size + x] = new Color32(255, 255, 255, a);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            return tex;
         }
 
         private TextMeshProUGUI CreateLabel(

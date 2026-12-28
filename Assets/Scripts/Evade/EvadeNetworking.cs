@@ -194,6 +194,7 @@ namespace Evade
             msg.AddUShort(state.CarriedByPlayerId);
             msg.AddUShort(state.CarryingPlayerId);
             msg.AddFloat(state.ReviveProgress);
+            msg.AddUShort(state.RevivingTargetId);
             return msg;
         }
 

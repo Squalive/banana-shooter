@@ -44,7 +44,8 @@ namespace Evade
         public const float ShoveMinAimDot = 0.25f;
         public const float ShoveImpulseSpeed = 20f;
         public const float ShoveStaggerSeconds = 1.35f;
-        public const float CloseOmnidirectionalRange = 2.4f;
+        public const float CloseOmnidirectionalRange = 2.0f;
+        public const float MaxShoveVerticalDelta = 3.0f;
 
         private readonly Dictionary<ushort, double> _lastShoveTimeByPlayer = new Dictionary<ushort, double>();
 
@@ -124,7 +125,7 @@ namespace Evade
                 float dy = target.Y - originY;
                 float dz = target.Z - originZ;
 
-                if (Math.Abs(dy) > 3.5f)
+                if (Math.Abs(dy) > MaxShoveVerticalDelta)
                 {
                     continue;
                 }
