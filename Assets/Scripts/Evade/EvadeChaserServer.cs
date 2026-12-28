@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using MapEditor;
+using Multiplayer.Entity.Interface;
 using Multiplayer.Entity.Server;
 using UnityEngine;
 using UnityEngine.AI;
@@ -214,7 +215,7 @@ namespace Evade
             _destinationTimer -= deltaTime;
             if (Brain.State == EvadeChaserState.Chase && Brain.HasTarget)
             {
-                if (ServerPlayer.list.TryGetValue(Brain.TargetPlayerId, out ServerPlayer targetPlayer)
+                if (ServerPlayer.list.TryGetValue(Brain.TargetPlayerId, out IPlayerServer targetPlayer)
                     && targetPlayer != null
                     && targetPlayer.PlayerTransform != null)
                 {
@@ -282,15 +283,15 @@ namespace Evade
             Vector3 eyePos = transform.position + Vector3.up * 1.6f;
             int losMask = GetLosBlockMask();
 
-            foreach (KeyValuePair<ushort, ServerPlayer> kv in ServerPlayer.list)
+            foreach (KeyValuePair<ushort, IPlayerServer> kv in ServerPlayer.list)
             {
-                ServerPlayer player = kv.Value;
+                IPlayerServer player = kv.Value;
                 if (player == null || player.PlayerTransform == null)
                 {
                     continue;
                 }
 
-                bool targetable = !player.specting && !player.Dead && player.Health > 0;
+                bool targetable = !EvadeMode.IsPlayerSpectating(player) && !player.Dead && player.Health > 0;
                 if (targetable && canTargetPlayer != null)
                 {
                     targetable = canTargetPlayer(kv.Key);

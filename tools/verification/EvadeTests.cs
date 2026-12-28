@@ -262,6 +262,17 @@ static class EvadeTests
         Assert(evadeModeSrc.Contains("EvadeAssetLibrary.SelectRoundVariantIndices("),
             "EvadeMode.SpawnRoundChasers must use SelectRoundVariantIndices for synced per-round multi-variant selection");
 
+        // Ensure Evade scripts always treat ServerPlayer.list values as IPlayerServer (matching ServerPlayer.cs)
+        string chaserServerSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Evade", "EvadeChaserServer.cs"));
+        foreach (string src in new[] { evadeModeSrc, chaserServerSrc })
+        {
+            Assert(!src.Contains("KeyValuePair<ushort, ServerPlayer>")
+                && !src.Contains("out ServerPlayer ")
+                && !src.Contains("foreach (ServerPlayer ")
+                && !src.Contains("IEnumerable<ServerPlayer>"),
+                "ServerPlayer.list holds IPlayerServer values; do not type-bind entries directly to ServerPlayer");
+        }
+
         Assert(File.Exists(Path.Combine(audioDir, "README.txt")),
             "missing Assets/Resources/Evade/Audio/README.txt");
     }

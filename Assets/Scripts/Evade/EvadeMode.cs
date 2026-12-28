@@ -168,10 +168,10 @@ namespace Evade
             _specialEffects.Apply(specialType);
 
             List<ushort> standingIds = new List<ushort>();
-            foreach (KeyValuePair<ushort, ServerPlayer> kv in ServerPlayer.list)
+            foreach (KeyValuePair<ushort, IPlayerServer> kv in ServerPlayer.list)
             {
-                ServerPlayer player = kv.Value;
-                if (player == null || player.specting || player.Dead)
+                IPlayerServer player = kv.Value;
+                if (player == null || IsPlayerSpectating(player) || player.Dead)
                 {
                     continue;
                 }
@@ -276,13 +276,23 @@ namespace Evade
                 && status.Status != EvadeSurvivalStatus.Standing;
         }
 
-        public static IPlayerServer[] RankPlayersForRoundEnd(IEnumerable<ServerPlayer> serverPlayers)
+        internal static bool IsPlayerSpectating(IPlayerServer player)
         {
-            List<ServerPlayer> candidates = new List<ServerPlayer>();
-            Dictionary<ushort, ServerPlayer> byId = new Dictionary<ushort, ServerPlayer>();
+            if (player == null)
+            {
+                return true;
+            }
+
+            return player.Specting || (player is ServerPlayer sp && sp.specting);
+        }
+
+        public static IPlayerServer[] RankPlayersForRoundEnd(IEnumerable<IPlayerServer> serverPlayers)
+        {
+            List<IPlayerServer> candidates = new List<IPlayerServer>();
+            Dictionary<ushort, IPlayerServer> byId = new Dictionary<ushort, IPlayerServer>();
             if (serverPlayers != null)
             {
-                foreach (ServerPlayer player in serverPlayers)
+                foreach (IPlayerServer player in serverPlayers)
                 {
                     if (player == null || player.Eliminated)
                     {
@@ -297,20 +307,14 @@ namespace Evade
             if (Instance == null)
             {
                 candidates.Sort((a, b) => b.StayTime.CompareTo(a.StayTime));
-                IPlayerServer[] fallback = new IPlayerServer[candidates.Count];
-                for (int i = 0; i < candidates.Count; i++)
-                {
-                    fallback[i] = candidates[i];
-                }
-
-                return fallback;
+                return candidates.ToArray();
             }
 
             List<ushort> orderedIds = Instance._roundLogic.RankPlayerIds(byId.Keys);
             List<IPlayerServer> ranked = new List<IPlayerServer>(orderedIds.Count);
             for (int i = 0; i < orderedIds.Count; i++)
             {
-                if (byId.TryGetValue(orderedIds[i], out ServerPlayer sp))
+                if (byId.TryGetValue(orderedIds[i], out IPlayerServer sp))
                 {
                     ranked.Add(sp);
                 }
@@ -536,10 +540,10 @@ namespace Evade
                 return;
             }
 
-            if (!ServerPlayer.list.TryGetValue(actorId, out ServerPlayer actor)
+            if (!ServerPlayer.list.TryGetValue(actorId, out IPlayerServer actor)
                 || actor == null
                 || actor.PlayerTransform == null
-                || actor.specting
+                || IsPlayerSpectating(actor)
                 || actor.Dead)
             {
                 return;
@@ -620,7 +624,7 @@ namespace Evade
             List<ushort> disconnected = null;
             foreach (KeyValuePair<ushort, EvadeParticipantRecord> kv in _roundLogic.Participants)
             {
-                if (!ServerPlayer.list.TryGetValue(kv.Key, out ServerPlayer player) || player == null)
+                if (!ServerPlayer.list.TryGetValue(kv.Key, out IPlayerServer player) || player == null)
                 {
                     if (disconnected == null)
                     {
@@ -631,7 +635,7 @@ namespace Evade
                     continue;
                 }
 
-                if (player.specting)
+                if (IsPlayerSpectating(player))
                 {
                     if (kv.Value.Status != EvadeSurvivalStatus.Spectating)
                     {
@@ -673,10 +677,10 @@ namespace Evade
                 }
             }
 
-            foreach (KeyValuePair<ushort, ServerPlayer> kv in ServerPlayer.list)
+            foreach (KeyValuePair<ushort, IPlayerServer> kv in ServerPlayer.list)
             {
-                ServerPlayer player = kv.Value;
-                if (player == null || player.specting || player.Dead || player.Health <= 0)
+                IPlayerServer player = kv.Value;
+                if (player == null || IsPlayerSpectating(player) || player.Dead || player.Health <= 0)
                 {
                     continue;
                 }
@@ -720,9 +724,9 @@ namespace Evade
             {
                 if (state.IsDowned && state.CarriedByPlayerId != 0)
                 {
-                    if (ServerPlayer.list.TryGetValue(state.CarriedByPlayerId, out ServerPlayer carrier)
+                    if (ServerPlayer.list.TryGetValue(state.CarriedByPlayerId, out IPlayerServer carrier)
                         && carrier != null && carrier.PlayerTransform != null
-                        && ServerPlayer.list.TryGetValue(state.PlayerId, out ServerPlayer carried)
+                        && ServerPlayer.list.TryGetValue(state.PlayerId, out IPlayerServer carried)
                         && carried != null && carried.PlayerTransform != null)
                     {
                         carried.PlayerTransform.position = ComputeSafeCarryPosition(
@@ -804,10 +808,10 @@ namespace Evade
         private void GatherServerPlayerPositions(List<EvadePlayerPosition> output)
         {
             output.Clear();
-            foreach (KeyValuePair<ushort, ServerPlayer> kv in ServerPlayer.list)
+            foreach (KeyValuePair<ushort, IPlayerServer> kv in ServerPlayer.list)
             {
-                ServerPlayer player = kv.Value;
-                if (player == null || player.PlayerTransform == null || player.specting || player.Dead)
+                IPlayerServer player = kv.Value;
+                if (player == null || player.PlayerTransform == null || IsPlayerSpectating(player) || player.Dead)
                 {
                     continue;
                 }
@@ -923,10 +927,10 @@ namespace Evade
 
         private void CheckChaserPlayerContacts(EvadeChaserServer chaser)
         {
-            foreach (KeyValuePair<ushort, ServerPlayer> kv in ServerPlayer.list)
+            foreach (KeyValuePair<ushort, IPlayerServer> kv in ServerPlayer.list)
             {
-                ServerPlayer player = kv.Value;
-                if (player == null || player.PlayerTransform == null || player.specting || player.Dead || player.Health <= 0)
+                IPlayerServer player = kv.Value;
+                if (player == null || player.PlayerTransform == null || IsPlayerSpectating(player) || player.Dead || player.Health <= 0)
                 {
                     continue;
                 }
@@ -960,7 +964,10 @@ namespace Evade
                     _roundLogic.SetPlayerStatus(kv.Key, EvadeSurvivalStatus.Eliminated, afterState.DownCount);
                     EvadeNetworking.SendPlayerStateToAll(afterState);
                     player.Kill(3000, false, false, false, 1000, ServerPlayer.DamageType.Enemy);
-                    player.CancelInvoke(nameof(ServerPlayer.Respawn));
+                    if (player is ServerPlayer serverPlayer)
+                    {
+                        serverPlayer.CancelInvoke(nameof(ServerPlayer.Respawn));
+                    }
                 }
 
                 BroadcastRoundMeta(force: true);
@@ -969,12 +976,12 @@ namespace Evade
 
         private bool CanChaserTargetPlayer(ushort playerId)
         {
-            if (!ServerPlayer.list.TryGetValue(playerId, out ServerPlayer player) || player == null)
+            if (!ServerPlayer.list.TryGetValue(playerId, out IPlayerServer player) || player == null)
             {
                 return false;
             }
 
-            if (player.specting || player.Dead || player.Health <= 0)
+            if (IsPlayerSpectating(player) || player.Dead || player.Health <= 0)
             {
                 return false;
             }
@@ -1646,7 +1653,7 @@ namespace Evade
             }
 
             float minDist = float.MaxValue;
-            foreach (ServerPlayer player in ServerPlayer.list.Values)
+            foreach (IPlayerServer player in ServerPlayer.list.Values)
             {
                 if (player == null || player.PlayerTransform == null)
                 {
