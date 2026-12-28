@@ -17,7 +17,43 @@ MonoBehaviour:
   m_SharedData: {fileID: 11400000, guid: 1e1aa282f019d8e4c9c42cea7d44bd86, type: 2}
   m_Metadata:
     m_Items: []
-  m_TableData: []
+  m_TableData:
+  - m_Id: 8338776064
+    m_Localized: Nachricht
+    m_Metadata:
+      m_Items: []
+  - m_Id: 133916237824
+    m_Localized: Meldung erfolgreich gesendet
+    m_Metadata:
+      m_Items: []
+  - m_Id: 597613322240
+    m_Localized: Aktualisierung abgeschlossen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 849099595776
+    m_Localized: Aktualisieren...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 22374792011776
+    m_Localized: Kopieren abgeschlossen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 538499590103040
+    m_Localized: Warnung beendet
+    m_Metadata:
+      m_Items: []
+  - m_Id: 538751801991168
+    m_Localized: Warnung fehlgeschlagen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 76852496704540672
+    m_Localized: Einladung gesendet
+    m_Metadata:
+      m_Items: []
+  - m_Id: 103669968757657600
+    m_Localized: Abstimmung erfolgreich eingestellt
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

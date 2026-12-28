@@ -17,7 +17,59 @@ MonoBehaviour:
   m_SharedData: {fileID: 11400000, guid: 10bad70fc02104f4f806396fbe64b818, type: 2}
   m_Metadata:
     m_Items: []
-  m_TableData: []
+  m_TableData:
+  - m_Id: 7854690304
+    m_Localized: InDoor
+    m_Metadata:
+      m_Items: []
+  - m_Id: 62611329024
+    m_Localized: Backroom
+    m_Metadata:
+      m_Items: []
+  - m_Id: 102029398016
+    m_Localized: Dast 2
+    m_Metadata:
+      m_Items: []
+  - m_Id: 74728673280
+    m_Localized: Banana Stadt
+    m_Metadata:
+      m_Items: []
+  - m_Id: 138876358656
+    m_Localized: Endlos
+    m_Metadata:
+      m_Items: []
+  - m_Id: 165447274496
+    m_Localized: Gras
+    m_Metadata:
+      m_Items: []
+  - m_Id: 179749851136
+    m_Localized: IMALL
+    m_Metadata:
+      m_Items: []
+  - m_Id: 197726638080
+    m_Localized: KARLSON
+    m_Metadata:
+      m_Items: []
+  - m_Id: 216676503552
+    m_Localized: Pool Banana
+    m_Metadata:
+      m_Items: []
+  - m_Id: 250390319104
+    m_Localized: "Schie\xDFstand"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 371807031296
+    m_Localized: Wasser
+    m_Metadata:
+      m_Items: []
+  - m_Id: 395936862208
+    m_Localized: Seltsamer Kern
+    m_Metadata:
+      m_Items: []
+  - m_Id: 5276596768768
+    m_Localized: Speziale Banane
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

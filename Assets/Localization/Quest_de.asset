@@ -16,8 +16,155 @@ MonoBehaviour:
     m_Code: de
   m_SharedData: {fileID: 11400000, guid: d78f6e6cb0c4d254ba514fdcf881b362, type: 2}
   m_Metadata:
-    m_Items: []
-  m_TableData: []
+    m_Items:
+    - rid: 6162914673427480577
+  m_TableData:
+  - m_Id: 6803660800
+    m_Localized: Gewehrmann
+    m_Metadata:
+      m_Items: []
+  - m_Id: 109136289792
+    m_Localized: "T\xF6te 50 Leute mit einem Gewehr"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1528312602624
+    m_Localized: Spielen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1569328701440
+    m_Localized: Spiel 5 Runden
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1609224921088
+    m_Localized: Bananen Mann
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1618917957632
+    m_Localized: "T\xF6te 20 Leute mit Bananenwaffen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 54213967585280
+    m_Localized: "Quests abschlie\xDFen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 54222549131264
+    m_Localized: "Schlie\xDFe andere Quests ab"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 54287258853376
+    m_Localized: Greifer Mann
+    m_Metadata:
+      m_Items: []
+  - m_Id: 54295286751232
+    m_Localized: 3 Mal in 3 verschiedenen Runden mit Greifhaken greifen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 54324512661504
+    m_Localized: Kistenexperte
+    m_Metadata:
+      m_Items: []
+  - m_Id: 54338769100800
+    m_Localized: "\xD6ffne 3 Kisten"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 54358478135296
+    m_Localized: Gewinner
+    m_Metadata:
+      m_Items: []
+  - m_Id: 54367915319296
+    m_Localized: Gewinne 2 Runden
+    m_Metadata:
+      m_Items: []
+  - m_Id: 71214870011904
+    m_Localized: 'Preis:
+
+      {0} ep'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914673427480577
+  - m_Id: 71391685091328
+    m_Localized: 'Preis:
+
+      {0} Kiste'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914673427480577
+  - m_Id: 71700910153728
+    m_Localized: 'Preis:
+
+      20000 ep
+
+      1 Kiste'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1099997114769408
+    m_Localized: Killer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1100037363310592
+    m_Localized: "T\xF6te 30 Leute in einer  Rund"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1100064735338496
+    m_Localized: Noob
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1100663598063616
+    m_Localized: 100 Mal gestorben
+    m_Metadata:
+      m_Items: []
+  - m_Id: 16990854425075712
+    m_Localized: 1v1
+    m_Metadata:
+      m_Items: []
+  - m_Id: 16990862310367232
+    m_Localized: Gewinne in einer 1v1 Lobby
+    m_Metadata:
+      m_Items: []
+  - m_Id: 16990960893288448
+    m_Localized: "Endloser K\xF6nig"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 16990975808233472
+    m_Localized: "\xDCberlebe 400 Sekunden im Endlosmodus"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 16991029491130368
+    m_Localized: Endlos Killer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 16991042438946816
+    m_Localized: "T\xF6te 40 Gegner im Endlosmodus"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 16991062995230720
+    m_Localized: Blitz
+    m_Metadata:
+      m_Items: []
+  - m_Id: 16991082125451264
+    m_Localized: Benutze Blendgranaten um 5 Leute zu blenden
+    m_Metadata:
+      m_Items: []
+  - m_Id: 16991108193050624
+    m_Localized: Grenadier
+    m_Metadata:
+      m_Items: []
+  - m_Id: 16991111347167232
+    m_Localized: "Benutze Granaten um 15 Leute zu t\xF6ten"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 16991191831666688
+    m_Localized: Messermann
+    m_Metadata:
+      m_Items: []
+  - m_Id: 16991202933989376
+    m_Localized: "T\xF6te 25 Leute mit einem Messer"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
-    RefIds: []
+    RefIds:
+    - rid: 6162914673427480577
+      type: {class: SmartFormatTag, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_Entries: 00a00701c540000000a0072cee400000
