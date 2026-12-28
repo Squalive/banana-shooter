@@ -89,6 +89,7 @@ namespace Menu
                     break;
                 case GameMode.Juggernaut:
                 case GameMode.KnifeFlight:
+                case GameMode.Evade:
                 case GameMode.Brawl:
                     foreach (var ui in playersUI)
                     {

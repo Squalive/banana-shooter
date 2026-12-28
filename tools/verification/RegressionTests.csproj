@@ -3,6 +3,7 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
     <LangVersion>9.0</LangVersion>
+    <DefineConstants>$(DefineConstants);EVADE_VERIFICATION_BUILD</DefineConstants>
     <EnableUnsafeBinaryFormatterSerialization>true</EnableUnsafeBinaryFormatterSerialization>
     <NoWarn>SYSLIB0011;SYSLIB0006;CS0612;CS0618;CS0649</NoWarn>
   </PropertyGroup>
@@ -29,5 +30,6 @@
     <Compile Include="../../Assets/Scripts/Multiplayer/ClientAuthentication.cs" Link="Production/ClientAuthentication.cs" />
     <Compile Include="../../Assets/Scripts/Multiplayer/ClientInputValidation.cs" Link="Production/ClientInputValidation.cs" />
     <Compile Include="../../Assets/Scripts/Multiplayer/ServerBans.cs" Link="Production/ServerBans.cs" />
+    <Compile Include="../../Assets/Scripts/Evade/EvadeMapCatalog.cs" Link="Production/EvadeMapCatalog.cs" />
   </ItemGroup>
 </Project>

@@ -244,6 +244,10 @@ partial class Program
                 if (line.Trim().StartsWith("path: ")) Check(File.Exists(Path.Combine(root.FullName, line.Trim().Substring(6))), "missing build scene: " + line);
             return Task.CompletedTask;
         });
+        await Test("Evade checkpoint 1: mode shell, NavMesh maps, protocol and assets", () => {
+            EvadeTests.RunCheckpoint1(root);
+            return Task.CompletedTask;
+        });
     }
     static async Task Test(string name, Func<Task> test)
     {

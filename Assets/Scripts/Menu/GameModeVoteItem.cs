@@ -21,6 +21,12 @@ namespace Menu
 
         public void Initialize(GameMode gameMode, ToggleGroup group)
         {
+            if (gameMode == GameMode.Evade)
+            {
+                Evade.EvadeVoteDisplay.ApplyVoteItem(text, amountText, icon, toggle, group);
+                return;
+            }
+
             text.SetEntry(gameMode.ToString());
 
             amountText.SetText("0");

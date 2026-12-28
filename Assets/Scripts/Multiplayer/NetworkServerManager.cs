@@ -364,6 +364,7 @@ namespace Multiplayer
                 Maps.Add(GameMode.RocketMode, m);
                 Maps.Add(GameMode.Juggernaut, m);
                 Maps.Add(GameMode.KnifeFlight, m);
+                Maps.Add(GameMode.Evade, Evade.EvadeMapCatalog.SelectNavMeshMaps(m));
 
                 // PVE
                 // Maps.Add(GameMode.PVE,m);
@@ -385,6 +386,7 @@ namespace Multiplayer
                 GameModeVote.Add((ushort)GameMode.RocketMode, 0);
                 GameModeVote.Add((ushort)GameMode.Juggernaut, 0);
                 GameModeVote.Add((ushort)GameMode.KnifeFlight, 0);
+                GameModeVote.Add((ushort)GameMode.Evade, 0);
                 // GameModeVote.Add((ushort)GameMode.PVE, 0);
 
                 foreach (var _ in weaponInfo)
@@ -1226,7 +1228,7 @@ namespace Multiplayer
                     g = GameMode.RocketMode;
                 }
 
-                foreach (var mode in new[] { GameMode.Juggernaut, GameMode.KnifeFlight })
+                foreach (var mode in new[] { GameMode.Juggernaut, GameMode.KnifeFlight, GameMode.Evade })
                 {
                     if (GameModeVote[(ushort)mode] <= cnt) continue;
                     cnt = GameModeVote[(ushort)mode];
@@ -1249,7 +1251,7 @@ namespace Multiplayer
             }
             else
             {
-                IsWorkshopMap = ServerEnableWorkshop;
+                IsWorkshopMap = ServerEnableWorkshop && g != GameMode.Evade;
                 //Play workshop maps
                 if (IsWorkshopMap)
                 {
@@ -1272,7 +1274,9 @@ namespace Multiplayer
                 }
                 else
                 {
-                    string m = ServerRandomMap ? GetRandomMap(g) : "Water";
+                    string m = ServerRandomMap
+                        ? GetRandomMap(g)
+                        : (g == GameMode.Evade ? Evade.EvadeMapCatalog.ResolveDefaultMapName(Maps[GameMode.Evade]) : "Water");
                     if (!ServerRandomMap)
                     {
                         cnt = 0;
@@ -1363,6 +1367,7 @@ namespace Multiplayer
 
             GameModeVote[(ushort)GameMode.Juggernaut] = 0;
             GameModeVote[(ushort)GameMode.KnifeFlight] = 0;
+            GameModeVote[(ushort)GameMode.Evade] = 0;
             GameModeVote[(ushort)GameMode.OneShotOneKill] = 0;
             GameModeVote[(ushort)GameMode.RocketMode] = 0;
             GameModeVote[(ushort)GameMode.Brawl] = 0;
@@ -1842,7 +1847,7 @@ namespace Multiplayer
         }
         GameMode GetGameMode()
         {
-            int rand = Random.Range(0, 12);
+            int rand = Random.Range(0, 13);
 
             switch (rand)
             {
@@ -1870,6 +1875,8 @@ namespace Multiplayer
                     return GameMode.Juggernaut;
                 case 11:
                     return GameMode.KnifeFlight;
+                case 12:
+                    return GameMode.Evade;
                 default:
                     return GameMode.Brawl;
             }
@@ -2001,6 +2008,7 @@ namespace Multiplayer
 
             GameModeVote[(ushort)GameMode.Juggernaut] = 0;
             GameModeVote[(ushort)GameMode.KnifeFlight] = 0;
+            GameModeVote[(ushort)GameMode.Evade] = 0;
             GameModeVote[(ushort)GameMode.OneShotOneKill] = 0;
             GameModeVote[(ushort)GameMode.RocketMode] = 0;
             GameModeVote[(ushort)GameMode.Brawl] = 0;

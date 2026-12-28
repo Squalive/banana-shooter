@@ -182,6 +182,7 @@ namespace Multiplayer
         PVE,
         Juggernaut,
         KnifeFlight,
+        Evade,
     }
 
     public enum RequestDataType

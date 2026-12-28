@@ -50,6 +50,7 @@ public abstract class GameModes : MonoBehaviour
             case GameMode.OneShotOneKill: return host.AddComponent<OneShotOneKill>();
             case GameMode.RocketMode: return host.AddComponent<RocketMode>();
             case GameMode.PVE: return host.AddComponent<PVEMode>();
+            case GameMode.Evade: return host.AddComponent<Evade.EvadeMode>();
             default: return null;
         }
     }
