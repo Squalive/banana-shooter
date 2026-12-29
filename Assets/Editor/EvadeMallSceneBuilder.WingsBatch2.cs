@@ -401,10 +401,11 @@ public static partial class EvadeMallSceneBuilder
             BuildSubRoomPartitionX(geom.transform, $"SouthHub_DispatchW_F{f}", -139f, 38f, 60f, fy, 7.0f, 43f, 55f, 6.0f, b2.FreightConcrete, palette.GarageYellowStripe);
             BuildSubRoomPartitionX(geom.transform, $"SouthHub_DispatchE_F{f}", -139f, 68f, 90f, fy, 7.0f, 73f, 85f, 6.0f, b2.FreightConcrete, palette.GarageYellowStripe);
 
-            // 4 Low freight pallet staging islands (clear of Z=-104 doors & central spawn at 64,-127)
+            // 4 Low freight pallet staging island colliders (slatted pallets + crate stacks built in Content Pass 4)
             for (int i = 0; i < EvadeMallLayout.SouthLoadingPalletIslands.Length; i++)
             {
-                BuildAisleRow(geom.transform, props.transform, $"SouthHub_Pallet_F{f}_{i:00}", EvadeMallLayout.SouthLoadingPalletIslands[i], fy, height: 1.2f, palette.PalletWood, b2.FreightConcrete, palette.GarageYellowStripe);
+                EvadeMallRect pi = EvadeMallLayout.SouthLoadingPalletIslands[i];
+                CreateInvisibleNavBlocker($"SouthHub_Pallet_F{f}_{i:00}", geom.transform, new Vector3(pi.CenterX, fy + 0.85f, pi.CenterZ), new Vector3(pi.SizeX, 1.70f, pi.SizeZ));
             }
 
             // 6 Flush visual semi-trailer dock doors along the South exterior wall (ground floor only)

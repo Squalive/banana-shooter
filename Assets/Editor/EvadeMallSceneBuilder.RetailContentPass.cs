@@ -335,13 +335,7 @@ public static partial class EvadeMallSceneBuilder
         Material tableWood,
         Material[] chairMats)
     {
-        // A) Dress existing FoodCourtIslands with chairs, trays, and drink cups (visual only around existing colliders)
-        for (int i = 0; i < EvadeMallLayout.FoodCourtIslands.Length; i++)
-        {
-            EvadeMallRect r = EvadeMallLayout.FoodCourtIslands[i];
-            Material cMat = chairMats[i % chairMats.Length];
-            AddFoodCourtChairsAndTrays(propsParent, $"FC_IslandDress_{i:00}", new Vector3(r.CenterX, 0f, r.CenterZ), r.SizeX, r.SizeZ, 0f, cMat, palette, rng);
-        }
+        // A) FoodCourtIslands are replaced cleanly with proper long wooden tables & 6-seat chairs in Content Pass 4.
 
         // B) Dense grid of Food Court table+4-chair sets across the open dining floor (keeping >= 4.5m chase lanes!)
         float[] tableXs = { -19f, -10.5f, 0f, 10.5f, 19f };
@@ -445,12 +439,7 @@ public static partial class EvadeMallSceneBuilder
         {
             float fy = floorYs[f];
 
-            // Dress existing maroon DeptStoreRackIslands with colorful hanging garments & top display risers!
-            for (int i = 0; i < EvadeMallLayout.DeptStoreRackIslands.Length; i++)
-            {
-                EvadeMallRect r = EvadeMallLayout.DeptStoreRackIslands[i];
-                AddGarmentRackDressings(propsParent, $"CoreDept_RackDress_F{f}_{i:00}", r, fy, garmentMats, palette, rng);
-            }
+            // DeptStoreRackIslands are replaced cleanly with open steel apparel gondolas in Content Pass 4.
 
             // Mannequin feature plinths flanking the central Sears aisle (clear of camera 06 at (-65, 1.7, 27.5))
             float[] manZ = { 32f, 40f, 58f, 68f };
@@ -513,9 +502,10 @@ public static partial class EvadeMallSceneBuilder
                 }
             }
 
-            // Hanging department header signs over central aisle
-            AddWallSignboard(propsParent, signParent, $"CoreDept_DeptSignN_F{f}", new Vector3(-65f, fy + 5.6f, 62f), 180f, 7.5f, 0.85f, f == 0 ? DeptSignLabels[0] : DeptSignLabels[3], palette, signFont);
-            AddWallSignboard(propsParent, signParent, $"CoreDept_DeptSignS_F{f}", new Vector3(-65f, fy + 5.6f, 34f), 0f, 7.5f, 0.85f, f == 0 ? DeptSignLabels[1] : DeptSignLabels[2], palette, signFont);
+            // Hanging double-sided department header signs over central aisle with twin visible steel ceiling rods
+            float deptCeilY = fy + (f == 0 ? 6.5f : 7.0f);
+            AddWallSignboard(propsParent, signParent, $"CoreDept_DeptSignN_F{f}", new Vector3(-65f, fy + 5.6f, 62f), 180f, 7.5f, 0.85f, f == 0 ? DeptSignLabels[0] : DeptSignLabels[3], palette, signFont, deptCeilY);
+            AddWallSignboard(propsParent, signParent, $"CoreDept_DeptSignS_F{f}", new Vector3(-65f, fy + 5.6f, 34f), 0f, 7.5f, 0.85f, f == 0 ? DeptSignLabels[1] : DeptSignLabels[2], palette, signFont, deptCeilY);
         }
     }
 
@@ -547,11 +537,7 @@ public static partial class EvadeMallSceneBuilder
             BuildPartialSubAreaDividerX(geomParent, propsParent, $"Anchor_DivN_F{f}", 18f, 134f, 194f, fy, new[] { 146f, 164f, 182f }, 7.0f, palette);
             BuildPartialSubAreaDividerX(geomParent, propsParent, $"Anchor_DivS_F{f}", -18f, 134f, 194f, fy, new[] { 146f, 164f, 182f }, 7.0f, palette);
 
-            // Dress existing display islands with stacked garments/shoes
-            for (int i = 0; i < EvadeMallLayout.EastAnchorDisplayIslands.Length; i++)
-            {
-                AddGarmentRackDressings(propsParent, $"Anchor_IslandDress_F{f}_{i:00}", EvadeMallLayout.EastAnchorDisplayIslands[i], fy, garmentMats, palette, rng);
-            }
+            // EastAnchorDisplayIslands are replaced cleanly with open walnut-and-steel gondolas in Content Pass 4.
 
             // Mannequin showcase plinths lining the wide central promenade (X = 158 and X = 170)
             float[] promZs = { -52f, -38f, -26f, 26f, 38f, 52f };
@@ -626,9 +612,9 @@ public static partial class EvadeMallSceneBuilder
                 }
             }
 
-            // Department signage along central promenade
-            AddWallSignboard(propsParent, signParent, $"Anchor_DeptSignN_F{f}", new Vector3(164f, fy + 5.6f, 18.4f), 0f, 8.5f, 0.85f, DeptSignLabels[(f * 2) % DeptSignLabels.Length], palette, signFont);
-            AddWallSignboard(propsParent, signParent, $"Anchor_DeptSignS_F{f}", new Vector3(164f, fy + 5.6f, -18.4f), 180f, 8.5f, 0.85f, DeptSignLabels[(f * 2 + 1) % DeptSignLabels.Length], palette, signFont);
+            // Double-sided hanging department signage along central promenade with twin steel ceiling rods
+            AddWallSignboard(propsParent, signParent, $"Anchor_DeptSignN_F{f}", new Vector3(164f, fy + 5.6f, 18.4f), 0f, 8.5f, 0.85f, DeptSignLabels[(f * 2) % DeptSignLabels.Length], palette, signFont, fy + 7.0f);
+            AddWallSignboard(propsParent, signParent, $"Anchor_DeptSignS_F{f}", new Vector3(164f, fy + 5.6f, -18.4f), 180f, 8.5f, 0.85f, DeptSignLabels[(f * 2 + 1) % DeptSignLabels.Length], palette, signFont, fy + 7.0f);
         }
     }
 
@@ -795,7 +781,7 @@ public static partial class EvadeMallSceneBuilder
                 AddLivingRoomVignette(geomParent, propsParent, $"Nordic_EntryVig_F{f}", new Vector3(-164f, 0f, 84f), fy, f == 0 ? sofaBlue : sofaOchre, birchMat, rugSlate, palette);
             }
 
-            AddWallSignboard(propsParent, signParent, $"Nordic_AisleSign_F{f}", new Vector3(-164f, fy + 5.7f, 142f), 180f, 11.0f, 0.90f, f == 0 ? "SELF-SERVE WAREHOUSE" : "FLAT-PACK & STORAGE", palette, signFont);
+            AddWallSignboard(propsParent, signParent, $"Nordic_AisleSign_F{f}", new Vector3(-164f, fy + 5.7f, 142f), 180f, 11.0f, 0.90f, f == 0 ? "SELF-SERVE WAREHOUSE" : "FLAT-PACK & STORAGE", palette, signFont, fy + 7.0f);
         }
 
         // B) Floor 2 (L3): Full IKEA-style Furniture Showroom with partial room dividers & living/dining/bedroom vignettes!
@@ -835,7 +821,7 @@ public static partial class EvadeMallSceneBuilder
             }
         }
 
-        AddWallSignboard(propsParent, signParent, "Nordic_ShowSign_F2", new Vector3(-164f, fy2 + 5.7f, 142f), 180f, 11.0f, 0.90f, "NORDIC HOME SHOWROOM", palette, signFont);
+        AddWallSignboard(propsParent, signParent, "Nordic_ShowSign_F2", new Vector3(-164f, fy2 + 5.7f, 142f), 180f, 11.0f, 0.90f, "NORDIC HOME SHOWROOM", palette, signFont, fy2 + 7.0f);
     }
 
     // =========================================================================
@@ -1078,6 +1064,9 @@ public static partial class EvadeMallSceneBuilder
         CreateVisualBox(name + "_EndS", propsParent, new Vector3(g.CenterX, floorY + 1.05f, g.MinZ - 0.35f), new Vector3(g.SizeX, 2.0f, 0.62f), groceryStockMat);
         CreateVisualBox(name + "_EndN", propsParent, new Vector3(g.CenterX, floorY + 1.05f, g.MaxZ + 0.35f), new Vector3(g.SizeX, 2.0f, 0.62f), groceryStockMat);
         AddWallSignboard(propsParent, signParent, $"{name}_AisleSign", new Vector3(g.CenterX, floorY + 3.45f, g.MinZ + 0.5f), 0f, 2.4f, 0.62f, $"AISLE {aisleNumber}", palette, signFont);
+        // Twin steel riser posts connecting the aisle sign down onto the gondola top header (zero floating)
+        CreateVisualCylinder($"{name}_SignPostL", propsParent, new Vector3(g.CenterX - 0.72f, floorY + 2.86f, g.MinZ + 0.5f), new Vector3(0.07f, 0.34f, 0.07f), palette.BrushedSteel);
+        CreateVisualCylinder($"{name}_SignPostR", propsParent, new Vector3(g.CenterX + 0.72f, floorY + 2.86f, g.MinZ + 0.5f), new Vector3(0.07f, 0.34f, 0.07f), palette.BrushedSteel);
     }
 
     private static void AddOpenWarehouseRackBoxes(
@@ -1235,32 +1224,50 @@ public static partial class EvadeMallSceneBuilder
         float height,
         string label,
         MallPalette palette,
-        TMP_FontAsset signFont)
+        TMP_FontAsset signFont,
+        float ceilingSupportY = -1f)
     {
         Quaternion rot = Quaternion.Euler(0f, yawDegrees, 0f);
         CreateVisualRotatedBox(name + "_Back", propsParent, position, new Vector3(width, height, 0.16f), rot, palette.SignBackingDark);
 
-        Vector3 forwardOffset = rot * new Vector3(0f, 0f, -0.10f);
-        GameObject textGo = new GameObject(name + "_Text");
-        textGo.transform.SetParent(signageParent, false);
-        textGo.transform.position = position + forwardOffset;
-        textGo.transform.rotation = rot;
-
-        TextMeshPro tmp = textGo.AddComponent<TextMeshPro>();
-        if (signFont != null)
+        // Visible twin steel ceiling suspension rods when hung overhead
+        if (ceilingSupportY > position.y + height * 0.5f + 0.05f)
         {
-            tmp.font = signFont;
+            float rodBottom = position.y + height * 0.5f;
+            float rodHeight = ceilingSupportY - rodBottom;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 rodPos = position + rot * new Vector3(side * (width * 0.38f), height * 0.5f + rodHeight * 0.5f, 0f);
+                CreateVisualCylinder($"{name}_Rod_{(side > 0 ? "R" : "L")}", propsParent, rodPos, new Vector3(0.08f, rodHeight * 0.5f, 0.08f), palette.DarkTrim);
+            }
         }
 
-        tmp.text = label;
-        tmp.enableAutoSizing = true;
-        tmp.fontSizeMin = 2.8f;
-        tmp.fontSizeMax = 6.0f;
-        tmp.fontStyle = FontStyles.Bold;
-        tmp.alignment = TextAlignmentOptions.Center;
-        tmp.color = Color.white;
-        tmp.enableWordWrapping = false;
-        tmp.rectTransform.sizeDelta = new Vector2(width - 0.5f, height - 0.14f);
+        // Double-sided crisp TextMeshPro lettering so signs never read as blank black panels from either side
+        for (int face = -1; face <= 1; face += 2)
+        {
+            Vector3 faceOffset = rot * new Vector3(0f, 0f, face * 0.10f);
+            Quaternion faceRot = face < 0 ? rot : rot * Quaternion.Euler(0f, 180f, 0f);
+            GameObject textGo = new GameObject(face < 0 ? (name + "_TextF") : (name + "_TextB"));
+            textGo.transform.SetParent(signageParent, false);
+            textGo.transform.position = position + faceOffset;
+            textGo.transform.rotation = faceRot;
+
+            TextMeshPro tmp = textGo.AddComponent<TextMeshPro>();
+            if (signFont != null)
+            {
+                tmp.font = signFont;
+            }
+
+            tmp.text = label;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = 2.8f;
+            tmp.fontSizeMax = 6.0f;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.color = Color.white;
+            tmp.enableWordWrapping = false;
+            tmp.rectTransform.sizeDelta = new Vector2(width - 0.5f, height - 0.14f);
+        }
     }
 
     /// <summary>

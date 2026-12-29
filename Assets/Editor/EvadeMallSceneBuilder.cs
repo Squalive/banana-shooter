@@ -197,11 +197,12 @@ public static partial class EvadeMallSceneBuilder
         BuildWingsBatch1Zones(geometryRoot.transform, propsRoot.transform, palette);
         BuildWingsBatch2Zones(geometryRoot.transform, propsRoot.transform, palette);
 
-        // 6c. Procedural surface textures + Atrium/Concourses, Retail, and Leisure/Auto content passes
+        // 6c. Procedural surface textures + Atrium/Concourses, Retail, Leisure/Auto, and Courts/Nature/Service/Retail-Fill content passes
         ApplyProceduralSurfaceTextures(palette);
         BuildConcourseAndAtriumContentPass(geometryRoot.transform, propsRoot.transform, signageRoot.transform, palette, signFont);
         BuildRetailZonesContentPass(geometryRoot.transform, propsRoot.transform, signageRoot.transform, palette, signFont);
         BuildLeisureAndAutoContentPass(geometryRoot.transform, propsRoot.transform, signageRoot.transform, palette, signFont);
+        BuildCourtsNatureServiceAndRetailFixesPass(geometryRoot.transform, propsRoot.transform, signageRoot.transform, palette, signFont);
 
         // 7. Overhead steel trusses & Layer-10 grapple pods across tall vaulted spaces (core + expansion courts)
         BuildOverheadGrappleRig(grappleRoot.transform, palette);
@@ -700,15 +701,11 @@ public static partial class EvadeMallSceneBuilder
         BuildRailingSegment(geom.transform, "FC_Rail_SW", new Vector3(-14f, yU, -70.15f), 20f, 0.18f, rh, palette);
         BuildRailingSegment(geom.transform, "FC_Rail_SE", new Vector3(14f, yU, -70.15f), 20f, 0.18f, rh, palette);
 
-        // Open Food Court dining table clusters (spaced >= 8.5m edge-to-edge for open chases & knockback)
+        // Open Food Court dining table cluster colliders; proper wooden tables & chairs are built in Content Pass 4
         for (int i = 0; i < EvadeMallLayout.FoodCourtIslands.Length; i++)
         {
             EvadeMallRect r = EvadeMallLayout.FoodCourtIslands[i];
-            CreateBox($"FC_TableBase_{i:00}", props.transform, new Vector3(r.CenterX, 0.45f, r.CenterZ), new Vector3(r.SizeX, 0.9f, r.SizeZ), palette.FoodCourtTable, LayerDefault, NavAreaNotWalkable);
-            CreateVisualBox($"FC_TableTop_{i:00}", props.transform, new Vector3(r.CenterX, 0.95f, r.CenterZ), new Vector3(r.SizeX + 0.2f, 0.1f, r.SizeZ + 0.2f), palette.WallPlaster);
-            // Stylized seat bench curbs tucked flush under table overhang (visual only, zero snag)
-            CreateVisualBox($"FC_SeatBenchN_{i:00}", props.transform, new Vector3(r.CenterX, 0.28f, r.MaxZ - 0.15f), new Vector3(r.SizeX - 0.4f, 0.52f, 0.28f), palette.DarkTrim);
-            CreateVisualBox($"FC_SeatBenchS_{i:00}", props.transform, new Vector3(r.CenterX, 0.28f, r.MinZ + 0.15f), new Vector3(r.SizeX - 0.4f, 0.52f, 0.28f), palette.DarkTrim);
+            CreateInvisibleNavBlocker($"FC_TableBase_{i:00}", geom.transform, new Vector3(r.CenterX, 0.48f, r.CenterZ), new Vector3(r.SizeX, 0.96f, r.SizeZ));
         }
 
         // Vendor stalls flanking West (x = -34), East (x = +34), and South (z = -78) with wide 8-10m pass-through portals
@@ -726,20 +723,26 @@ public static partial class EvadeMallSceneBuilder
         {
             float vz = vendorZs[i];
             CreateBox($"FC_VendorCounterW_{i:00}", props.transform, new Vector3(-31.8f, 0.55f, vz), new Vector3(2.2f, 1.1f, 8.5f), palette.WallPlaster, LayerDefault, NavAreaNotWalkable);
+            CreateVisualBox($"FC_VendorKickW_{i:00}", props.transform, new Vector3(-30.66f, 0.14f, vz), new Vector3(0.08f, 0.28f, 8.54f), palette.DarkTrim);
             CreateVisualBox($"FC_VendorTrimW_{i:00}", props.transform, new Vector3(-30.68f, 1.08f, vz), new Vector3(0.14f, 0.14f, 8.6f), palette.VendorRedTrim);
             CreateVisualBox($"FC_VendorCaseW_{i:00}", props.transform, new Vector3(-30.85f, 1.42f, vz), new Vector3(0.65f, 0.62f, 3.6f), palette.RailingGlass);
             CreateVisualBox($"FC_VendorFasciaW_{i:00}", props.transform, new Vector3(-33.1f, 5.4f, vz), new Vector3(0.45f, 0.95f, 9.0f), stallAccents[i * 2]);
             CreateVisualBox($"FC_MenuBoardW_{i:00}", props.transform, new Vector3(-33.4f, 4.2f, vz), new Vector3(0.2f, 1.2f, 8.2f), palette.LightFixtureEmissive);
             CreateVisualBox($"FC_PendantW_A_{i:00}", props.transform, new Vector3(-31.2f, 3.3f, vz - 2.0f), new Vector3(0.65f, 0.24f, 0.65f), palette.VendorRedTrim);
+            CreateVisualCylinder($"FC_PendantCordW_A_{i:00}", props.transform, new Vector3(-31.2f, 4.95f, vz - 2.0f), new Vector3(0.05f, 1.55f, 0.05f), palette.DarkTrim);
             CreateVisualBox($"FC_PendantW_B_{i:00}", props.transform, new Vector3(-31.2f, 3.3f, vz + 2.0f), new Vector3(0.65f, 0.24f, 0.65f), palette.VendorRedTrim);
+            CreateVisualCylinder($"FC_PendantCordW_B_{i:00}", props.transform, new Vector3(-31.2f, 4.95f, vz + 2.0f), new Vector3(0.05f, 1.55f, 0.05f), palette.DarkTrim);
 
             CreateBox($"FC_VendorCounterE_{i:00}", props.transform, new Vector3(31.8f, 0.55f, vz), new Vector3(2.2f, 1.1f, 8.5f), palette.WallPlaster, LayerDefault, NavAreaNotWalkable);
+            CreateVisualBox($"FC_VendorKickE_{i:00}", props.transform, new Vector3(30.66f, 0.14f, vz), new Vector3(0.08f, 0.28f, 8.54f), palette.DarkTrim);
             CreateVisualBox($"FC_VendorTrimE_{i:00}", props.transform, new Vector3(30.68f, 1.08f, vz), new Vector3(0.14f, 0.14f, 8.6f), palette.VendorRedTrim);
             CreateVisualBox($"FC_VendorCaseE_{i:00}", props.transform, new Vector3(30.85f, 1.42f, vz), new Vector3(0.65f, 0.62f, 3.6f), palette.RailingGlass);
             CreateVisualBox($"FC_VendorFasciaE_{i:00}", props.transform, new Vector3(33.1f, 5.4f, vz), new Vector3(0.45f, 0.95f, 9.0f), stallAccents[i * 2 + 1]);
             CreateVisualBox($"FC_MenuBoardE_{i:00}", props.transform, new Vector3(33.4f, 4.2f, vz), new Vector3(0.2f, 1.2f, 8.2f), palette.LightFixtureEmissive);
             CreateVisualBox($"FC_PendantE_A_{i:00}", props.transform, new Vector3(31.2f, 3.3f, vz - 2.0f), new Vector3(0.65f, 0.24f, 0.65f), palette.VendorRedTrim);
+            CreateVisualCylinder($"FC_PendantCordE_A_{i:00}", props.transform, new Vector3(31.2f, 4.95f, vz - 2.0f), new Vector3(0.05f, 1.55f, 0.05f), palette.DarkTrim);
             CreateVisualBox($"FC_PendantE_B_{i:00}", props.transform, new Vector3(31.2f, 3.3f, vz + 2.0f), new Vector3(0.65f, 0.24f, 0.65f), palette.VendorRedTrim);
+            CreateVisualCylinder($"FC_PendantCordE_B_{i:00}", props.transform, new Vector3(31.2f, 4.95f, vz + 2.0f), new Vector3(0.05f, 1.55f, 0.05f), palette.DarkTrim);
         }
 
         // Owings Mills barrel-vault arched steel roof ribs + White Flint pastel neon ceiling coves
@@ -836,22 +839,16 @@ public static partial class EvadeMallSceneBuilder
                 }
             }
 
-            // Structured clothing rack & display aisle rows with circular rack rings + anti-stand ceiling clip
+            // Clothing rack & display aisle colliders (open steel apparel gondolas with visible hanging garments built in Content Pass 4)
             for (int i = 0; i < EvadeMallLayout.DeptStoreRackIslands.Length; i++)
             {
                 EvadeMallRect r = EvadeMallLayout.DeptStoreRackIslands[i];
-                CreateBox($"DeptRack_F{f}_{i:00}", props.transform, new Vector3(r.CenterX, fy + 1.05f, r.CenterZ), new Vector3(r.SizeX, 2.1f, r.SizeZ), palette.DeptAccentBurgundy, LayerDefault, NavAreaNotWalkable);
-                CreateVisualBox($"DeptRackTrim_F{f}_{i:00}", props.transform, new Vector3(r.CenterX, fy + 2.12f, r.CenterZ), new Vector3(r.SizeX + 0.08f, 0.08f, r.SizeZ + 0.08f), palette.BrushedSteel);
-                CreateVisualCylinder($"DeptRackRingL_F{f}_{i:00}", props.transform, new Vector3(r.MinX + 1.4f, fy + 1.35f, r.CenterZ), new Vector3(1.15f, 0.04f, 1.15f), palette.BrushedSteel);
-                CreateVisualCylinder($"DeptRackRingR_F{f}_{i:00}", props.transform, new Vector3(r.MaxX - 1.4f, fy + 1.35f, r.CenterZ), new Vector3(1.15f, 0.04f, 1.15f), palette.BrushedSteel);
+                CreateInvisibleNavBlocker($"DeptRack_F{f}_{i:00}", geom.transform, new Vector3(r.CenterX, fy + 1.00f, r.CenterZ), new Vector3(r.SizeX, 2.00f, r.SizeZ));
                 // Anti-stand clip from rack top up to ceiling so players cannot cheese-camp on clothing racks
-                float clipH = wh - 2.1f;
-                CreateInvisibleBlocker($"DeptRackClip_F{f}_{i:00}", geom.transform, new Vector3(r.CenterX, fy + 2.1f + clipH * 0.5f, r.CenterZ), new Vector3(r.SizeX, clipH, r.SizeZ));
+                float clipH = wh - 2.0f;
+                CreateInvisibleBlocker($"DeptRackClip_F{f}_{i:00}", geom.transform, new Vector3(r.CenterX, fy + 2.0f + clipH * 0.5f, r.CenterZ), new Vector3(r.SizeX, clipH, r.SizeZ));
             }
         }
-
-        // Standing water puddle near collapsed ceiling tile patch on ground floor (Dixie Square reference, visual-only)
-        CreateVisualBox("DeptPuddle_GF", props.transform, new Vector3(-65f, 0.025f, 34f), new Vector3(4.2f, 0.01f, 3.0f), palette.PuddleDarkGloss);
 
         // Upper escalator well railings (North & South sides; West & East open for escalator landings)
         float yU = EvadeMallLayout.UpperFloorY;
@@ -1193,12 +1190,9 @@ public static partial class EvadeMallSceneBuilder
         for (int i = 0; i < stockPallets.Length; i++)
         {
             Vector3 p = stockPallets[i];
-            CreateBox($"BOH_StockRack_{i:00}", props.transform, new Vector3(p.x, 1.1f, p.z), new Vector3(2.2f, 2.2f, 3.8f), palette.PalletWood, LayerDefault, NavAreaNotWalkable);
-            CreateVisualBox($"BOH_RackBeamLow_{i:00}", props.transform, new Vector3(p.x, 1.15f, p.z), new Vector3(2.28f, 0.16f, 3.92f), palette.WarehouseRackOrange);
-            CreateVisualBox($"BOH_RackBeamTop_{i:00}", props.transform, new Vector3(p.x, 2.22f, p.z), new Vector3(2.28f, 0.16f, 3.92f), palette.WarehouseRackOrange);
-            CreateVisualBox($"BOH_RackPostA_{i:00}", props.transform, new Vector3(p.x - 1.05f, 1.55f, p.z - 1.85f), new Vector3(0.16f, 3.1f, 0.16f), palette.WarehouseRackBlue);
-            CreateVisualBox($"BOH_RackPostB_{i:00}", props.transform, new Vector3(p.x + 1.05f, 1.55f, p.z + 1.85f), new Vector3(0.16f, 3.1f, 0.16f), palette.WarehouseRackBlue);
-            CreateInvisibleBlocker($"BOH_StockClip_{i:00}", geom.transform, new Vector3(p.x, 4.3f, p.z), new Vector3(2.2f, 4.2f, 3.8f));
+            // Invisible NavAreaNotWalkable collider; open industrial shelving + pallets & crates built in Content Pass 4
+            CreateInvisibleNavBlocker($"BOH_StockRack_{i:00}", geom.transform, new Vector3(p.x, 1.55f, p.z), new Vector3(2.2f, 3.1f, 3.8f));
+            CreateInvisibleBlocker($"BOH_StockClip_{i:00}", geom.transform, new Vector3(p.x, 4.75f, p.z), new Vector3(2.2f, 3.3f, 3.8f));
         }
 
         // Wide BOH Concourse end-cap walls with 10m wide doorways connecting West/East/North Concourses into BOH ring

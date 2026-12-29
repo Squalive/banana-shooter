@@ -111,19 +111,11 @@ public static partial class EvadeMallSceneBuilder
             CreateBox($"Anchor_BaffleN_F{f}", geom.transform, new Vector3(146.5f, fy + 3.5f, 24f), new Vector3(13f, 7.0f, 0.55f), b1.AnchorSageWall, LayerDefault, NavAreaNotWalkable);
             CreateBox($"Anchor_BaffleS_F{f}", geom.transform, new Vector3(146.5f, fy + 3.5f, -24f), new Vector3(13f, 7.0f, 0.55f), b1.AnchorSageWall, LayerDefault, NavAreaNotWalkable);
 
-            // Low display island rows on North & South bays (aisles >= 8.8m)
+            // Display island colliders on North & South bays (open stocked boutique gondolas built in Content Pass 4)
             for (int i = 0; i < EvadeMallLayout.EastAnchorDisplayIslands.Length; i++)
             {
-                BuildAisleRow(
-                    geom.transform,
-                    props.transform,
-                    $"Anchor_Display_F{f}_{i:00}",
-                    EvadeMallLayout.EastAnchorDisplayIslands[i],
-                    fy,
-                    height: 1.25f,
-                    b1.AnchorWalnut,
-                    palette.DeptAccentBurgundy,
-                    b1.AnchorBrass);
+                EvadeMallRect di = EvadeMallLayout.EastAnchorDisplayIslands[i];
+                CreateInvisibleNavBlocker($"Anchor_Display_F{f}_{i:00}", geom.transform, new Vector3(di.CenterX, fy + 0.90f, di.CenterZ), new Vector3(di.SizeX, 1.80f, di.SizeZ));
             }
 
             // Mid-floor cosmetics & customer-service counter islands (low 1.15m cover)

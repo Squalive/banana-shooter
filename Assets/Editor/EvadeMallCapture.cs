@@ -442,8 +442,8 @@ public static class EvadeMallCapture
             new ShotSpec("03_Core_NorthConcourse", new Vector3(0f, gEye, 34f), new Vector3(0f, 2.4f, 68f)),
             new ShotSpec("04_Core_WestConcourse", new Vector3(-38f, gEye, 0f), new Vector3(-82f, 2.4f, 0f)),
             new ShotSpec("05_Core_EastConcourse", new Vector3(38f, gEye, 0f), new Vector3(82f, 2.4f, 0f)),
-            // Clear central Sears aisle past DeptRack_F0_08, framing flanking racks, columns, and escalators
-            new ShotSpec("06_Core_DepartmentStore", new Vector3(-65f, gEye, 27.5f), new Vector3(-65f, 2.2f, 66f)),
+            // Open central Sears aisle framing replaced open clothing gondolas, side displays, mannequins, and supported signs
+            new ShotSpec("06_Core_DepartmentStore", new Vector3(-65f, gEye, 27.5f), new Vector3(-56f, 2.2f, 56f)),
             // Inside Theater 2 rear entry looking down red stadium seating rows toward the glowing screen & EXIT sign
             new ShotSpec("07_Core_Cinema", new Vector3(54.5f, 8.2f, 46.0f), new Vector3(95.0f, 5.2f, 46.0f)),
             // Open NE arcade floor clear of ArcadeBank_03, framing central multi-level play tower & flanking cabinets
@@ -457,8 +457,8 @@ public static class EvadeMallCapture
             new ShotSpec("12_Exp_SouthRingConcourse", new Vector3(78f, gEye, -92.0f), new Vector3(18f, 2.5f, -97.5f)),
             new ShotSpec("13_Exp_WestRingConcourse", new Vector3(-113.5f, gEye, -52f), new Vector3(-121.5f, 2.6f, 10f)),
             new ShotSpec("14_Exp_EastRingConcourse", new Vector3(113.5f, gEye, 52f), new Vector3(121.5f, 2.6f, -10f)),
-            // Promenade across East Anchor floor clear of counters, framing mannequins, clothing racks & dividers
-            new ShotSpec("15_Exp_EastAnchorStore", new Vector3(150f, gEye, 46f), new Vector3(176f, 2.4f, -8f)),
+            // Open central promenade of East Anchor Store clear of display islands, framing open gondolas, mannequins & double-sided signs
+            new ShotSpec("15_Exp_EastAnchorStore", new Vector3(162f, gEye, 42f), new Vector3(168f, 2.2f, -10f)),
             new ShotSpec("16_Exp_WestCourt", new Vector3(-164f, gEye, 15f), new Vector3(-164f, 5.5f, -10f)),
             // Ground-floor EastCourt view clear of L2 railing, framing rotunda centerpiece + 3-story vaulted atrium
             new ShotSpec("17_Exp_EastCourt", new Vector3(140f, gEye, 84f), new Vector3(166f, 4.5f, 108f)),
