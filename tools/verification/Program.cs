@@ -291,6 +291,10 @@ partial class Program
             NetworkServerManager.ServerGameMode = GameMode.None;
             return Task.CompletedTask;
         });
+        await Test("Evade fix 1: generous XZ+vertical pickup/revive reach and look-direction preference", () => {
+            EvadeTests.RunFix1GenerousPickupReviveTests(root);
+            return Task.CompletedTask;
+        });
     }
     static async Task Test(string name, Func<Task> test)
     {

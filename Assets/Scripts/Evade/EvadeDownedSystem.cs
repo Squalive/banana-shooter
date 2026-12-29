@@ -16,13 +16,22 @@ namespace Evade
         public readonly float X;
         public readonly float Y;
         public readonly float Z;
+        public readonly float LookX;
+        public readonly float LookZ;
 
         public EvadePlayerPosition(ushort playerId, float x, float y, float z)
+            : this(playerId, x, y, z, 0f, 0f)
+        {
+        }
+
+        public EvadePlayerPosition(ushort playerId, float x, float y, float z, float lookX, float lookZ)
         {
             PlayerId = playerId;
             X = x;
             Y = y;
             Z = z;
+            LookX = lookX;
+            LookZ = lookZ;
         }
 
         public float DistanceTo(in EvadePlayerPosition other)
@@ -31,6 +40,18 @@ namespace Evade
             float dy = Y - other.Y;
             float dz = Z - other.Z;
             return (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
+
+        public float HorizontalDistanceTo(in EvadePlayerPosition other)
+        {
+            float dx = X - other.X;
+            float dz = Z - other.Z;
+            return (float)Math.Sqrt(dx * dx + dz * dz);
+        }
+
+        public float VerticalDeltaTo(in EvadePlayerPosition other)
+        {
+            return Math.Abs(Y - other.Y);
         }
     }
 
@@ -63,13 +84,128 @@ namespace Evade
     {
         public const int MaxDownsBeforeElimination = 3;
         public const float ReviveHoldDurationSeconds = 3.0f;
-        public const float InteractRange = 3.5f;
-        public const float ReviveHoldBreakRange = 4.25f;
+        public const float InteractRange = 5.5f;
+        public const float ReviveHoldBreakRange = 7.0f;
+        public const float InteractVerticalTolerance = 2.5f;
         public const float PostReviveGraceSeconds = 2.0f;
         public const float CrawlSpeedFactor = 0.24f;
         public const float CarrySpeedFactor = 0.85f;
+        private const float LookAlignmentTieEpsilon = 0.0001f;
 
         private readonly Dictionary<ushort, EvadePlayerDownState> _states = new Dictionary<ushort, EvadePlayerDownState>();
+
+        public static bool IsWithinHorizontalAndVerticalRange(
+            in EvadePlayerPosition a,
+            in EvadePlayerPosition b,
+            float maxHorizontalRange,
+            float maxVerticalDelta = InteractVerticalTolerance)
+        {
+            if (float.IsNaN(a.X) || float.IsInfinity(a.X) || float.IsNaN(a.Y) || float.IsInfinity(a.Y) || float.IsNaN(a.Z) || float.IsInfinity(a.Z)
+                || float.IsNaN(b.X) || float.IsInfinity(b.X) || float.IsNaN(b.Y) || float.IsInfinity(b.Y) || float.IsNaN(b.Z) || float.IsInfinity(b.Z))
+            {
+                return false;
+            }
+
+            return a.HorizontalDistanceTo(b) <= maxHorizontalRange
+                && a.VerticalDeltaTo(b) <= maxVerticalDelta;
+        }
+
+        public static bool IsWithinInteractRange(in EvadePlayerPosition actor, in EvadePlayerPosition target)
+        {
+            return IsWithinHorizontalAndVerticalRange(actor, target, InteractRange, InteractVerticalTolerance);
+        }
+
+        public static bool IsWithinReviveBreakRange(in EvadePlayerPosition actor, in EvadePlayerPosition target)
+        {
+            return IsWithinHorizontalAndVerticalRange(actor, target, ReviveHoldBreakRange, InteractVerticalTolerance);
+        }
+
+        /// <summary>
+        /// Selects the best eligible target within horizontal InteractRange and vertical InteractVerticalTolerance.
+        /// When actorPos carries a horizontal look direction, prefers the target closest to the look direction
+        /// with horizontal distance as tiebreak; otherwise prefers the closest horizontal distance.
+        /// </summary>
+        public static ushort SelectBestInteractTarget(
+            in EvadePlayerPosition actorPos,
+            IReadOnlyList<EvadePlayerPosition> candidates,
+            Func<ushort, bool> isEligibleTarget = null)
+        {
+            if (candidates == null || candidates.Count == 0)
+            {
+                return 0;
+            }
+
+            bool hasLook = false;
+            float lookX = 0f;
+            float lookZ = 0f;
+            if (!float.IsNaN(actorPos.LookX) && !float.IsInfinity(actorPos.LookX)
+                && !float.IsNaN(actorPos.LookZ) && !float.IsInfinity(actorPos.LookZ))
+            {
+                float lookLenSq = actorPos.LookX * actorPos.LookX + actorPos.LookZ * actorPos.LookZ;
+                if (lookLenSq > 0.000001f)
+                {
+                    float invLen = 1f / (float)Math.Sqrt(lookLenSq);
+                    lookX = actorPos.LookX * invLen;
+                    lookZ = actorPos.LookZ * invLen;
+                    hasLook = true;
+                }
+            }
+
+            ushort bestTargetId = 0;
+            float bestDot = float.NegativeInfinity;
+            float bestHorizDist = float.MaxValue;
+
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                EvadePlayerPosition candidatePos = candidates[i];
+                if (candidatePos.PlayerId == actorPos.PlayerId)
+                {
+                    continue;
+                }
+
+                if (isEligibleTarget != null && !isEligibleTarget(candidatePos.PlayerId))
+                {
+                    continue;
+                }
+
+                if (!IsWithinInteractRange(actorPos, candidatePos))
+                {
+                    continue;
+                }
+
+                float horizDist = actorPos.HorizontalDistanceTo(candidatePos);
+                if (hasLook)
+                {
+                    float dot;
+                    if (horizDist <= 0.0001f)
+                    {
+                        dot = 1f;
+                    }
+                    else
+                    {
+                        float dx = (candidatePos.X - actorPos.X) / horizDist;
+                        float dz = (candidatePos.Z - actorPos.Z) / horizDist;
+                        dot = dx * lookX + dz * lookZ;
+                    }
+
+                    bool betterAlignment = dot > bestDot + LookAlignmentTieEpsilon;
+                    bool tiedAlignmentCloser = Math.Abs(dot - bestDot) <= LookAlignmentTieEpsilon && horizDist < bestHorizDist;
+                    if (bestTargetId == 0 || betterAlignment || tiedAlignmentCloser)
+                    {
+                        bestTargetId = candidatePos.PlayerId;
+                        bestDot = dot;
+                        bestHorizDist = horizDist;
+                    }
+                }
+                else if (bestTargetId == 0 || horizDist < bestHorizDist)
+                {
+                    bestTargetId = candidatePos.PlayerId;
+                    bestHorizDist = horizDist;
+                }
+            }
+
+            return bestTargetId;
+        }
 
         public IReadOnlyDictionary<ushort, EvadePlayerDownState> States => _states;
 
@@ -208,34 +344,7 @@ namespace Evade
                 return false;
             }
 
-            ushort bestTargetId = 0;
-            float bestDist = float.MaxValue;
-            for (int i = 0; i < positions.Count; i++)
-            {
-                EvadePlayerPosition candidatePos = positions[i];
-                if (candidatePos.PlayerId == actorId)
-                {
-                    continue;
-                }
-
-                if (!_states.TryGetValue(candidatePos.PlayerId, out EvadePlayerDownState targetState))
-                {
-                    continue;
-                }
-
-                if (!targetState.IsDowned || targetState.CarriedByPlayerId != 0)
-                {
-                    continue;
-                }
-
-                float dist = actorPos.DistanceTo(candidatePos);
-                if (dist <= InteractRange && dist < bestDist)
-                {
-                    bestDist = dist;
-                    bestTargetId = candidatePos.PlayerId;
-                }
-            }
-
+            ushort bestTargetId = SelectBestInteractTarget(actorPos, positions, IsEligibleDownedTarget);
             if (bestTargetId == 0)
             {
                 return false;
@@ -305,34 +414,7 @@ namespace Evade
                 return false;
             }
 
-            ushort bestTargetId = 0;
-            float bestDist = float.MaxValue;
-            for (int i = 0; i < positions.Count; i++)
-            {
-                EvadePlayerPosition candidatePos = positions[i];
-                if (candidatePos.PlayerId == actorId)
-                {
-                    continue;
-                }
-
-                if (!_states.TryGetValue(candidatePos.PlayerId, out EvadePlayerDownState targetState))
-                {
-                    continue;
-                }
-
-                if (!targetState.IsDowned || targetState.CarriedByPlayerId != 0)
-                {
-                    continue;
-                }
-
-                float dist = actorPos.DistanceTo(candidatePos);
-                if (dist <= InteractRange && dist < bestDist)
-                {
-                    bestDist = dist;
-                    bestTargetId = candidatePos.PlayerId;
-                }
-            }
-
+            ushort bestTargetId = SelectBestInteractTarget(actorPos, positions, IsEligibleDownedTarget);
             if (bestTargetId == 0)
             {
                 return false;
@@ -390,7 +472,7 @@ namespace Evade
                     || target.CarriedByPlayerId != 0
                     || !TryFindPosition(positions, actorId, out EvadePlayerPosition actorPos)
                     || !TryFindPosition(positions, targetId, out EvadePlayerPosition targetPos)
-                    || actorPos.DistanceTo(targetPos) > ReviveHoldBreakRange)
+                    || !IsWithinReviveBreakRange(actorPos, targetPos))
                 {
                     CancelReviveByActor(actorId);
                     changedPlayersOut?.Add(actorId);
@@ -541,6 +623,13 @@ namespace Evade
             {
                 list.Add(playerId);
             }
+        }
+
+        private bool IsEligibleDownedTarget(ushort targetId)
+        {
+            return _states.TryGetValue(targetId, out EvadePlayerDownState targetState)
+                && targetState.IsDowned
+                && targetState.CarriedByPlayerId == 0;
         }
 
         private static bool TryFindPosition(

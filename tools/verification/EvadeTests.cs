@@ -1416,6 +1416,121 @@ static class EvadeTests
         }
     }
 
+    public static void RunFix1GenerousPickupReviveTests(DirectoryInfo repoRoot)
+    {
+        // Confirm break > interact always and generous horizontal reach (5.5 interact, 7.0 break, +/-2.5 vertical)
+        Assert(Math.Abs(EvadeDownedSystem.InteractRange - 5.5f) < 0.001f,
+            $"InteractRange expected 5.5m, got {EvadeDownedSystem.InteractRange}");
+        Assert(Math.Abs(EvadeDownedSystem.ReviveHoldBreakRange - 7.0f) < 0.001f,
+            $"ReviveHoldBreakRange expected 7.0m, got {EvadeDownedSystem.ReviveHoldBreakRange}");
+        Assert(Math.Abs(EvadeDownedSystem.InteractVerticalTolerance - 2.5f) < 0.001f,
+            $"InteractVerticalTolerance expected 2.5m, got {EvadeDownedSystem.InteractVerticalTolerance}");
+        Assert(EvadeDownedSystem.ReviveHoldBreakRange > EvadeDownedSystem.InteractRange,
+            "ReviveHoldBreakRange must always exceed InteractRange");
+
+        var sys = new EvadeDownedSystem();
+        sys.EnsurePlayer(1); // actor
+        sys.EnsurePlayer(2); // downed target A
+        sys.EnsurePlayer(3); // downed target B
+        sys.TryDownPlayer(2, out EvadePlayerDownState p2);
+        sys.TryDownPlayer(3, out _);
+
+        // 1. 5 m horizontal OK
+        var at5m = new[]
+        {
+            new EvadePlayerPosition(1, 0f, 1.5f, 0f, 1f, 0f),
+            new EvadePlayerPosition(2, 5.0f, 1.5f, 0f),
+        };
+        Assert(sys.TryToggleCarry(1, at5m, out ushort c5, out bool carrying5) && c5 == 2 && carrying5,
+            "5.0m horizontal carry must succeed");
+        Assert(sys.TryToggleCarry(1, at5m, out _, out bool still5) && !still5, "set down must succeed");
+        Assert(sys.SetReviveHold(1, true, at5m, out ushort r5) && r5 == 2,
+            "5.0m horizontal revive must succeed");
+        sys.SetReviveHold(1, false, at5m);
+
+        // 2. 6 m horizontal rejected
+        var at6m = new[]
+        {
+            new EvadePlayerPosition(1, 0f, 1.5f, 0f, 1f, 0f),
+            new EvadePlayerPosition(2, 6.0f, 1.5f, 0f),
+        };
+        Assert(!sys.TryToggleCarry(1, at6m, out _, out _), "6.0m horizontal carry must be rejected");
+        Assert(!sys.SetReviveHold(1, true, at6m, out _), "6.0m horizontal revive must be rejected");
+
+        // 3. 2 m lower OK (even at 5.0m horizontal where 3D distance = 5.39m) and > 2.5m vertical rejected
+        var lower2m = new[]
+        {
+            new EvadePlayerPosition(1, 0f, 2.0f, 0f, 1f, 0f),
+            new EvadePlayerPosition(2, 5.0f, 0.0f, 0f),
+        };
+        Assert(sys.TryToggleCarry(1, lower2m, out ushort cLow, out bool carryingLow) && cLow == 2 && carryingLow,
+            "2.0m lower target at 5.0m horizontal must succeed for carry");
+        sys.TryToggleCarry(1, lower2m, out _, out _);
+        Assert(sys.SetReviveHold(1, true, lower2m, out ushort rLow) && rLow == 2,
+            "2.0m lower target at 5.0m horizontal must succeed for revive");
+
+        // Hold revive stays active at 6.5m horizontal & 2.0m vertical (within 7.0m break range)
+        var hold65m = new[]
+        {
+            new EvadePlayerPosition(1, 0f, 2.0f, 0f, 1f, 0f),
+            new EvadePlayerPosition(2, 6.5f, 0.0f, 0f),
+        };
+        var revived = new List<ushort>();
+        var changed = new List<ushort>();
+        sys.Tick(0.5f, hold65m, revived, changed);
+        Assert(p2.ReviveProgress > 0.1f, "revive hold must continue at 6.5m horizontal (within 7.0m break range)");
+
+        // Stepping past 7.0m break range cancels revive
+        var break75m = new[]
+        {
+            new EvadePlayerPosition(1, 0f, 2.0f, 0f, 1f, 0f),
+            new EvadePlayerPosition(2, 7.5f, 0.0f, 0f),
+        };
+        sys.Tick(0.1f, break75m, revived, changed);
+        Assert(p2.ReviveProgress == 0f, "revive hold must cancel past 7.0m horizontal break range");
+
+        // Vertical delta > 2.5m rejected even when directly underneath horizontally
+        var lower3m = new[]
+        {
+            new EvadePlayerPosition(1, 0f, 3.0f, 0f, 0f, 1f),
+            new EvadePlayerPosition(2, 0.5f, 0.0f, 0f),
+        };
+        Assert(!sys.TryToggleCarry(1, lower3m, out _, out _), "3.0m vertical delta must be rejected");
+        Assert(!sys.SetReviveHold(1, true, lower3m, out _), "3.0m vertical delta revive must be rejected");
+
+        // 4. Look-direction preference with distance as tiebreak
+        // Actor at origin looking along +Z: target 2 is closer (2.0m behind at -Z), target 3 is farther (4.5m in front at +Z)
+        var lookPreferencePos = new[]
+        {
+            new EvadePlayerPosition(1, 0f, 1.5f, 0f, 0f, 1f),
+            new EvadePlayerPosition(2, 0f, 1.5f, -2.0f),
+            new EvadePlayerPosition(3, 0f, 1.5f, 4.5f),
+        };
+        Assert(EvadeDownedSystem.SelectBestInteractTarget(lookPreferencePos[0], lookPreferencePos) == 3,
+            "SelectBestInteractTarget must prefer target in look direction over closer target behind");
+        Assert(sys.TryToggleCarry(1, lookPreferencePos, out ushort lookCarried, out bool nowCarrying) && lookCarried == 3 && nowCarrying,
+            "carry must pick target aligned with look direction over closer target behind");
+        sys.TryToggleCarry(1, lookPreferencePos, out _, out _);
+        Assert(sys.SetReviveHold(1, true, lookPreferencePos, out ushort lookRevive) && lookRevive == 3,
+            "revive must pick target aligned with look direction over closer target behind");
+        sys.SetReviveHold(1, false, lookPreferencePos);
+
+        // Equal look alignment -> closer horizontal distance wins as tiebreak
+        var tiebreakPos = new[]
+        {
+            new EvadePlayerPosition(1, 0f, 1.5f, 0f, 0f, 1f),
+            new EvadePlayerPosition(2, 0f, 1.5f, 4.5f),
+            new EvadePlayerPosition(3, 0f, 1.5f, 2.0f),
+        };
+        Assert(EvadeDownedSystem.SelectBestInteractTarget(tiebreakPos[0], tiebreakPos) == 3,
+            "when targets tie on look direction, closer horizontal distance must win");
+
+        // 5. Verify HUD prompt in EvadeMode uses EvadeDownedSystem.SelectBestInteractTarget
+        string evadeModeSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Evade", "EvadeMode.cs"));
+        Assert(evadeModeSrc.Contains("EvadeDownedSystem.SelectBestInteractTarget("),
+            "EvadeMode HUD prompt must use EvadeDownedSystem.SelectBestInteractTarget for exact parity");
+    }
+
     internal static void Assert(bool condition, string message)
     {
         if (!condition)

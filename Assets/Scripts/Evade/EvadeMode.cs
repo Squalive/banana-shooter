@@ -64,6 +64,7 @@ namespace Evade
         private readonly EvadeSpecialEffects _specialEffects = new EvadeSpecialEffects();
         private readonly Dictionary<ushort, EvadeClientPlayerStatus> _clientPlayerStatuses = new Dictionary<ushort, EvadeClientPlayerStatus>();
         private readonly List<EvadePlayerPosition> _positionScratch = new List<EvadePlayerPosition>(32);
+        private readonly List<EvadePlayerPosition> _hudTargetScratch = new List<EvadePlayerPosition>(16);
         private readonly List<EvadeShoveTarget> _shoveTargetScratch = new List<EvadeShoveTarget>(16);
         private readonly List<ushort> _revivedScratch = new List<ushort>(8);
         private readonly List<ushort> _changedScratch = new List<ushort>(16);
@@ -937,7 +938,8 @@ namespace Evade
                 }
 
                 Vector3 p = player.PlayerTransform.position;
-                output.Add(new EvadePlayerPosition(kv.Key, p.x, p.y, p.z));
+                Vector3 fwd = player.PlayerTransform.forward;
+                output.Add(new EvadePlayerPosition(kv.Key, p.x, p.y, p.z, fwd.x, fwd.z));
             }
         }
 
@@ -1691,10 +1693,30 @@ namespace Evade
                 return string.Empty;
             }
 
-            Vector3 localPos = ClientPlayer.LocalPlayer.player.transform.position;
-            EvadeClientPlayerStatus nearestDowned = null;
-            float nearestDist = EvadeDownedSystem.InteractRange;
+            if (localStatus != null
+                && localStatus.RevivingTargetId != 0
+                && _clientPlayerStatuses.TryGetValue(localStatus.RevivingTargetId, out EvadeClientPlayerStatus activeReviveTarget)
+                && activeReviveTarget != null
+                && activeReviveTarget.Status == EvadeSurvivalStatus.Downed)
+            {
+                int pct = Mathf.Clamp(Mathf.RoundToInt(activeReviveTarget.ReviveProgress * 100f), 0, 100);
+                return $"REVIVING TEAMMATE... {pct}%  (HOLD [E])";
+            }
 
+            Vector3 localPos = ClientPlayer.LocalPlayer.player.transform.position;
+            Vector3 localFwd = ClientPlayer.LocalPlayer.player.transform.forward;
+            if (MoveCamera.Instance != null && MoveCamera.Instance.camTransform != null)
+            {
+                Vector3 camFwd = MoveCamera.Instance.camTransform.forward;
+                if (camFwd.x * camFwd.x + camFwd.z * camFwd.z > 0.0004f)
+                {
+                    localFwd = camFwd;
+                }
+            }
+
+            var actorPos = new EvadePlayerPosition(localId, localPos.x, localPos.y, localPos.z, localFwd.x, localFwd.z);
+
+            _hudTargetScratch.Clear();
             foreach (KeyValuePair<ushort, EvadeClientPlayerStatus> kv in _clientPlayerStatuses)
             {
                 EvadeClientPlayerStatus other = kv.Value;
@@ -1708,15 +1730,12 @@ namespace Evade
                     continue;
                 }
 
-                float d = Vector3.Distance(localPos, cp.player.transform.position);
-                if (d <= nearestDist)
-                {
-                    nearestDist = d;
-                    nearestDowned = other;
-                }
+                Vector3 otherPos = cp.player.transform.position;
+                _hudTargetScratch.Add(new EvadePlayerPosition(other.PlayerId, otherPos.x, otherPos.y, otherPos.z));
             }
 
-            if (nearestDowned == null)
+            ushort bestTargetId = EvadeDownedSystem.SelectBestInteractTarget(actorPos, _hudTargetScratch);
+            if (bestTargetId == 0 || !_clientPlayerStatuses.TryGetValue(bestTargetId, out EvadeClientPlayerStatus nearestDowned) || nearestDowned == null)
             {
                 return string.Empty;
             }
