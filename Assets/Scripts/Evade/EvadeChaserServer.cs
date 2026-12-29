@@ -57,6 +57,7 @@ namespace Evade
         private Vector3 _wanderDestination;
         private bool _hasWanderDestination;
         private float _wanderCommitTimer;
+        private float _partialLegRefreshCooldown;
         private Vector3 _lastProgressPos;
         private float _stuckTimer;
         private float _destinationTimer;
@@ -499,12 +500,19 @@ namespace Evade
                             && _wanderCommitTimer < 22f;
 
                         // On massive maps, a long wander route may initially truncate as PathPartial
-                        // due to Detour's node pool; refresh the same target once approaching the leg end.
+                        // due to Detour's node pool; throttle refreshing the same destination when approaching the leg end.
+                        if (_partialLegRefreshCooldown > 0f)
+                        {
+                            _partialLegRefreshCooldown = Mathf.Max(0f, _partialLegRefreshCooldown - deltaTime);
+                        }
+
                         if (keepLongRangeWanderPath
                             && _agent.pathStatus == NavMeshPathStatus.PathPartial
-                            && _agent.remainingDistance <= 28f)
+                            && _agent.remainingDistance <= 28f
+                            && _partialLegRefreshCooldown <= 0f)
                         {
-                            _agent.SetDestination(_wanderTarget);
+                            _agent.SetDestination(_wanderDestination);
+                            _partialLegRefreshCooldown = 1.5f;
                         }
 
                         if ((requestNewWanderPoint && !keepLongRangeWanderPath) || !_hasWanderDestination)
@@ -1340,6 +1348,7 @@ namespace Evade
         {
             _hasWanderDestination = false;
             _wanderCommitTimer = 0f;
+            _partialLegRefreshCooldown = 0f;
 
             bool largeMap = IsLargeMap();
             float landmarkChance = largeMap ? 0.85f : 0.6f;
