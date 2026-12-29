@@ -1576,12 +1576,15 @@ static class EvadeTests
         string builderPath = Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.cs");
         string expansionBuilderPath = Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.Expansion.cs");
         string wingsBatch1BuilderPath = Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.WingsBatch1.cs");
+        string wingsBatch2BuilderPath = Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.WingsBatch2.cs");
         string buildWinPath = Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Editor", "BuildLocalWindows.cs");
         Assert(File.Exists(expansionBuilderPath), "EvadeMallSceneBuilder.Expansion.cs must exist as partial builder file");
         Assert(File.Exists(wingsBatch1BuilderPath), "EvadeMallSceneBuilder.WingsBatch1.cs must exist as partial builder file");
+        Assert(File.Exists(wingsBatch2BuilderPath), "EvadeMallSceneBuilder.WingsBatch2.cs must exist as partial builder file");
         string builderSrc = File.ReadAllText(builderPath);
         string expansionBuilderSrc = File.ReadAllText(expansionBuilderPath);
         string wingsBatch1Src = File.ReadAllText(wingsBatch1BuilderPath);
+        string wingsBatch2Src = File.ReadAllText(wingsBatch2BuilderPath);
         string buildWinSrc = File.ReadAllText(buildWinPath);
         string mapManagerSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Map", "MapManager.cs"));
         string mapItemSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Menu", "MapPrefabItemUI.cs"));
@@ -1601,6 +1604,9 @@ static class EvadeTests
             && builderSrc.Contains("BuildExpansionStructure")
             && builderSrc.Contains("BuildWingsBatch1Zones")
             && builderSrc.Contains("BuildWingsBatch1Signage")
+            && builderSrc.Contains("BuildWingsBatch2Zones")
+            && builderSrc.Contains("BuildExpansionGrapplePods")
+            && builderSrc.Contains("BuildWingsBatch2Signage")
             && builderSrc.Contains("BuildExpansionLighting")
             && builderSrc.Contains("BuildExpansionSpawnPoints")
             && builderSrc.Contains("CombineVisualMeshesByMaterial")
@@ -1625,6 +1631,14 @@ static class EvadeTests
             && wingsBatch1Src.Contains("BuildBowlingAlleyZone")
             && wingsBatch1Src.Contains("CreateInvisibleBlocker"),
             "EvadeMallSceneBuilder.WingsBatch1.cs must dress all 5 Batch-1 zones with anti-stand clips on tall props");
+        Assert(wingsBatch2Src.Contains("BuildRingConcourseWing")
+            && wingsBatch2Src.Contains("BuildWestCourtZone")
+            && wingsBatch2Src.Contains("BuildEastCourtZone")
+            && wingsBatch2Src.Contains("BuildKidsPlayZone")
+            && wingsBatch2Src.Contains("BuildBotanicalPlazaZone")
+            && wingsBatch2Src.Contains("BuildSouthLoadingHubZone")
+            && wingsBatch2Src.Contains("CreateInvisibleBlocker"),
+            "EvadeMallSceneBuilder.WingsBatch2.cs must dress all 9 Batch-2 zones with shared ring helper, play ramps, grapple pods, and anti-stand clips");
         Assert(buildWinSrc.Contains("EvadeMallSceneBuilder.EnsureSceneBuiltAndRegistered"),
             "BuildLocalWindows.Build must automatically build & register EvadeMall when missing");
         Assert(mapManagerSrc.Contains("EvadeMapCatalog.EnsureEvadeMallRegistered"),
@@ -1640,7 +1654,7 @@ static class EvadeTests
         var editorParseOpts = new CSharpParseOptions(
             LanguageVersion.CSharp9,
             preprocessorSymbols: new[] { "UNITY_EDITOR", "UNITY_2021_3_OR_NEWER" });
-        foreach (string editorFile in new[] { builderPath, expansionBuilderPath, wingsBatch1BuilderPath, buildWinPath })
+        foreach (string editorFile in new[] { builderPath, expansionBuilderPath, wingsBatch1BuilderPath, wingsBatch2BuilderPath, buildWinPath })
         {
             SyntaxTree tree = CSharpSyntaxTree.ParseText(File.ReadAllText(editorFile), editorParseOpts, editorFile);
             Diagnostic[] errors = tree.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
@@ -1833,6 +1847,70 @@ static class EvadeTests
         foreach (EvadeMallZoneId zid in EvadeMallLayout.WingsBatch1ZoneIds)
         {
             Assert(batch1Signed.Contains(zid), $"WingsBatch1Signs must include signage for {zid}");
+        }
+
+        // Batch-2 zone dressing checks: play-structure bot-navigable ramps, court grapple pods, clearances & signage
+        Assert(EvadeMallLayout.KidsPlayStructureRamps.Length == 6, "KidsPlayZone must define 6 bot-navigable play-structure ramps");
+        foreach (EvadeMallRampDef ramp in EvadeMallLayout.KidsPlayStructureRamps)
+        {
+            Assert(ramp.Width >= 4.5f && ramp.SlopeDegrees <= EvadeMallLayout.MaxRampSlopeDegrees,
+                $"KidsPlayZone ramp {ramp.Name} ({ramp.Width}m, {ramp.SlopeDegrees:F2} deg) must be bot-navigable");
+        }
+
+        Assert(EvadeMallLayout.ExpansionGrapplePods.Length >= 15, "Expansion vaulted courts must define overhead grapple pods");
+        foreach (EvadeMallGrapplePodDef pod in EvadeMallLayout.ExpansionGrapplePods)
+        {
+            float ceilY = EvadeMallLayout.GetInteriorCeilingY(pod.X, pod.Z);
+            Assert(pod.Y > EvadeMallLayout.ThirdFloorY + 3f && pod.Y < ceilY - 2.0f && pod.TrussY < ceilY - 1.0f,
+                $"expansion grapple pod {pod.Name} must hang cleanly below vaulted ceiling {ceilY}m");
+        }
+
+        EvadeMallRect[] allBatch2Props = EvadeMallLayout.RingConcourseNorthKiosks
+            .Concat(EvadeMallLayout.RingConcourseSouthKiosks)
+            .Concat(EvadeMallLayout.RingConcourseWestKiosks)
+            .Concat(EvadeMallLayout.RingConcourseEastKiosks)
+            .Concat(EvadeMallLayout.WestCourtCenterpieces)
+            .Concat(EvadeMallLayout.WestCourtGalleryPlanters)
+            .Concat(EvadeMallLayout.EastCourtCenterpieces)
+            .Concat(EvadeMallLayout.EastCourtGalleryPlanters)
+            .Concat(EvadeMallLayout.KidsPlayBalconyBlocks)
+            .Concat(EvadeMallLayout.BotanicalGroundGardens)
+            .Concat(EvadeMallLayout.BotanicalGalleryPlanters)
+            .Concat(EvadeMallLayout.SouthLoadingContainers)
+            .Concat(EvadeMallLayout.SouthLoadingPalletIslands)
+            .ToArray();
+
+        foreach (EvadeMallRect prop in allBatch2Props)
+        {
+            foreach (EvadeMallRampDef ramp in EvadeMallLayout.ExpansionRamps)
+            {
+                EvadeMallRect rampRect = EvadeMallLayout.GetRampFootprintRect(ramp);
+                Assert(!prop.Overlaps(rampRect, padding: 3.0f),
+                    $"Batch-2 prop ({prop.CenterX:F1},{prop.CenterZ:F1}) must keep >= 3.0m clearance around ramp {ramp.Name}");
+            }
+
+            foreach (EvadeMallPortalDef portal in EvadeMallLayout.ExpansionPortals)
+            {
+                if (portal.FloorIndex != 0)
+                {
+                    continue;
+                }
+
+                Assert(!prop.ContainsPoint(portal.CenterX, portal.CenterZ, margin: -3.0f),
+                    $"Batch-2 prop ({prop.CenterX:F1},{prop.CenterZ:F1}) must keep >= 3.0m clearance around portal {portal.Name}");
+            }
+        }
+
+        foreach (EvadeMallSpawnDef sp in EvadeMallLayout.ExpansionPlayerSpawns.Concat(EvadeMallLayout.ExpansionChaserSpawns))
+        {
+            Assert(EvadeMallLayout.IsPointClearOfWingsBatch2Props(sp.X, sp.Z, sp.FloorIndex, margin: 1.5f),
+                $"spawn {sp.Name} ({sp.X},{sp.Z}) on floor {sp.FloorIndex} must not overlap any Batch-2 prop");
+        }
+
+        HashSet<EvadeMallZoneId> batch2Signed = new HashSet<EvadeMallZoneId>(EvadeMallLayout.WingsBatch2Signs.Select(s => s.ZoneId));
+        foreach (EvadeMallZoneId zid in EvadeMallLayout.WingsBatch2ZoneIds)
+        {
+            Assert(batch2Signed.Contains(zid), $"WingsBatch2Signs must include signage for {zid}");
         }
     }
 

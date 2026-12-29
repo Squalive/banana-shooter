@@ -172,16 +172,19 @@ public static partial class EvadeMallSceneBuilder
         BuildConcourseDetails(geometryRoot.transform, propsRoot.transform, palette);
         BuildStorefronts(geometryRoot.transform, propsRoot.transform, palette);
 
-        // 6b. 400m x 300m 3-floor expansion structure wrapping the 216x176 core + Batch 1 themed wings
+        // 6b. 400m x 300m 3-floor expansion structure wrapping the 216x176 core + Batch 1 & Batch 2 themed wings
         BuildExpansionStructure(geometryRoot.transform, palette);
         BuildWingsBatch1Zones(geometryRoot.transform, propsRoot.transform, palette);
+        BuildWingsBatch2Zones(geometryRoot.transform, propsRoot.transform, palette);
 
-        // 7. Overhead steel trusses & 36 Layer-10 grapple pods across tall vaulted spaces (with anti-stand clips)
+        // 7. Overhead steel trusses & Layer-10 grapple pods across tall vaulted spaces (core + expansion courts)
         BuildOverheadGrappleRig(grappleRoot.transform, palette);
+        BuildExpansionGrapplePods(grappleRoot.transform, palette);
 
         // 8. Wall & archway signage naming every themed zone
         BuildZoneSignage(signageRoot.transform, palette, signFont);
         BuildWingsBatch1Signage(signageRoot.transform, palette, signFont);
+        BuildWingsBatch2Signage(signageRoot.transform, palette, signFont);
 
         // 9. Modest low-end-PC-friendly zone-tinted lighting
         BuildZoneLighting(lightsRoot.transform, palette, dynamicLights);

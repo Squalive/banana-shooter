@@ -353,8 +353,8 @@ public static partial class EvadeMallSceneBuilder
             BuildBowlingLaneBank(geom.transform, props.transform, $"Bowling_WestBank_F{f}", EvadeMallLayout.BowlingLaneDecks[0], laneCount: 6, fy, b1.BowlingMaple, b1.BowlingGutter, b1.BowlingFasciaCyan, b1.BowlingPinWhite, palette.BrushedSteel);
             BuildBowlingLaneBank(geom.transform, props.transform, $"Bowling_EastBank_F{f}", EvadeMallLayout.BowlingLaneDecks[1], laneCount: 4, fy, b1.BowlingMaple, b1.BowlingGutter, b1.BowlingFasciaCoral, b1.BowlingPinWhite, palette.BrushedSteel);
 
-            // East Neon Lounge & Billiards sub-room partition (X = -24, Z: -119..-104 with 6m opening at Z = -111)
-            BuildWallAlongZWithDoorAt(geom.transform, $"Bowling_LoungeWall_F{f}", -24f, -119f, -104f, -111.5f, fy, 7.0f, 0.55f, 6.0f, 5.8f, palette.ArcadeWall, b1.BowlingFasciaCoral);
+            // East Neon Lounge & Billiards freestanding sightline baffle (open 4m north passage + wide open south concourse => 2+ exits, zero dead ends)
+            CreateBox($"Bowling_LoungeBaffle_F{f}", geom.transform, new Vector3(-24f, fy + 3.5f, -112f), new Vector3(0.55f, 7.0f, 8.0f), palette.ArcadeWall, LayerDefault, NavAreaNotWalkable);
 
             // Shoe-rental counter, concourse booths, and lounge billiard island (clear of spawn at -64,-114)
             BuildCounterIsland(geom.transform, props.transform, $"Bowling_ShoeCounter_F{f}", EvadeMallLayout.BowlingSeatingAndCounters[0], fy, b1.BowlingBoothBurgundy, b1.BowlingMaple, b1.BowlingFasciaCyan);

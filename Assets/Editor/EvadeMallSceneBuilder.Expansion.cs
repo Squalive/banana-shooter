@@ -134,10 +134,61 @@ public static partial class EvadeMallSceneBuilder
         for (int i = 0; i < EvadeMallLayout.ExpansionSkylightVoids.Length; i++)
         {
             EvadeMallRect v = EvadeMallLayout.ExpansionSkylightVoids[i];
+            bool isKidsVoid = i == 1;
+
+            // KidsPlayZone skylight void leaves 6m open gaps where climbable play-structure ramps land on L2 & L3
+            if (isKidsVoid && floorIndex == 1)
+            {
+                BuildSplitRailingX(parent, $"ExpVoidRail_F{floorIndex}_{i:00}_N", v.MinX, v.MaxX, v.MaxZ + railT * 0.5f, -164f, 6.0f, floorY, railT, rh, palette);
+                BuildSplitRailingX(parent, $"ExpVoidRail_F{floorIndex}_{i:00}_S", v.MinX, v.MaxX, v.MinZ - railT * 0.5f, -164f, 6.0f, floorY, railT, rh, palette);
+                BuildRailingSegment(parent, $"ExpVoidRail_F{floorIndex}_{i:00}_W", new Vector3(v.MinX - railT * 0.5f, floorY, v.CenterZ), railT, v.SizeZ, rh, palette);
+                BuildSplitRailingZ(parent, $"ExpVoidRail_F{floorIndex}_{i:00}_E", v.MinZ, v.MaxZ, v.MaxX + railT * 0.5f, -90f, 5.5f, floorY, railT, rh, palette);
+                continue;
+            }
+
+            if (isKidsVoid && floorIndex == 2)
+            {
+                BuildRailingSegment(parent, $"ExpVoidRail_F{floorIndex}_{i:00}_N", new Vector3(v.CenterX, floorY, v.MaxZ + railT * 0.5f), v.SizeX, railT, rh, palette);
+                BuildRailingSegment(parent, $"ExpVoidRail_F{floorIndex}_{i:00}_S", new Vector3(v.CenterX, floorY, v.MinZ - railT * 0.5f), v.SizeX, railT, rh, palette);
+                BuildSplitRailingZ(parent, $"ExpVoidRail_F{floorIndex}_{i:00}_W", v.MinZ, v.MaxZ, v.MinX - railT * 0.5f, -90f, 5.5f, floorY, railT, rh, palette);
+                BuildRailingSegment(parent, $"ExpVoidRail_F{floorIndex}_{i:00}_E", new Vector3(v.MaxX + railT * 0.5f, floorY, v.CenterZ), railT, v.SizeZ, rh, palette);
+                continue;
+            }
+
             BuildRailingSegment(parent, $"ExpVoidRail_F{floorIndex}_{i:00}_N", new Vector3(v.CenterX, floorY, v.MaxZ + railT * 0.5f), v.SizeX, railT, rh, palette);
             BuildRailingSegment(parent, $"ExpVoidRail_F{floorIndex}_{i:00}_S", new Vector3(v.CenterX, floorY, v.MinZ - railT * 0.5f), v.SizeX, railT, rh, palette);
             BuildRailingSegment(parent, $"ExpVoidRail_F{floorIndex}_{i:00}_W", new Vector3(v.MinX - railT * 0.5f, floorY, v.CenterZ), railT, v.SizeZ, rh, palette);
             BuildRailingSegment(parent, $"ExpVoidRail_F{floorIndex}_{i:00}_E", new Vector3(v.MaxX + railT * 0.5f, floorY, v.CenterZ), railT, v.SizeZ, rh, palette);
+        }
+    }
+
+    private static void BuildSplitRailingX(Transform parent, string name, float minX, float maxX, float z, float gapCenterX, float gapWidth, float floorY, float railT, float rh, MallPalette palette)
+    {
+        float gMin = gapCenterX - gapWidth * 0.5f;
+        float gMax = gapCenterX + gapWidth * 0.5f;
+        if (gMin - minX > 0.2f)
+        {
+            BuildRailingSegment(parent, name + "_A", new Vector3((minX + gMin) * 0.5f, floorY, z), gMin - minX, railT, rh, palette);
+        }
+
+        if (maxX - gMax > 0.2f)
+        {
+            BuildRailingSegment(parent, name + "_B", new Vector3((gMax + maxX) * 0.5f, floorY, z), maxX - gMax, railT, rh, palette);
+        }
+    }
+
+    private static void BuildSplitRailingZ(Transform parent, string name, float minZ, float maxZ, float x, float gapCenterZ, float gapWidth, float floorY, float railT, float rh, MallPalette palette)
+    {
+        float gMin = gapCenterZ - gapWidth * 0.5f;
+        float gMax = gapCenterZ + gapWidth * 0.5f;
+        if (gMin - minZ > 0.2f)
+        {
+            BuildRailingSegment(parent, name + "_A", new Vector3(x, floorY, (minZ + gMin) * 0.5f), railT, gMin - minZ, rh, palette);
+        }
+
+        if (maxZ - gMax > 0.2f)
+        {
+            BuildRailingSegment(parent, name + "_B", new Vector3(x, floorY, (gMax + maxZ) * 0.5f), railT, maxZ - gMax, rh, palette);
         }
     }
 
