@@ -3000,6 +3000,28 @@ static class EvadeTests
         int shotSpecCount = Regex.Matches(captureSrc, @"new ShotSpec\(").Count;
         Assert(shotSpecCount >= 30 && shotSpecCount <= 40,
             $"EvadeMallCapture must define 30-40 shots, got {shotSpecCount}");
+
+        // 8. Round 2 NavMesh, lighting, and camera quality-bar invariants
+        Assert(EvadeMallLayout.LayoutVersion >= 7, $"LayoutVersion must be >= 7 after NavMesh/lighting/camera pass, got {EvadeMallLayout.LayoutVersion}");
+        string mainBuilderSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.cs"));
+        Assert(mainBuilderSrc.Contains("SetFloatProp(buildSettings, \"ledgeDropHeight\", 0f);")
+            && mainBuilderSrc.Contains("UnityEngine.AI.NavMeshBuilder.BuildNavMeshData(")
+            && mainBuilderSrc.Contains("NavMeshBuilder.ClearAllNavMeshes();")
+            && mainBuilderSrc.Contains("CreateSubdividedSlab(")
+            && mainBuilderSrc.Contains("GroundFloor_Main_{ix:00}_{iz:00}")
+            && mainBuilderSrc.Contains("SnapInvalidSpawnsToNavMesh(")
+            && mainBuilderSrc.Contains("lightManager.maxDistance = 120f;"),
+            "EvadeMallSceneBuilder must use zero ledgeDropHeight, subdivided floor/ceiling slabs, BuildNavMeshData fallback, and post-bake spawn audit");
+        Assert(captureSrc.Contains("UniversalAdditionalCameraData")
+            && captureSrc.Contains("renderPostProcessing = true;")
+            && captureSrc.Contains("LuminanceFloorPercent")
+            && captureSrc.Contains("ComputeMeanLuminancePercent(")
+            && captureSrc.Contains("PickClearestLookAt(")
+            && captureSrc.Contains("34_NavMesh_Floor0_Ground")
+            && captureSrc.Contains("35_NavMesh_Floor1_Upper")
+            && captureSrc.Contains("36_NavMesh_Floor2_Third")
+            && captureSrc.Contains("IndexFormat.UInt32"),
+            "EvadeMallCapture must enable URP post-processing, report per-shot luminance against 18% floor, auto-clear blocked cameras, and render UInt32 per-floor NavMesh overlays");
     }
 
     internal static void Assert(bool condition, string message)

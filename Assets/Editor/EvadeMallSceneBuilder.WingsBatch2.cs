@@ -37,28 +37,28 @@ public static partial class EvadeMallSceneBuilder
     {
         return new WingsBatch2Palette
         {
-            RingAwningTeal = CreateOrLoadMaterial("B2_RingAwningTeal", new Color(0.18f, 0.52f, 0.58f), 0.30f, 0.08f),
-            RingAwningCoral = CreateOrLoadMaterial("B2_RingAwningCoral", new Color(0.76f, 0.36f, 0.32f), 0.28f, 0.05f),
-            RingStoreGlass = CreateOrLoadMaterial("B2_RingStoreGlass", new Color(0.12f, 0.16f, 0.20f), 0.85f, 0.20f),
-            RingTerrazzoTrim = CreateOrLoadMaterial("B2_RingTerrazzoTrim", new Color(0.64f, 0.60f, 0.54f), 0.36f, 0.05f),
+            RingAwningTeal = CreateOrLoadMaterial("B2_RingAwningTeal", new Color(0.24f, 0.58f, 0.64f), 0.30f, 0.08f),
+            RingAwningCoral = CreateOrLoadMaterial("B2_RingAwningCoral", new Color(0.80f, 0.42f, 0.38f), 0.28f, 0.05f),
+            RingStoreGlass = CreateOrLoadMaterial("B2_RingStoreGlass", new Color(0.26f, 0.32f, 0.38f), 0.85f, 0.20f),
+            RingTerrazzoTrim = CreateOrLoadMaterial("B2_RingTerrazzoTrim", new Color(0.68f, 0.64f, 0.58f), 0.36f, 0.05f),
 
-            WestSlate = CreateOrLoadMaterial("B2_WestSlate", new Color(0.34f, 0.40f, 0.48f), 0.32f, 0.12f),
-            WestSteelBlue = CreateOrLoadMaterial("B2_WestSteelBlue", new Color(0.24f, 0.48f, 0.66f), 0.55f, 0.50f),
-            EastLimestone = CreateOrLoadMaterial("B2_EastLimestone", new Color(0.78f, 0.72f, 0.60f), 0.26f, 0.04f),
-            EastCopper = CreateOrLoadMaterial("B2_EastCopper", new Color(0.68f, 0.40f, 0.24f), 0.64f, 0.68f),
+            WestSlate = CreateOrLoadMaterial("B2_WestSlate", new Color(0.48f, 0.54f, 0.62f), 0.32f, 0.12f),
+            WestSteelBlue = CreateOrLoadMaterial("B2_WestSteelBlue", new Color(0.32f, 0.56f, 0.74f), 0.55f, 0.50f),
+            EastLimestone = CreateOrLoadMaterial("B2_EastLimestone", new Color(0.80f, 0.74f, 0.62f), 0.26f, 0.04f),
+            EastCopper = CreateOrLoadMaterial("B2_EastCopper", new Color(0.72f, 0.46f, 0.30f), 0.64f, 0.68f),
 
-            KidsFoamBlue = CreateOrLoadMaterial("B2_KidsFoamBlue", new Color(0.18f, 0.56f, 0.92f), 0.25f, 0.02f),
-            KidsFoamOrange = CreateOrLoadMaterial("B2_KidsFoamOrange", new Color(0.96f, 0.54f, 0.16f), 0.25f, 0.02f),
-            KidsTubeRed = CreateOrLoadMaterial("B2_KidsTubeRed", new Color(0.90f, 0.22f, 0.24f), 0.40f, 0.10f),
+            KidsFoamBlue = CreateOrLoadMaterial("B2_KidsFoamBlue", new Color(0.24f, 0.62f, 0.94f), 0.25f, 0.02f),
+            KidsFoamOrange = CreateOrLoadMaterial("B2_KidsFoamOrange", new Color(0.96f, 0.58f, 0.22f), 0.25f, 0.02f),
+            KidsTubeRed = CreateOrLoadMaterial("B2_KidsTubeRed", new Color(0.92f, 0.28f, 0.30f), 0.40f, 0.10f),
 
-            BotanIronGreen = CreateOrLoadMaterial("B2_BotanIronGreen", new Color(0.18f, 0.36f, 0.26f), 0.45f, 0.55f),
-            BotanLimestone = CreateOrLoadMaterial("B2_BotanLimestone", new Color(0.74f, 0.72f, 0.64f), 0.20f, 0.02f),
-            BotanMoss = CreateOrLoadMaterial("B2_BotanMoss", new Color(0.22f, 0.48f, 0.22f), 0.12f, 0.0f),
-            BotanDryPond = CreateOrLoadMaterial("B2_BotanDryPond", new Color(0.24f, 0.34f, 0.36f), 0.45f, 0.06f),
+            BotanIronGreen = CreateOrLoadMaterial("B2_BotanIronGreen", new Color(0.28f, 0.48f, 0.36f), 0.45f, 0.55f),
+            BotanLimestone = CreateOrLoadMaterial("B2_BotanLimestone", new Color(0.76f, 0.74f, 0.66f), 0.20f, 0.02f),
+            BotanMoss = CreateOrLoadMaterial("B2_BotanMoss", new Color(0.28f, 0.54f, 0.28f), 0.12f, 0.0f),
+            BotanDryPond = CreateOrLoadMaterial("B2_BotanDryPond", new Color(0.38f, 0.48f, 0.52f), 0.45f, 0.06f),
 
-            FreightRustRed = CreateOrLoadMaterial("B2_FreightRustRed", new Color(0.58f, 0.22f, 0.18f), 0.22f, 0.35f),
-            FreightBlue = CreateOrLoadMaterial("B2_FreightBlue", new Color(0.20f, 0.34f, 0.52f), 0.22f, 0.35f),
-            FreightConcrete = CreateOrLoadMaterial("B2_FreightConcrete", new Color(0.44f, 0.44f, 0.43f), 0.14f, 0.02f),
+            FreightRustRed = CreateOrLoadMaterial("B2_FreightRustRed", new Color(0.64f, 0.30f, 0.26f), 0.22f, 0.35f),
+            FreightBlue = CreateOrLoadMaterial("B2_FreightBlue", new Color(0.30f, 0.44f, 0.62f), 0.22f, 0.35f),
+            FreightConcrete = CreateOrLoadMaterial("B2_FreightConcrete", new Color(0.56f, 0.56f, 0.55f), 0.14f, 0.02f),
         };
     }
 

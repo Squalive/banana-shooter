@@ -10,9 +10,10 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 /// <summary>
-/// Editor-only batchmode screenshot &amp; NavMesh diagnostics tool for the Abandoned Mega-Mall.
+/// Editor-only batchmode screenshot, luminance, &amp; NavMesh diagnostics tool for the Abandoned Mega-Mall.
 /// Callable via:
 ///   Unity -batchmode -quit -projectPath &lt;repo&gt; -executeMethod EvadeMallCapture.Capture
 /// (MUST be invoked WITHOUT -nographics so URP can render frames on the GPU.)
@@ -25,6 +26,8 @@ public static class EvadeMallCapture
     private const float EyeHeightMeters = 1.7f;
     private const float GameFovDegrees = 75f;
     private const float OverviewFovDegrees = 78f;
+    private const float LuminanceFloorPercent = 18.0f;
+    private const float ClearSightlineMinMeters = 10.0f;
     private const string OutputRelativeDir = "Builds/MallShots";
 
     private readonly struct ShotSpec
@@ -37,6 +40,7 @@ public static class EvadeMallCapture
         public readonly float NearClip;
         public readonly float FarClip;
         public readonly bool DisableFog;
+        public readonly int NavMeshOverlayFloor;
 
         public ShotSpec(
             string fileStem,
@@ -46,7 +50,8 @@ public static class EvadeMallCapture
             float fovOrOrthoSize = GameFovDegrees,
             float nearClip = 0.25f,
             float farClip = 460f,
-            bool disableFog = false)
+            bool disableFog = false,
+            int navMeshOverlayFloor = -1)
         {
             FileStem = fileStem;
             Position = position;
@@ -56,6 +61,23 @@ public static class EvadeMallCapture
             NearClip = nearClip;
             FarClip = farClip;
             DisableFog = disableFog;
+            NavMeshOverlayFloor = navMeshOverlayFloor;
+        }
+    }
+
+    private readonly struct ShotLuminanceResult
+    {
+        public readonly string FileName;
+        public readonly bool IsOrthographic;
+        public readonly bool IsNavMeshOverlay;
+        public readonly float MeanLuminancePercent;
+
+        public ShotLuminanceResult(string fileName, bool isOrthographic, bool isNavMeshOverlay, float meanLuminancePercent)
+        {
+            FileName = fileName;
+            IsOrthographic = isOrthographic;
+            IsNavMeshOverlay = isNavMeshOverlay;
+            MeanLuminancePercent = meanLuminancePercent;
         }
     }
 
@@ -89,23 +111,26 @@ public static class EvadeMallCapture
             EditorSceneManager.OpenScene(EvadeMallLayout.SceneAssetPath, OpenSceneMode.Single);
             originalFog = RenderSettings.fog;
 
-            // 3. Configure temporary URP-compatible capture camera + reusable render target
+            // 3. Configure temporary URP-compatible capture camera matching in-game post-processing
             camGo = new GameObject("EvadeMallCapture_TempCamera");
             Camera cam = camGo.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.06f, 0.07f, 0.09f, 1f);
+            cam.backgroundColor = new Color(0.10f, 0.11f, 0.14f, 1f);
             cam.cullingMask = ~0;
             cam.allowHDR = true;
             cam.allowMSAA = false;
             cam.nearClipPlane = 0.25f;
             cam.farClipPlane = 460f;
 
+            UniversalAdditionalCameraData camData = camGo.AddComponent<UniversalAdditionalCameraData>();
+            camData.renderPostProcessing = true;
+
             rt = new RenderTexture(ShotWidth, ShotHeight, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             rt.Create();
             readback = new Texture2D(ShotWidth, ShotHeight, TextureFormat.RGB24, false);
             cam.targetTexture = rt;
 
-            // Warmup render so URP shader variants, RT state, and directional shadows initialize cleanly in batchmode
+            // Warmup render so URP shader variants, post-processing, RT state, and shadows initialize cleanly
             Physics.SyncTransforms();
             cam.orthographic = false;
             cam.fieldOfView = GameFovDegrees;
@@ -113,10 +138,14 @@ public static class EvadeMallCapture
             cam.transform.LookAt(new Vector3(0f, 3.0f, -8f), Vector3.up);
             cam.Render();
 
-            // 4. Render all eye-level, elevated court overview, and per-floor orthographic cutaway JPGs
+            // 4. Render all eye-level, elevated court overview, top-down cutaway, and NavMesh overlay JPGs
             ShotSpec[] shots = BuildShotList();
             List<string> shotWarnings = new List<string>();
+            List<string> cameraAdjustments = new List<string>();
             List<string> writtenFiles = new List<string>(shots.Length);
+            List<ShotLuminanceResult> luminanceResults = new List<ShotLuminanceResult>(shots.Length);
+
+            NavMeshTriangulation triangulation = NavMesh.CalculateTriangulation();
 
             for (int i = 0; i < shots.Length; i++)
             {
@@ -135,38 +164,88 @@ public static class EvadeMallCapture
                 cam.nearClipPlane = spec.NearClip;
                 cam.farClipPlane = spec.FarClip;
 
-                if (spec.IsOrthographic)
+                GameObject overlayGo = null;
+                Mesh overlayMesh = null;
+                Material overlayMat = null;
+
+                try
                 {
-                    cam.orthographicSize = spec.FovOrOrthoSize;
-                    cam.transform.position = spec.Position;
-                    cam.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                    if (spec.NavMeshOverlayFloor >= 0)
+                    {
+                        overlayGo = CreateNavMeshFloorOverlay(
+                            triangulation,
+                            spec.NavMeshOverlayFloor,
+                            out overlayMesh,
+                            out overlayMat);
+                    }
+
+                    if (spec.IsOrthographic)
+                    {
+                        cam.orthographicSize = spec.FovOrOrthoSize;
+                        cam.transform.position = spec.Position;
+                        cam.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                    }
+                    else
+                    {
+                        cam.fieldOfView = spec.FovOrOrthoSize;
+                        cam.transform.position = spec.Position;
+                        Vector3 effectiveLookAt = PickClearestLookAt(spec.FileStem, spec.Position, spec.LookAt, out string adjustNote);
+                        if (!string.IsNullOrEmpty(adjustNote))
+                        {
+                            cameraAdjustments.Add(adjustNote);
+                        }
+
+                        cam.transform.LookAt(effectiveLookAt, Vector3.up);
+                    }
+
+                    cam.Render();
+
+                    RenderTexture prevActive = RenderTexture.active;
+                    RenderTexture.active = rt;
+                    readback.ReadPixels(new Rect(0, 0, ShotWidth, ShotHeight), 0, 0);
+                    readback.Apply(false, false);
+                    RenderTexture.active = prevActive;
+
+                    float meanLumPct = ComputeMeanLuminancePercent(readback);
+                    string fileName = spec.FileStem + ".jpg";
+                    string filePath = Path.Combine(outDir, fileName);
+                    File.WriteAllBytes(filePath, readback.EncodeToJPG(JpgQuality));
+                    writtenFiles.Add(fileName);
+                    luminanceResults.Add(new ShotLuminanceResult(
+                        fileName,
+                        spec.IsOrthographic,
+                        spec.NavMeshOverlayFloor >= 0,
+                        meanLumPct));
                 }
-                else
+                finally
                 {
-                    cam.fieldOfView = spec.FovOrOrthoSize;
-                    cam.transform.position = spec.Position;
-                    cam.transform.LookAt(spec.LookAt, Vector3.up);
+                    if (overlayGo != null)
+                    {
+                        UnityEngine.Object.DestroyImmediate(overlayGo);
+                    }
+
+                    if (overlayMesh != null)
+                    {
+                        UnityEngine.Object.DestroyImmediate(overlayMesh);
+                    }
+
+                    if (overlayMat != null)
+                    {
+                        UnityEngine.Object.DestroyImmediate(overlayMat);
+                    }
                 }
-
-                cam.Render();
-
-                RenderTexture prevActive = RenderTexture.active;
-                RenderTexture.active = rt;
-                readback.ReadPixels(new Rect(0, 0, ShotWidth, ShotHeight), 0, 0);
-                readback.Apply(false, false);
-                RenderTexture.active = prevActive;
-
-                string fileName = spec.FileStem + ".jpg";
-                string filePath = Path.Combine(outDir, fileName);
-                File.WriteAllBytes(filePath, readback.EncodeToJPG(JpgQuality));
-                writtenFiles.Add(fileName);
             }
 
             RenderSettings.fog = originalFog;
 
-            // 5. Collect scene stats & audit every player and chaser spawn on the baked NavMesh
+            // 5. Collect scene stats, luminance summary, NavMesh floor coverage, & spawn audit
             string reportPath = Path.Combine(outDir, "report.txt");
-            string reportText = BuildDiagnosticsReport(navMeshBakeSeconds, writtenFiles, shotWarnings);
+            string reportText = BuildDiagnosticsReport(
+                navMeshBakeSeconds,
+                writtenFiles,
+                shotWarnings,
+                cameraAdjustments,
+                luminanceResults);
             File.WriteAllText(reportPath, reportText, new UTF8Encoding(false));
 
             Debug.Log($"[EvadeMallCapture] Captured {writtenFiles.Count} JPGs and wrote {reportPath}");
@@ -202,6 +281,150 @@ public static class EvadeMallCapture
         }
     }
 
+    private static Vector3 PickClearestLookAt(string shotName, Vector3 pos, Vector3 authoredLookAt, out string adjustNote)
+    {
+        adjustNote = null;
+        Vector3 delta = authoredLookAt - pos;
+        float dist = delta.magnitude;
+        if (dist < 0.01f)
+        {
+            return authoredLookAt;
+        }
+
+        Vector3 authoredDir = delta / dist;
+        if (!Physics.SphereCast(pos, 0.32f, authoredDir, out RaycastHit firstHit, ClearSightlineMinMeters))
+        {
+            return authoredLookAt;
+        }
+
+        // Authored view hits an obstacle within 10m; test horizontal yaw offsets for a clearer sightline
+        float[] yawOffsets = { 15f, -15f, 30f, -30f, 45f, -45f, 60f, -60f, 90f, -90f, 120f, -120f, 150f, -150f, 180f };
+        const float maxProbe = 60f;
+        float bestClearDist = firstHit.distance;
+        Vector3 bestDir = authoredDir;
+        float bestYaw = 0f;
+
+        for (int i = 0; i < yawOffsets.Length; i++)
+        {
+            Vector3 candDir = Quaternion.Euler(0f, yawOffsets[i], 0f) * authoredDir;
+            float clearDist = Physics.SphereCast(pos, 0.32f, candDir, out RaycastHit hit, maxProbe)
+                ? hit.distance
+                : maxProbe;
+
+            if (clearDist > bestClearDist + 1.5f)
+            {
+                bestClearDist = clearDist;
+                bestDir = candDir;
+                bestYaw = yawOffsets[i];
+                if (bestClearDist >= maxProbe - 0.1f)
+                {
+                    break;
+                }
+            }
+        }
+
+        if (Mathf.Abs(bestYaw) > 0.1f)
+        {
+            adjustNote =
+                $"{shotName}: authored view blocked at {firstHit.distance:F1}m ({firstHit.collider.name}); "
+                + $"auto-yawed {bestYaw:+0;-0} deg (clear {bestClearDist:F1}m)";
+            return pos + bestDir * dist;
+        }
+
+        return authoredLookAt;
+    }
+
+    private static float ComputeMeanLuminancePercent(Texture2D tex)
+    {
+        Color32[] pixels = tex.GetPixels32();
+        if (pixels == null || pixels.Length == 0)
+        {
+            return 0f;
+        }
+
+        double sum = 0.0;
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            Color32 p = pixels[i];
+            sum += 0.2126 * p.r + 0.7152 * p.g + 0.0722 * p.b;
+        }
+
+        return (float)((sum / (pixels.Length * 255.0)) * 100.0);
+    }
+
+    private static GameObject CreateNavMeshFloorOverlay(
+        NavMeshTriangulation tri,
+        int floorIndex,
+        out Mesh mesh,
+        out Material mat)
+    {
+        mesh = new Mesh
+        {
+            name = $"NavMeshOverlay_F{floorIndex}",
+            indexFormat = IndexFormat.UInt32,
+        };
+
+        List<Vector3> verts = new List<Vector3>(16384);
+        List<int> indices = new List<int>(32768);
+
+        if (tri.vertices != null && tri.indices != null)
+        {
+            for (int i = 0; i < tri.indices.Length; i += 3)
+            {
+                Vector3 a = tri.vertices[tri.indices[i]];
+                Vector3 b = tri.vertices[tri.indices[i + 1]];
+                Vector3 c = tri.vertices[tri.indices[i + 2]];
+                float avgY = (a.y + b.y + c.y) / 3f;
+
+                int triFloor = avgY < 3.2f ? 0 : (avgY < 10.2f ? 1 : 2);
+                if (triFloor != floorIndex)
+                {
+                    continue;
+                }
+
+                int baseIdx = verts.Count;
+                const float yLift = 0.18f;
+                verts.Add(new Vector3(a.x, a.y + yLift, a.z));
+                verts.Add(new Vector3(b.x, b.y + yLift, b.z));
+                verts.Add(new Vector3(c.x, c.y + yLift, c.z));
+
+                // Emit both windings so top-down ortho always sees every NavMesh triangle
+                indices.Add(baseIdx);
+                indices.Add(baseIdx + 1);
+                indices.Add(baseIdx + 2);
+                indices.Add(baseIdx);
+                indices.Add(baseIdx + 2);
+                indices.Add(baseIdx + 1);
+            }
+        }
+
+        mesh.SetVertices(verts);
+        mesh.SetTriangles(indices, 0);
+        mesh.RecalculateBounds();
+
+        Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Standard");
+        mat = new Material(shader);
+        Color overlayGreen = new Color(0.10f, 0.96f, 0.30f, 1f);
+        if (mat.HasProperty("_BaseColor"))
+        {
+            mat.SetColor("_BaseColor", overlayGreen);
+        }
+
+        if (mat.HasProperty("_Color"))
+        {
+            mat.SetColor("_Color", overlayGreen);
+        }
+
+        GameObject go = new GameObject($"EvadeMallCapture_NavMeshOverlay_F{floorIndex}");
+        MeshFilter mf = go.AddComponent<MeshFilter>();
+        mf.sharedMesh = mesh;
+        MeshRenderer mr = go.AddComponent<MeshRenderer>();
+        mr.sharedMaterial = mat;
+        mr.shadowCastingMode = ShadowCastingMode.Off;
+        mr.receiveShadows = false;
+        return go;
+    }
+
     private static ShotSpec[] BuildShotList()
     {
         float gEye = EvadeMallLayout.GroundFloorY + EyeHeightMeters;
@@ -215,22 +438,27 @@ public static class EvadeMallCapture
             new ShotSpec("03_Core_NorthConcourse", new Vector3(0f, gEye, 34f), new Vector3(0f, 2.4f, 68f)),
             new ShotSpec("04_Core_WestConcourse", new Vector3(-38f, gEye, 0f), new Vector3(-82f, 2.4f, 0f)),
             new ShotSpec("05_Core_EastConcourse", new Vector3(38f, gEye, 0f), new Vector3(82f, 2.4f, 0f)),
-            new ShotSpec("06_Core_DepartmentStore", new Vector3(-44f, gEye, 46f), new Vector3(-82f, 2.4f, 46f)),
-            new ShotSpec("07_Core_Cinema", new Vector3(43f, gEye, 34f), new Vector3(43f, 2.4f, 62f)),
+            // Clear central Sears aisle (X = -65, 8.5m wide, completely clear of DeptRack_F0_05)
+            new ShotSpec("06_Core_DepartmentStore", new Vector3(-65f, gEye, 20f), new Vector3(-65f, 2.5f, 68f)),
+            // Open east Cinema lobby lane clear of central lobby escalator
+            new ShotSpec("07_Core_Cinema", new Vector3(48f, gEye, 26f), new Vector3(48f, 2.6f, 62f)),
             new ShotSpec("08_Core_ArcadePlayZone", new Vector3(-45f, gEye, -26f), new Vector3(-65f, 3.5f, -46f)),
             new ShotSpec("09_Core_ParkingGarage", new Vector3(46f, gEye, -30f), new Vector3(46f, 2.2f, -64f)),
             new ShotSpec("10_Core_BackOfHouse", new Vector3(-102f, gEye, -18f), new Vector3(-102f, 2.2f, 34f)),
 
             // ---- 14 Expansion Zones (eye-level, player height, game FOV) ----
-            new ShotSpec("11_Exp_NorthRingConcourse", new Vector3(-64f, gEye, 96f), new Vector3(10f, 2.2f, 96f)),
-            new ShotSpec("12_Exp_SouthRingConcourse", new Vector3(64f, gEye, -96f), new Vector3(-10f, 2.2f, -96f)),
-            new ShotSpec("13_Exp_WestRingConcourse", new Vector3(-118f, uEye, -30f), new Vector3(-118f, uEye + 0.5f, 35f)),
-            new ShotSpec("14_Exp_EastRingConcourse", new Vector3(118f, gEye, 30f), new Vector3(118f, 2.2f, -35f)),
-            new ShotSpec("15_Exp_EastAnchorStore", new Vector3(164f, gEye, 34f), new Vector3(164f, 2.4f, -20f)),
+            // Ring concourse cameras shifted off center kiosk/ramp spine into clean chase lanes
+            new ShotSpec("11_Exp_NorthRingConcourse", new Vector3(-64f, gEye, 100.5f), new Vector3(10f, 2.4f, 100.5f)),
+            new ShotSpec("12_Exp_SouthRingConcourse", new Vector3(64f, gEye, -100.5f), new Vector3(-10f, 2.4f, -100.5f)),
+            new ShotSpec("13_Exp_WestRingConcourse", new Vector3(-122.5f, uEye, -30f), new Vector3(-122.5f, uEye + 0.5f, 35f)),
+            new ShotSpec("14_Exp_EastRingConcourse", new Vector3(122.5f, gEye, 30f), new Vector3(122.5f, 2.4f, -35f)),
+            // Diagonal across East Anchor floor clear of central escalator
+            new ShotSpec("15_Exp_EastAnchorStore", new Vector3(146f, gEye, 40f), new Vector3(182f, 2.6f, -12f)),
             new ShotSpec("16_Exp_WestCourt", new Vector3(-164f, gEye, 15f), new Vector3(-164f, 5.5f, -10f)),
             new ShotSpec("17_Exp_EastCourt", new Vector3(138f, uEye, 105f), new Vector3(164f, uEye + 1.0f, 105f)),
             new ShotSpec("18_Exp_KidsPlayZone", new Vector3(-138f, uEye, -90f), new Vector3(-164f, uEye + 0.5f, -90f)),
-            new ShotSpec("19_Exp_Supermarket", new Vector3(-64f, gEye, 114f), new Vector3(-64f, 2.4f, 142f)),
+            // Diagonal across Supermarket checkout & aisles clear of central ramp
+            new ShotSpec("19_Exp_Supermarket", new Vector3(-34f, gEye, 113f), new Vector3(-96f, 2.6f, 138f)),
             new ShotSpec("20_Exp_NordicWarehouse", new Vector3(-164f, gEye, 105f), new Vector3(-164f, 2.6f, 140f)),
             new ShotSpec("21_Exp_BotanicalPlaza", new Vector3(64f, gEye, 112f), new Vector3(64f, 5.5f, 134f)),
             new ShotSpec("22_Exp_BowlingAlley", new Vector3(-64f, gEye, -114f), new Vector3(-64f, 2.2f, -142f)),
@@ -246,19 +474,23 @@ public static class EvadeMallCapture
             new ShotSpec("30_Overview_Botanical_3Story", new Vector3(22f, 17.8f, 127f), new Vector3(68f, 2.0f, 127f), false, OverviewFovDegrees),
 
             // ---- 3 Top-Down Orthographic Cutaways (1 per floor; near plane slices just below each floor's ceiling) ----
-            // Floor 0 ceiling/slab bottom is Y=6.4 -> camera at Y=12.0 with nearClip=5.8 cuts at Y=6.2
             new ShotSpec("31_TopDown_Floor0_Ground", new Vector3(0f, 12.0f, 0f), Vector3.zero, true, 158f, 5.8f, 15.0f, disableFog: true),
-            // Floor 1 ceiling/slab bottom is Y=13.4 -> camera at Y=19.0 with nearClip=5.8 cuts at Y=13.2
             new ShotSpec("32_TopDown_Floor1_Upper", new Vector3(0f, 19.0f, 0f), Vector3.zero, true, 158f, 5.8f, 15.0f, disableFog: true),
-            // Floor 2 ceiling is Y=21.0 -> camera at Y=26.0 with nearClip=5.8 cuts at Y=20.2
             new ShotSpec("33_TopDown_Floor2_Third", new Vector3(0f, 26.0f, 0f), Vector3.zero, true, 158f, 5.8f, 15.0f, disableFog: true),
+
+            // ---- 3 Top-Down NavMesh Coverage Overlays (green NavMesh triangulation per floor) ----
+            new ShotSpec("34_NavMesh_Floor0_Ground", new Vector3(0f, 12.0f, 0f), Vector3.zero, true, 158f, 5.8f, 15.0f, disableFog: true, navMeshOverlayFloor: 0),
+            new ShotSpec("35_NavMesh_Floor1_Upper", new Vector3(0f, 19.0f, 0f), Vector3.zero, true, 158f, 5.8f, 15.0f, disableFog: true, navMeshOverlayFloor: 1),
+            new ShotSpec("36_NavMesh_Floor2_Third", new Vector3(0f, 26.0f, 0f), Vector3.zero, true, 158f, 5.8f, 15.0f, disableFog: true, navMeshOverlayFloor: 2),
         };
     }
 
     private static string BuildDiagnosticsReport(
         double navMeshBakeSeconds,
         List<string> writtenFiles,
-        List<string> shotWarnings)
+        List<string> shotWarnings,
+        List<string> cameraAdjustments,
+        List<ShotLuminanceResult> luminanceResults)
     {
         Light[] lights = UnityEngine.Object.FindObjectsOfType<Light>(true);
         int shadowLights = 0;
@@ -274,7 +506,19 @@ public static class EvadeMallCapture
         MeshRenderer[] meshRenderers = UnityEngine.Object.FindObjectsOfType<MeshRenderer>(true);
         Collider[] colliders = UnityEngine.Object.FindObjectsOfType<Collider>(true);
 
-        StringBuilder sb = new StringBuilder(4096);
+        MapBound mapBound = UnityEngine.Object.FindObjectOfType<MapBound>(true);
+        EvadeChaserSpawnPoints chaserSpawns = UnityEngine.Object.FindObjectOfType<EvadeChaserSpawnPoints>(true);
+
+        EvadeMallSceneBuilder.ComputeNavMeshFloorAreas(out int navTris, out float navF0, out float navF1, out float navF2);
+        EvadeMallSceneBuilder.ComputeExpectedWalkableFloorAreas(
+            mapBound != null ? mapBound.transform : null,
+            out float expF0,
+            out float expF1,
+            out float expF2);
+        float navTotal = navF0 + navF1 + navF2;
+        float expTotal = expF0 + expF1 + expF2;
+
+        StringBuilder sb = new StringBuilder(8192);
         sb.AppendLine("=== EvadeMall Capture & Diagnostics Report ===");
         sb.AppendLine($"Scene: {EvadeMallLayout.SceneAssetPath}");
         sb.AppendLine($"LayoutVersion: {EvadeMallLayout.LayoutVersion}");
@@ -287,6 +531,13 @@ public static class EvadeMallCapture
         sb.AppendLine($"Renderers: {renderers.Length} (MeshRenderers: {meshRenderers.Length})");
         sb.AppendLine($"Colliders: {colliders.Length}");
         sb.AppendLine($"NavMeshBakeTimeSeconds: {navMeshBakeSeconds:F3}");
+        sb.AppendLine($"NavMeshBakeMethod: {EvadeMallSceneBuilder.LastNavMeshBakeMethod}");
+        sb.AppendLine($"NavMeshFallbackTriggered: {EvadeMallSceneBuilder.LastNavMeshFallbackTriggered}");
+        sb.AppendLine($"NavMeshTriangles: {navTris}");
+        sb.AppendLine($"NavMeshCoverage_Floor0: {navF0:F0} / {expF0:F0} m2 ({(expF0 > 1f ? navF0 / expF0 * 100f : 0f):F1}%)");
+        sb.AppendLine($"NavMeshCoverage_Floor1: {navF1:F0} / {expF1:F0} m2 ({(expF1 > 1f ? navF1 / expF1 * 100f : 0f):F1}%)");
+        sb.AppendLine($"NavMeshCoverage_Floor2: {navF2:F0} / {expF2:F0} m2 ({(expF2 > 1f ? navF2 / expF2 * 100f : 0f):F1}%)");
+        sb.AppendLine($"NavMeshCoverage_Total: {navTotal:F0} / {expTotal:F0} m2 ({(expTotal > 1f ? navTotal / expTotal * 100f : 0f):F1}%)");
         sb.AppendLine();
 
         // Central hub reference point on NavMesh (Central Atrium ground floor clear of fountain)
@@ -297,9 +548,6 @@ public static class EvadeMallCapture
             ? $"HubSampled: ({hubHit.position.x:F2}, {hubHit.position.y:F2}, {hubHit.position.z:F2})"
             : $"HubSampled: FAILED (no NavMesh near {hubQuery})");
         sb.AppendLine();
-
-        MapBound mapBound = UnityEngine.Object.FindObjectOfType<MapBound>(true);
-        EvadeChaserSpawnPoints chaserSpawns = UnityEngine.Object.FindObjectOfType<EvadeChaserSpawnPoints>(true);
 
         AuditSpawnList(
             sb,
@@ -315,6 +563,23 @@ public static class EvadeMallCapture
             hubOnNavMesh,
             hubHit.position);
 
+        sb.AppendLine("--- Last-Resort Snapped Spawns ---");
+        List<string> snapped = EvadeMallSceneBuilder.LastSnappedSpawns;
+        if (snapped == null || snapped.Count == 0)
+        {
+            sb.AppendLine("None (all authored spawn coordinates used verbatim)");
+        }
+        else
+        {
+            for (int i = 0; i < snapped.Count; i++)
+            {
+                sb.AppendLine("  " + snapped[i]);
+            }
+        }
+
+        sb.AppendLine();
+        AppendLuminanceReport(sb, luminanceResults);
+
         sb.AppendLine("--- Camera Overlap Warnings ---");
         if (shotWarnings.Count == 0)
         {
@@ -329,6 +594,20 @@ public static class EvadeMallCapture
         }
 
         sb.AppendLine();
+        sb.AppendLine("--- Camera Auto-Clear Adjustments ---");
+        if (cameraAdjustments.Count == 0)
+        {
+            sb.AppendLine("None");
+        }
+        else
+        {
+            for (int i = 0; i < cameraAdjustments.Count; i++)
+            {
+                sb.AppendLine("  " + cameraAdjustments[i]);
+            }
+        }
+
+        sb.AppendLine();
         sb.AppendLine("--- Captured JPGs ---");
         for (int i = 0; i < writtenFiles.Count; i++)
         {
@@ -336,6 +615,57 @@ public static class EvadeMallCapture
         }
 
         return sb.ToString();
+    }
+
+    private static void AppendLuminanceReport(StringBuilder sb, List<ShotLuminanceResult> results)
+    {
+        sb.AppendLine($"--- Per-Shot Luminance Report (Floor: {LuminanceFloorPercent:F1}%) ---");
+        float minPersp = float.MaxValue;
+        float maxPersp = float.MinValue;
+        double sumPersp = 0.0;
+        int countPersp = 0;
+        List<string> darkWarnings = new List<string>();
+
+        for (int i = 0; i < results.Count; i++)
+        {
+            ShotLuminanceResult r = results[i];
+            bool belowFloor = !r.IsNavMeshOverlay && r.MeanLuminancePercent < LuminanceFloorPercent;
+            string flag = belowFloor ? "  [DARK < 18%]" : string.Empty;
+            sb.AppendLine($"  {r.FileName}: {r.MeanLuminancePercent:F1}%{flag}");
+
+            if (!r.IsOrthographic)
+            {
+                countPersp++;
+                sumPersp += r.MeanLuminancePercent;
+                if (r.MeanLuminancePercent < minPersp)
+                {
+                    minPersp = r.MeanLuminancePercent;
+                }
+
+                if (r.MeanLuminancePercent > maxPersp)
+                {
+                    maxPersp = r.MeanLuminancePercent;
+                }
+            }
+
+            if (belowFloor)
+            {
+                darkWarnings.Add($"  {r.FileName}: {r.MeanLuminancePercent:F1}%");
+            }
+        }
+
+        if (countPersp > 0)
+        {
+            sb.AppendLine($"PerspectiveShotsSummary: Count={countPersp} | Min={minPersp:F1}% | Mean={(sumPersp / countPersp):F1}% | Max={maxPersp:F1}%");
+        }
+
+        sb.AppendLine($"ShotsBelowBrightnessFloor (<{LuminanceFloorPercent:F1}%): {darkWarnings.Count}");
+        for (int i = 0; i < darkWarnings.Count; i++)
+        {
+            sb.AppendLine(darkWarnings[i]);
+        }
+
+        sb.AppendLine();
     }
 
     private static void AuditSpawnList(

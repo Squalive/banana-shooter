@@ -76,12 +76,29 @@ public static partial class EvadeMallSceneBuilder
             EvadeMallZoneDef zone = EvadeMallLayout.ExpansionZones[i];
             EvadeMallRect b = zone.Bounds;
             Material mat = GetExpansionFloorMaterial(zone.Id, 0, palette);
-            CreateVisualBox(
-                $"ExpFloorTint_{zone.Id}",
-                tints.transform,
-                new Vector3(b.CenterX, 0.01f, b.CenterZ),
-                new Vector3(b.SizeX - 0.1f, 0.02f, b.SizeZ - 0.1f),
-                mat);
+            float minX = b.MinX + 0.05f;
+            float maxX = b.MaxX - 0.05f;
+            float minZ = b.MinZ + 0.05f;
+            float maxZ = b.MaxZ - 0.05f;
+            int tilesX = Mathf.Max(1, Mathf.CeilToInt((maxX - minX) / MaxWalkableSlabSpan));
+            int tilesZ = Mathf.Max(1, Mathf.CeilToInt((maxZ - minZ) / MaxWalkableSlabSpan));
+            float stepX = (maxX - minX) / tilesX;
+            float stepZ = (maxZ - minZ) / tilesZ;
+
+            for (int ix = 0; ix < tilesX; ix++)
+            {
+                float cx = minX + (ix + 0.5f) * stepX;
+                for (int iz = 0; iz < tilesZ; iz++)
+                {
+                    float cz = minZ + (iz + 0.5f) * stepZ;
+                    CreateVisualBox(
+                        $"ExpFloorTint_{zone.Id}_{ix:00}_{iz:00}",
+                        tints.transform,
+                        new Vector3(cx, 0.01f, cz),
+                        new Vector3(stepX, 0.02f, stepZ),
+                        mat);
+                }
+            }
         }
     }
 
@@ -324,7 +341,9 @@ public static partial class EvadeMallSceneBuilder
 
     private static void BuildExpansionLighting(Transform lightsParent, MallPalette palette, List<GameObject> dynamicLights)
     {
-        // Coarse per-zone lighting across all 3 floors (Shadows=None, culled via LightManager)
+        // Per-zone multi-fixture lighting across all 3 floors (Shadows=None, culled via LightManager).
+        // Intensities are calibrated for URP physical inverse-square point light attenuation so every wing
+        // and vaulted 3-story court has readable pools of light without washing out its mood.
         float[] lightYs = { 5.8f, 12.8f, 19.6f };
         for (int i = 0; i < EvadeMallLayout.ExpansionZones.Length; i++)
         {
@@ -335,13 +354,47 @@ public static partial class EvadeMallSceneBuilder
 
             if (isVaulted)
             {
-                AddFixtureLight($"Light_Exp_{zone.Id}_Vault", lightsParent, new Vector3(b.CenterX, zone.CeilingY - 1.8f, b.CenterZ), tint, 3.4f, 65f, palette.LightFixtureEmissive, dynamicLights);
+                // Vaulted skylight glow plus floor-level perimeter fill lights on all 3 levels
+                // (a single point light at Y=21.7m attenuates by 1/d^2 before reaching L1/L2).
+                AddFixtureLight($"Light_Exp_{zone.Id}_Vault", lightsParent, new Vector3(b.CenterX, zone.CeilingY - 1.8f, b.CenterZ), tint, 32f, 68f, palette.LightFixtureEmissive, dynamicLights);
+
+                bool alongX = b.SizeX >= b.SizeZ;
+                float offset = (alongX ? b.SizeX : b.SizeZ) * 0.28f;
+                for (int f = 0; f < lightYs.Length; f++)
+                {
+                    Vector3 posA = alongX
+                        ? new Vector3(b.CenterX - offset, lightYs[f], b.CenterZ)
+                        : new Vector3(b.CenterX, lightYs[f], b.CenterZ - offset);
+                    Vector3 posB = alongX
+                        ? new Vector3(b.CenterX + offset, lightYs[f], b.CenterZ)
+                        : new Vector3(b.CenterX, lightYs[f], b.CenterZ + offset);
+                    AddFixtureLight($"Light_Exp_{zone.Id}_F{f}_A", lightsParent, posA, tint, 22f, 52f, palette.LightFixtureEmissive, dynamicLights);
+                    AddFixtureLight($"Light_Exp_{zone.Id}_F{f}_B", lightsParent, posB, tint, 22f, 52f, palette.LightFixtureEmissive, dynamicLights);
+                }
             }
             else
             {
+                bool alongX = b.SizeX >= b.SizeZ;
+                float majorSpan = alongX ? b.SizeX : b.SizeZ;
+                int count = majorSpan >= 160f ? 3 : (majorSpan >= 72f ? 2 : 1);
+
                 for (int f = 0; f < lightYs.Length; f++)
                 {
-                    AddFixtureLight($"Light_Exp_{zone.Id}_F{f}", lightsParent, new Vector3(b.CenterX, lightYs[f], b.CenterZ), tint, 2.8f, 52f, palette.LightFixtureEmissive, dynamicLights);
+                    for (int k = 0; k < count; k++)
+                    {
+                        float t = count == 1 ? 0.5f : (k + 0.5f) / count;
+                        float cx = alongX ? Mathf.Lerp(b.MinX, b.MaxX, t) : b.CenterX;
+                        float cz = alongX ? b.CenterZ : Mathf.Lerp(b.MinZ, b.MaxZ, t);
+                        AddFixtureLight(
+                            $"Light_Exp_{zone.Id}_F{f}_{k}",
+                            lightsParent,
+                            new Vector3(cx, lightYs[f], cz),
+                            tint,
+                            22f,
+                            54f,
+                            palette.LightFixtureEmissive,
+                            dynamicLights);
+                    }
                 }
             }
         }
