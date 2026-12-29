@@ -15,6 +15,21 @@ namespace Evade
         NorthConcourse = 7,
         WestConcourse = 8,
         EastConcourse = 9,
+        // Expansion zones wrapping the 216x176 core out to 400x300 (3 floors)
+        NorthRingConcourse = 10,
+        SouthRingConcourse = 11,
+        WestRingConcourse = 12,
+        EastRingConcourse = 13,
+        EastAnchorStore = 14,
+        WestCourt = 15,
+        EastCourt = 16,
+        KidsPlayZone = 17,
+        Supermarket = 18,
+        NordicWarehouse = 19,
+        BotanicalPlaza = 20,
+        BowlingAlley = 21,
+        SouthLoadingHub = 22,
+        AutoCenter = 23,
     }
 
     public readonly struct EvadeMallRect
@@ -315,26 +330,34 @@ namespace Evade
     /// Shared by EvadeMallSceneBuilder (Unity Editor), EvadeChaserServer (per-zone ceiling guards),
     /// and RegressionTests (bounds, ceiling, slope, connectivity, loop, and spawn verification).
     /// </summary>
-    public static class EvadeMallLayout
+    public static partial class EvadeMallLayout
     {
+        public const int LayoutVersion = 3;
         public const string SceneName = "EvadeMall";
         public const string DisplayName = "Abandoned Mall";
         public const string SceneAssetPath = "Assets/Scenes/EvadeMall.unity";
         public const string MaterialsFolderPath = "Assets/Materials/EvadeMall";
 
-        // 216m x 176m sealed pure-indoor footprint (exact 2x per side, 4x area of original 108x88 mall).
-        public const float HalfWidthX = 108f;
-        public const float HalfDepthZ = 88f;
+        // 400m x 300m sealed pure-indoor massive mall footprint wrapping the 216m x 176m central core.
+        public const float HalfWidthX = 200f;
+        public const float HalfDepthZ = 150f;
         public const float TotalWidthX = HalfWidthX * 2f;
         public const float TotalDepthZ = HalfDepthZ * 2f;
 
-        // Primary stories & sub-levels
+        // Inner 216m x 176m core dimensions (preserved inside the 400x300 shell)
+        public const float CoreHalfWidthX = 108f;
+        public const float CoreHalfDepthZ = 88f;
+        public const float CoreTotalWidthX = CoreHalfWidthX * 2f;
+        public const float CoreTotalDepthZ = CoreHalfDepthZ * 2f;
+
+        // Primary stories & sub-levels (3 main floors: L1=0, L2=7, L3=14)
         public const float GroundFloorY = 0f;
         public const float MidSubLevelY = 3.5f;
         public const float UpperFloorY = 7f;
         public const float GarageTopDeckY = 10.5f;
+        public const float ThirdFloorY = 14f;
 
-        // Per-zone sealed interior ceiling heights (every zone strictly capped with clerestory risers)
+        // Per-zone sealed interior ceiling heights (core 14..17.5m, 3-floor expansion 21..23.5m)
         public const float StandardCeilingY = 14.0f;
         public const float PerimeterCeilingY = 14.0f;
         public const float ArcadeCeilingY = 15.0f;
@@ -342,6 +365,9 @@ namespace Evade
         public const float FoodCourtVaultCeilingY = 15.5f;
         public const float ParkingGarageCeilingY = 16.5f;
         public const float AtriumCeilingY = 17.5f;
+        public const float ExpansionCeilingY = 21.0f;
+        public const float ExpansionVaultCeilingY = 23.5f;
+        public const float MaxCeilingY = ExpansionVaultCeilingY;
 
         // Structural grid divisions
         public const float BohWestInnerX = -96f;
@@ -376,6 +402,7 @@ namespace Evade
         public const float NavAgentClimb = 0.75f;
 
         public static readonly EvadeMallRect Footprint = new EvadeMallRect(-HalfWidthX, HalfWidthX, -HalfDepthZ, HalfDepthZ);
+        public static readonly EvadeMallRect CoreFootprint = new EvadeMallRect(-CoreHalfWidthX, CoreHalfWidthX, -CoreHalfDepthZ, CoreHalfDepthZ);
         public static readonly EvadeMallRect AtriumOpening = new EvadeMallRect(-AtriumHalfX, AtriumHalfX, -AtriumHalfZ, AtriumHalfZ);
         public static readonly EvadeMallRect AtriumZoneBounds = new EvadeMallRect(-SpineHalfX, SpineHalfX, -AtriumOuterHalfZ, AtriumOuterHalfZ);
 
@@ -882,6 +909,19 @@ namespace Evade
 
         public static EvadeMallZoneId GetZoneAt(float x, float z)
         {
+            if (!CoreFootprint.ContainsPoint(x, z, margin: 0f))
+            {
+                for (int i = 0; i < ExpansionZones.Length; i++)
+                {
+                    if (ExpansionZones[i].Bounds.ContainsPoint(x, z, margin: 0f))
+                    {
+                        return ExpansionZones[i].Id;
+                    }
+                }
+
+                return EvadeMallZoneId.BackOfHouse;
+            }
+
             if (x < BohWestInnerX || x > BohEastInnerX || z < BohSouthInnerZ || z > BohNorthInnerZ)
             {
                 return EvadeMallZoneId.BackOfHouse;
@@ -906,6 +946,11 @@ namespace Evade
 
         public static float GetInteriorCeilingY(float x, float z)
         {
+            if (!CoreFootprint.ContainsPoint(x, z, margin: 0f))
+            {
+                return GetExpansionCeilingY(x, z);
+            }
+
             if (AtriumOpening.ContainsPoint(x, z, margin: 0f))
             {
                 return AtriumCeilingY;
@@ -944,6 +989,17 @@ namespace Evade
         {
             if (!Footprint.ContainsPoint(x, z, margin: 1.5f))
             {
+                return false;
+            }
+
+            if (!CoreFootprint.ContainsPoint(x, z, margin: 0f))
+            {
+                return IsExpansionPointOnWalkableFloor(x, z, floorIndex);
+            }
+
+            if (floorIndex >= 2)
+            {
+                // Core 216x176 is 2-story (floors 0 and 1); floor 2 (L3) spans the outer expansion ring.
                 return false;
             }
 
@@ -1074,40 +1130,63 @@ namespace Evade
             unreachable = new List<EvadeMallZoneId>();
             HashSet<EvadeMallZoneId> visited = new HashSet<EvadeMallZoneId>();
             Queue<EvadeMallZoneId> queue = new Queue<EvadeMallZoneId>();
-            visited.Add(EvadeMallZoneId.CentralAtrium);
-            queue.Enqueue(EvadeMallZoneId.CentralAtrium);
+            EvadeMallZoneId seed = floorIndex >= 2 ? EvadeMallZoneId.NorthRingConcourse : EvadeMallZoneId.CentralAtrium;
+            visited.Add(seed);
+            queue.Enqueue(seed);
 
             while (queue.Count > 0)
             {
                 EvadeMallZoneId current = queue.Dequeue();
-                for (int i = 0; i < Portals.Length; i++)
-                {
-                    EvadeMallPortalDef p = Portals[i];
-                    if (p.FloorIndex != floorIndex)
-                    {
-                        continue;
-                    }
+                TraversePortals(Portals, floorIndex, current, visited, queue);
+                TraversePortals(ExpansionPortals, floorIndex, current, visited, queue);
+            }
 
-                    if (p.ZoneA == current && visited.Add(p.ZoneB))
+            if (floorIndex < 2)
+            {
+                for (int i = 0; i < Zones.Length; i++)
+                {
+                    if (!visited.Contains(Zones[i].Id))
                     {
-                        queue.Enqueue(p.ZoneB);
-                    }
-                    else if (p.ZoneB == current && visited.Add(p.ZoneA))
-                    {
-                        queue.Enqueue(p.ZoneA);
+                        unreachable.Add(Zones[i].Id);
                     }
                 }
             }
 
-            for (int i = 0; i < Zones.Length; i++)
+            for (int i = 0; i < ExpansionZones.Length; i++)
             {
-                if (!visited.Contains(Zones[i].Id))
+                if (!visited.Contains(ExpansionZones[i].Id))
                 {
-                    unreachable.Add(Zones[i].Id);
+                    unreachable.Add(ExpansionZones[i].Id);
                 }
             }
 
             return unreachable.Count == 0;
+        }
+
+        private static void TraversePortals(
+            EvadeMallPortalDef[] portals,
+            int floorIndex,
+            EvadeMallZoneId current,
+            HashSet<EvadeMallZoneId> visited,
+            Queue<EvadeMallZoneId> queue)
+        {
+            for (int i = 0; i < portals.Length; i++)
+            {
+                EvadeMallPortalDef p = portals[i];
+                if (p.FloorIndex != floorIndex)
+                {
+                    continue;
+                }
+
+                if (p.ZoneA == current && visited.Add(p.ZoneB))
+                {
+                    queue.Enqueue(p.ZoneB);
+                }
+                else if (p.ZoneB == current && visited.Add(p.ZoneA))
+                {
+                    queue.Enqueue(p.ZoneA);
+                }
+            }
         }
 
         public static int CountZoneExits(EvadeMallZoneId zoneId, int floorIndex)
@@ -1116,12 +1195,16 @@ namespace Evade
             for (int i = 0; i < Portals.Length; i++)
             {
                 EvadeMallPortalDef p = Portals[i];
-                if (p.FloorIndex != floorIndex)
+                if (p.FloorIndex == floorIndex && (p.ZoneA == zoneId || p.ZoneB == zoneId))
                 {
-                    continue;
+                    count++;
                 }
+            }
 
-                if (p.ZoneA == zoneId || p.ZoneB == zoneId)
+            for (int i = 0; i < ExpansionPortals.Length; i++)
+            {
+                EvadeMallPortalDef p = ExpansionPortals[i];
+                if (p.FloorIndex == floorIndex && (p.ZoneA == zoneId || p.ZoneB == zoneId))
                 {
                     count++;
                 }

@@ -993,6 +993,16 @@ static class EvadeTests
         float unclampedMallY = EvadeChaserBrain.ClampToInteriorCeiling(7.0f, EvadeMallLayout.GetMaxChaserPivotY(0f, 0f), out bool hitAtriumMid);
         Assert(!hitAtriumMid && Math.Abs(unclampedMallY - 7.0f) < 0.001f,
             "climbing to upper mezzanine (y=7.0) inside mall must not be blocked by ceiling clamp");
+        Assert(Math.Abs(EvadeMallLayout.GetInteriorCeilingY(164f, 0f) - EvadeMallLayout.ExpansionCeilingY) < 0.001f,
+            "expansion standard zone (EastAnchorStore) must report ExpansionCeilingY");
+        Assert(Math.Abs(EvadeMallLayout.GetInteriorCeilingY(-164f, 15f) - EvadeMallLayout.ExpansionVaultCeilingY) < 0.001f,
+            "expansion vaulted court (WestCourt) must report ExpansionVaultCeilingY");
+        float unclampedThirdFloorY = EvadeChaserBrain.ClampToInteriorCeiling(EvadeMallLayout.ThirdFloorY, EvadeMallLayout.GetMaxChaserPivotY(164f, 0f), out bool hitExpThirdCeil);
+        Assert(!hitExpThirdCeil && Math.Abs(unclampedThirdFloorY - EvadeMallLayout.ThirdFloorY) < 0.001f,
+            "chasers must be able to roam Floor 2 (y=14.0) inside expansion wings without hitting ceiling clamp");
+        float clampedExpY = EvadeChaserBrain.ClampToInteriorCeiling(22.0f, EvadeMallLayout.GetMaxChaserPivotY(164f, 0f), out bool hitExpRoof);
+        Assert(hitExpRoof && clampedExpY < EvadeMallLayout.ExpansionCeilingY,
+            "expansion ceiling clamp must stop chasers before reaching the 21m roof");
 
         // 13. Downed / Carry / Revive procedural pose math, smooth 0.25s blends, and local camera offsets
         Assert(EvadePlayerPoseMath.ResolveTargetPose(EvadeSurvivalStatus.Standing, 0, 0) == EvadePlayerVisualPose.Standing,
@@ -1321,17 +1331,23 @@ static class EvadeTests
 
     private static void VerifyEvadeMallSpecificationAndBuilder(DirectoryInfo repoRoot)
     {
-        // 4x Pure-indoor footprint (~216m x 176m = 38,016 m^2), multi-story clearances, and NavMesh settings
-        Assert(Math.Abs(EvadeMallLayout.TotalWidthX - 216f) < 0.01f
-            && Math.Abs(EvadeMallLayout.TotalDepthZ - 176f) < 0.01f
-            && EvadeMallLayout.Footprint.Area >= 37000f,
-            $"Abandoned Mega-Mall must be ~216m x 176m (~4x area), got {EvadeMallLayout.TotalWidthX}x{EvadeMallLayout.TotalDepthZ}");
+        // 400m x 300m (120,000 m^2) 3-floor massive mall wrapping the 216m x 176m central core
+        Assert(Math.Abs(EvadeMallLayout.TotalWidthX - 400f) < 0.01f
+            && Math.Abs(EvadeMallLayout.TotalDepthZ - 300f) < 0.01f
+            && Math.Abs(EvadeMallLayout.Footprint.Area - 120000f) < 1f
+            && Math.Abs(EvadeMallLayout.CoreTotalWidthX - 216f) < 0.01f
+            && Math.Abs(EvadeMallLayout.CoreTotalDepthZ - 176f) < 0.01f
+            && EvadeMallLayout.LayoutVersion >= 3,
+            $"Abandoned Mega-Mall must be 400m x 300m wrapping 216m x 176m core (LayoutVersion >= 3), got {EvadeMallLayout.TotalWidthX}x{EvadeMallLayout.TotalDepthZ}");
         Assert(EvadeMallLayout.UpperFloorY - EvadeMallLayout.GroundFloorY >= 6.5f
+            && EvadeMallLayout.ThirdFloorY - EvadeMallLayout.UpperFloorY >= 6.5f
             && EvadeMallLayout.AtriumCeilingY >= 16f
             && EvadeMallLayout.ParkingGarageCeilingY >= 16f
+            && EvadeMallLayout.ExpansionCeilingY >= 20f
+            && EvadeMallLayout.ExpansionVaultCeilingY >= 23f
             && EvadeMallLayout.ServiceCorridorWidth >= 8f
             && EvadeMallLayout.NavAgentRadius >= 0.7f,
-            "EvadeMall floor/corridor clearances and NavMesh agent radius must cleanly fit nextbots");
+            "EvadeMall 3-floor clearances and NavMesh agent radius must cleanly fit nextbots");
 
         // Large-map chaser count scales to 5-7 while preserving 4-6 on standard maps
         Assert(EvadeChaserBrain.MinLargeMapChaserCount == 5 && EvadeChaserBrain.MaxLargeMapChaserCount == 7,
@@ -1554,10 +1570,15 @@ static class EvadeTests
             && signedZones.Contains(EvadeMallZoneId.BackOfHouse),
             "wall signage must name Food Court, Department Store, Cinema, Arcade, Parking Garage, and Back-of-House");
 
-        // Verify Editor scene builder + BuildLocalWindows + runtime map registration & display wiring
+        // Verify Editor scene builder (core + expansion partial) + BuildLocalWindows + runtime map registration & display wiring
+        VerifyEvadeMallExpansionStructure();
+
         string builderPath = Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.cs");
+        string expansionBuilderPath = Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.Expansion.cs");
         string buildWinPath = Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Editor", "BuildLocalWindows.cs");
+        Assert(File.Exists(expansionBuilderPath), "EvadeMallSceneBuilder.Expansion.cs must exist as partial builder file");
         string builderSrc = File.ReadAllText(builderPath);
+        string expansionBuilderSrc = File.ReadAllText(expansionBuilderPath);
         string buildWinSrc = File.ReadAllText(buildWinPath);
         string mapManagerSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Map", "MapManager.cs"));
         string mapItemSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Menu", "MapPrefabItemUI.cs"));
@@ -1570,6 +1591,13 @@ static class EvadeTests
             && builderSrc.Contains("LayerGround = 3")
             && builderSrc.Contains("LayerGrapple = 10")
             && builderSrc.Contains("NavMeshBuilder.BuildNavMesh()")
+            && builderSrc.Contains("manualTileSize")
+            && builderSrc.Contains("tileSize")
+            && builderSrc.Contains("EvadeMallLayout.LayoutVersion")
+            && builderSrc.Contains("BuildCoreOuterWallsWithPassages")
+            && builderSrc.Contains("BuildExpansionStructure")
+            && builderSrc.Contains("BuildExpansionLighting")
+            && builderSrc.Contains("BuildExpansionSpawnPoints")
             && builderSrc.Contains("CombineVisualMeshesByMaterial")
             && builderSrc.Contains("BuildZoneSignage")
             && builderSrc.Contains("EvadeChaserSpawnPoints")
@@ -1577,7 +1605,14 @@ static class EvadeTests
             && builderSrc.Contains("Assets/Prefab/UI/Box.prefab")
             && builderSrc.Contains("Assets/Settings/SampleSceneProfile.asset")
             && builderSrc.Contains("EnsureSceneRegisteredInBuildSettings"),
-            "EvadeMallSceneBuilder must build complete scene systems, layers, signage, mesh batching, NavMesh bake, and EditorBuildSettings registration");
+            "EvadeMallSceneBuilder must build complete 400x300 3-floor scene systems, tiled NavMesh bake, LayoutVersion invalidation, and expansion hooks");
+        Assert(expansionBuilderSrc.Contains("public static partial class EvadeMallSceneBuilder")
+            && expansionBuilderSrc.Contains("SubtractCutouts")
+            && expansionBuilderSrc.Contains("BuildExpansionUpperFloors")
+            && expansionBuilderSrc.Contains("BuildExpansionCeilingsAndRoof")
+            && expansionBuilderSrc.Contains("BuildExpansionZoneBoundaryWalls")
+            && expansionBuilderSrc.Contains("BuildExpansionRamps"),
+            "EvadeMallSceneBuilder.Expansion.cs must implement modular expansion floor, ceiling, wall, and ramp helpers");
         Assert(buildWinSrc.Contains("EvadeMallSceneBuilder.EnsureSceneBuiltAndRegistered"),
             "BuildLocalWindows.Build must automatically build & register EvadeMall when missing");
         Assert(mapManagerSrc.Contains("EvadeMapCatalog.EnsureEvadeMallRegistered"),
@@ -1589,16 +1624,147 @@ static class EvadeTests
             && linkXml.Contains("Evade.EvadeChaserSpawnPoints"),
             "UI/Loading/EvadeMode/link.xml must display 'Abandoned Mall' and honor dedicated EvadeChaserSpawnPoints");
 
-        // C# 9 Editor parse check on EvadeMallSceneBuilder.cs and BuildLocalWindows.cs
+        // C# 9 Editor parse check on EvadeMallSceneBuilder.cs, EvadeMallSceneBuilder.Expansion.cs, and BuildLocalWindows.cs
         var editorParseOpts = new CSharpParseOptions(
             LanguageVersion.CSharp9,
             preprocessorSymbols: new[] { "UNITY_EDITOR", "UNITY_2021_3_OR_NEWER" });
-        foreach (string editorFile in new[] { builderPath, buildWinPath })
+        foreach (string editorFile in new[] { builderPath, expansionBuilderPath, buildWinPath })
         {
             SyntaxTree tree = CSharpSyntaxTree.ParseText(File.ReadAllText(editorFile), editorParseOpts, editorFile);
             Diagnostic[] errors = tree.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
             Assert(errors.Length == 0, $"UNITY_EDITOR C# 9 parse errors in {editorFile}: {string.Join("; ", errors.Select(e => e.ToString()))}");
         }
+    }
+
+    private static void VerifyEvadeMallExpansionStructure()
+    {
+        // 14 expansion zones must exactly partition the 81,984 m^2 outer ring around the 216x176 core with zero gaps/overlaps
+        Assert(EvadeMallLayout.ExpansionZones.Length == 14,
+            $"expected 14 expansion zones, got {EvadeMallLayout.ExpansionZones.Length}");
+
+        float expansionAreaSum = 0f;
+        for (int i = 0; i < EvadeMallLayout.ExpansionZones.Length; i++)
+        {
+            EvadeMallZoneDef z = EvadeMallLayout.ExpansionZones[i];
+            Assert(z.FloorCount == 3 && z.CeilingY >= EvadeMallLayout.ExpansionCeilingY,
+                $"expansion zone {z.Name} must span 3 floors with ceiling >= {EvadeMallLayout.ExpansionCeilingY}m");
+            Assert(EvadeMallLayout.Footprint.ContainsPoint(z.Bounds.CenterX, z.Bounds.CenterZ, margin: 0f)
+                && !z.Bounds.Overlaps(EvadeMallLayout.CoreFootprint, padding: -0.01f),
+                $"expansion zone {z.Name} must lie strictly inside 400x300 footprint and outside 216x176 core");
+            Assert(EvadeMallLayout.GetZoneAt(z.Bounds.CenterX, z.Bounds.CenterZ) == z.Id,
+                $"GetZoneAt({z.Bounds.CenterX}, {z.Bounds.CenterZ}) must return {z.Id}");
+            expansionAreaSum += z.Bounds.Area;
+
+            for (int j = i + 1; j < EvadeMallLayout.ExpansionZones.Length; j++)
+            {
+                Assert(!z.Bounds.Overlaps(EvadeMallLayout.ExpansionZones[j].Bounds, padding: -0.01f),
+                    $"expansion zones {z.Name} and {EvadeMallLayout.ExpansionZones[j].Name} must not overlap");
+            }
+        }
+
+        float expectedExpansionArea = EvadeMallLayout.Footprint.Area - EvadeMallLayout.CoreFootprint.Area;
+        Assert(Math.Abs(expansionAreaSum - expectedExpansionArea) < 1.0f,
+            $"expansion zones area sum ({expansionAreaSum}) must exactly equal outer ring area ({expectedExpansionArea})");
+
+        // All 3 floors reachable and every expansion zone has >= 2 wide (>= 6m) openings on every floor
+        Assert(EvadeMallLayout.AreAllZonesReachableOnFloor(2, out List<EvadeMallZoneId> unreachL3),
+            $"third floor zones unreachable from NorthRingConcourse: {string.Join(", ", unreachL3)}");
+        foreach (EvadeMallZoneDef z in EvadeMallLayout.ExpansionZones)
+        {
+            for (int f = 0; f <= 2; f++)
+            {
+                int exits = EvadeMallLayout.CountZoneExits(z.Id, f);
+                Assert(exits >= 2, $"expansion zone {z.Name} must have >= 2 exits on floor {f}, got {exits}");
+            }
+        }
+
+        foreach (EvadeMallPortalDef portal in EvadeMallLayout.ExpansionPortals)
+        {
+            Assert(portal.Width >= 6.0f && portal.Height >= EvadeMallLayout.MinDoorwayHeight,
+                $"expansion portal {portal.Name} ({portal.Width}x{portal.Height}m) must be >= 6m wide");
+        }
+
+        // 20 wide ramps (<= 25 deg, >= 6m wide) connecting all 3 floors (0->1 and 1->2)
+        int ramps0to1 = 0;
+        int ramps1to2 = 0;
+        foreach (EvadeMallRampDef ramp in EvadeMallLayout.ExpansionRamps)
+        {
+            Assert(ramp.Width >= 6.0f, $"expansion ramp {ramp.Name} width {ramp.Width}m must be >= 6.0m");
+            Assert(ramp.SlopeDegrees > 5f && ramp.SlopeDegrees <= EvadeMallLayout.MaxRampSlopeDegrees,
+                $"expansion ramp {ramp.Name} slope {ramp.SlopeDegrees:F2} deg must be <= {EvadeMallLayout.MaxRampSlopeDegrees} deg");
+            Assert(!EvadeMallLayout.CoreFootprint.ContainsPoint(ramp.StartX, ramp.StartZ, margin: 0f)
+                && !EvadeMallLayout.CoreFootprint.ContainsPoint(ramp.EndX, ramp.EndZ, margin: 0f),
+                $"expansion ramp {ramp.Name} must lie in the expansion ring");
+            float topCeil = EvadeMallLayout.GetInteriorCeilingY(ramp.EndX, ramp.EndZ);
+            Assert(topCeil - Math.Max(ramp.BottomY, ramp.TopY) >= 6.0f,
+                $"expansion ramp {ramp.Name} top must have >= 6.0m headroom below ceiling {topCeil}m");
+
+            if (Math.Abs(ramp.TopY - EvadeMallLayout.UpperFloorY) < 0.1f)
+            {
+                ramps0to1++;
+            }
+            else if (Math.Abs(ramp.TopY - EvadeMallLayout.ThirdFloorY) < 0.1f)
+            {
+                ramps1to2++;
+            }
+        }
+
+        Assert(ramps0to1 >= 8 && ramps1to2 >= 8,
+            $"expansion must connect all 3 floors in multiple places (got 0->1: {ramps0to1}, 1->2: {ramps1to2})");
+
+        // Exact cutout subtraction for L2 and L3 slabs produces non-overlapping pieces matching walkable area
+        for (int f = 1; f <= 2; f++)
+        {
+            EvadeMallRect[] cutouts = EvadeMallLayout.GetExpansionFloorCutouts(f);
+            float cutoutAreaSum = cutouts.Sum(c => c.Area);
+            float slabAreaSum = 0f;
+            foreach (EvadeMallZoneDef z in EvadeMallLayout.ExpansionZones)
+            {
+                List<EvadeMallRect> pieces = EvadeMallLayout.SubtractCutouts(z.Bounds, cutouts);
+                for (int i = 0; i < pieces.Count; i++)
+                {
+                    slabAreaSum += pieces[i].Area;
+                    for (int j = i + 1; j < pieces.Count; j++)
+                    {
+                        Assert(!pieces[i].Overlaps(pieces[j], padding: -0.01f),
+                            $"floor {f} slab pieces in {z.Name} must not overlap");
+                    }
+                }
+            }
+
+            Assert(Math.Abs((slabAreaSum + cutoutAreaSum) - expectedExpansionArea) < 2.0f,
+                $"floor {f} expansion slab area ({slabAreaSum}) + cutout area ({cutoutAreaSum}) must equal outer ring area ({expectedExpansionArea})");
+        }
+
+        // Temporary expansion player & chaser spawns span all 3 floors on valid walkable slabs
+        Assert(EvadeMallLayout.ExpansionPlayerSpawns.Length >= 9 && EvadeMallLayout.ExpansionChaserSpawns.Length >= 6,
+            "expansion must provide temporary player and chaser spawns across new wings");
+        HashSet<int> playerFloors = new HashSet<int>();
+        HashSet<int> chaserFloors = new HashSet<int>();
+        foreach (EvadeMallSpawnDef sp in EvadeMallLayout.ExpansionPlayerSpawns)
+        {
+            Assert(EvadeMallLayout.IsPointOnWalkableFloor(sp.X, sp.Z, sp.FloorIndex),
+                $"expansion player spawn {sp.Name} must sit on walkable floor {sp.FloorIndex}");
+            Assert(EvadeMallLayout.GetZoneAt(sp.X, sp.Z) == sp.ZoneId,
+                $"expansion player spawn {sp.Name} must lie inside declared zone {sp.ZoneId}");
+            Assert(sp.Y < EvadeMallLayout.GetInteriorCeilingY(sp.X, sp.Z) - 2.0f,
+                $"expansion player spawn {sp.Name} must sit below ceiling");
+            playerFloors.Add(sp.FloorIndex);
+        }
+
+        foreach (EvadeMallSpawnDef sp in EvadeMallLayout.ExpansionChaserSpawns)
+        {
+            Assert(EvadeMallLayout.IsPointOnWalkableFloor(sp.X, sp.Z, sp.FloorIndex),
+                $"expansion chaser spawn {sp.Name} must sit on walkable floor {sp.FloorIndex}");
+            Assert(EvadeMallLayout.GetZoneAt(sp.X, sp.Z) == sp.ZoneId,
+                $"expansion chaser spawn {sp.Name} must lie inside declared zone {sp.ZoneId}");
+            Assert(sp.Y < EvadeMallLayout.GetMaxChaserPivotY(sp.X, sp.Z),
+                $"expansion chaser spawn {sp.Name} must sit below GetMaxChaserPivotY");
+            chaserFloors.Add(sp.FloorIndex);
+        }
+
+        Assert(playerFloors.Count == 3 && chaserFloors.Count == 3,
+            "expansion player and chaser spawns must cover all 3 floors (0, 1, 2)");
     }
 
     private static void VerifyRgbaPng(string filePath)

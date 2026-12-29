@@ -24,7 +24,7 @@ using UnityEngine.SceneManagement;
 /// distinct zone materials/lights, wall signage, anti-cheese clips, overhead grapple pods,
 /// 32 player spawns, 28 chaser spawns, batched visual meshes, and NavMesh bake.
 /// </summary>
-public static class EvadeMallSceneBuilder
+public static partial class EvadeMallSceneBuilder
 {
     private const int LayerDefault = 0;
     private const int LayerGround = 3;
@@ -117,9 +117,12 @@ public static class EvadeMallSceneBuilder
 
         // 1. Standard Banana Shooter map root with MapBound, LightManager, and EvadeChaserSpawnPoints
         GameObject mapRoot = new GameObject("Map");
+        GameObject layoutVersionMarker = new GameObject($"EvadeMall_LayoutVersion_{EvadeMallLayout.LayoutVersion}");
+        layoutVersionMarker.transform.SetParent(mapRoot.transform, false);
+
         MapBound mapBound = mapRoot.AddComponent<MapBound>();
-        mapBound.center = new Vector3(0f, 9f, 0f);
-        mapBound.size = new Vector3(EvadeMallLayout.TotalWidthX + 12f, 24f, EvadeMallLayout.TotalDepthZ + 12f);
+        mapBound.center = new Vector3(0f, 13.5f, 0f);
+        mapBound.size = new Vector3(EvadeMallLayout.TotalWidthX + 16f, 35f, EvadeMallLayout.TotalDepthZ + 16f);
         mapBound.spawnPos = new List<Transform>();
         mapBound.hills = new List<Transform>();
 
@@ -169,6 +172,9 @@ public static class EvadeMallSceneBuilder
         BuildConcourseDetails(geometryRoot.transform, propsRoot.transform, palette);
         BuildStorefronts(geometryRoot.transform, propsRoot.transform, palette);
 
+        // 6b. 400m x 300m 3-floor expansion structure wrapping the 216x176 core
+        BuildExpansionStructure(geometryRoot.transform, palette);
+
         // 7. Overhead steel trusses & 36 Layer-10 grapple pods across tall vaulted spaces (with anti-stand clips)
         BuildOverheadGrappleRig(grappleRoot.transform, palette);
 
@@ -177,6 +183,7 @@ public static class EvadeMallSceneBuilder
 
         // 9. Modest low-end-PC-friendly zone-tinted lighting
         BuildZoneLighting(lightsRoot.transform, palette, dynamicLights);
+        BuildExpansionLighting(lightsRoot.transform, palette, dynamicLights);
 
         // 10. Combine purely visual (non-collider) decorative meshes by material to cut draw calls
         CombineVisualMeshesByMaterial(geometryRoot.transform);
@@ -207,7 +214,10 @@ public static class EvadeMallSceneBuilder
     {
         string fullScenePath = Path.GetFullPath(EvadeMallLayout.SceneAssetPath);
         string fullNavMeshPath = Path.GetFullPath("Assets/Scenes/EvadeMall/NavMesh.asset");
-        if (forceRebuild || !File.Exists(fullScenePath) || !File.Exists(fullNavMeshPath))
+        string expectedVersionMarker = $"EvadeMall_LayoutVersion_{EvadeMallLayout.LayoutVersion}";
+        bool isStaleVersion = File.Exists(fullScenePath)
+            && !File.ReadAllText(fullScenePath).Contains(expectedVersionMarker);
+        if (forceRebuild || isStaleVersion || !File.Exists(fullScenePath) || !File.Exists(fullNavMeshPath))
         {
             BuildAndBakeScene();
         }
@@ -257,8 +267,12 @@ public static class EvadeMallSceneBuilder
         CreateVisualBox("FloorTint_Cinema", shell.transform, new Vector3(65f, 0.01f, 46f), new Vector3(62f, 0.02f, 64f), palette.CinemaCarpet);
         CreateVisualBox("FloorTint_Arcade", shell.transform, new Vector3(-65f, 0.01f, -46f), new Vector3(62f, 0.02f, 64f), palette.ArcadeCarpet);
         CreateVisualBox("FloorTint_Garage", shell.transform, new Vector3(65f, 0.01f, -46f), new Vector3(62f, 0.02f, 64f), palette.GarageAsphalt);
-        CreateVisualBox("FloorTint_BOH_N", shell.transform, new Vector3(0f, 0.01f, 83f), new Vector3(w, 0.02f, 10f), palette.ServiceFloor);
-        CreateVisualBox("FloorTint_BOH_S", shell.transform, new Vector3(0f, 0.01f, -83f), new Vector3(w, 0.02f, 10f), palette.ServiceFloor);
+        float cw = EvadeMallLayout.CoreTotalWidthX;
+        float chw = EvadeMallLayout.CoreHalfWidthX;
+        float chd = EvadeMallLayout.CoreHalfDepthZ;
+
+        CreateVisualBox("FloorTint_BOH_N", shell.transform, new Vector3(0f, 0.01f, 83f), new Vector3(cw, 0.02f, 10f), palette.ServiceFloor);
+        CreateVisualBox("FloorTint_BOH_S", shell.transform, new Vector3(0f, 0.01f, -83f), new Vector3(cw, 0.02f, 10f), palette.ServiceFloor);
         CreateVisualBox("FloorTint_BOH_W", shell.transform, new Vector3(-102f, 0.01f, 0f), new Vector3(12f, 0.02f, 156f), palette.ServiceFloor);
         CreateVisualBox("FloorTint_BOH_E", shell.transform, new Vector3(102f, 0.01f, 0f), new Vector3(12f, 0.02f, 156f), palette.ServiceFloor);
 
@@ -267,18 +281,18 @@ public static class EvadeMallSceneBuilder
         float upperY = EvadeMallLayout.UpperFloorY - slabT * 0.5f;
 
         // Back-of-House Perimeter Upper Slabs (with clean cutouts for the 2 BOH service ramps)
-        CreateUpperSlab("UF_BOH_North", shell.transform, -hw, hw, 78f, hd, upperY, slabT, palette.ServiceFloor);
-        CreateUpperSlab("UF_BOH_South", shell.transform, -hw, hw, -hd, -78f, upperY, slabT, palette.ServiceFloor);
+        CreateUpperSlab("UF_BOH_North", shell.transform, -chw, chw, 78f, chd, upperY, slabT, palette.ServiceFloor);
+        CreateUpperSlab("UF_BOH_South", shell.transform, -chw, chw, -chd, -78f, upperY, slabT, palette.ServiceFloor);
         // West BOH cutout around ramp x:[-104.8..-99.2], z:[-38..-20]
-        CreateUpperSlab("UF_BOH_West_N", shell.transform, -hw, -96f, -20f, 78f, upperY, slabT, palette.ServiceFloor);
-        CreateUpperSlab("UF_BOH_West_S", shell.transform, -hw, -96f, -78f, -38f, upperY, slabT, palette.ServiceFloor);
-        CreateUpperSlab("UF_BOH_West_LipW", shell.transform, -hw, -104.8f, -38f, -20f, upperY, slabT, palette.ServiceFloor);
+        CreateUpperSlab("UF_BOH_West_N", shell.transform, -chw, -96f, -20f, 78f, upperY, slabT, palette.ServiceFloor);
+        CreateUpperSlab("UF_BOH_West_S", shell.transform, -chw, -96f, -78f, -38f, upperY, slabT, palette.ServiceFloor);
+        CreateUpperSlab("UF_BOH_West_LipW", shell.transform, -chw, -104.8f, -38f, -20f, upperY, slabT, palette.ServiceFloor);
         CreateUpperSlab("UF_BOH_West_LipE", shell.transform, -99.2f, -96f, -38f, -20f, upperY, slabT, palette.ServiceFloor);
         // East BOH cutout around ramp x:[99.2..104.8], z:[20..38]
-        CreateUpperSlab("UF_BOH_East_N", shell.transform, 96f, hw, 38f, 78f, upperY, slabT, palette.ServiceFloor);
-        CreateUpperSlab("UF_BOH_East_S", shell.transform, 96f, hw, -78f, 20f, upperY, slabT, palette.ServiceFloor);
+        CreateUpperSlab("UF_BOH_East_N", shell.transform, 96f, chw, 38f, 78f, upperY, slabT, palette.ServiceFloor);
+        CreateUpperSlab("UF_BOH_East_S", shell.transform, 96f, chw, -78f, 20f, upperY, slabT, palette.ServiceFloor);
         CreateUpperSlab("UF_BOH_East_LipW", shell.transform, 96f, 99.2f, 20f, 38f, upperY, slabT, palette.ServiceFloor);
-        CreateUpperSlab("UF_BOH_East_LipE", shell.transform, 104.8f, hw, 20f, 38f, upperY, slabT, palette.ServiceFloor);
+        CreateUpperSlab("UF_BOH_East_LipE", shell.transform, 104.8f, chw, 20f, 38f, upperY, slabT, palette.ServiceFloor);
 
         // Central Atrium Mezzanine around 48x40 void (x:[-24..24], z:[-20..20])
         CreateUpperSlab("UF_Atrium_N", shell.transform, -34f, 34f, 20f, 28f, upperY, slabT, palette.TileFloorUpper);
@@ -332,14 +346,17 @@ public static class EvadeMallSceneBuilder
         // SE Parking Garage Upper Deck 2A (West half x:[34..59]; Deck 1B & 2B built in BuildParkingGarageZone)
         CreateUpperSlab("UF_Garage_Deck2A", shell.transform, 34f, 59f, -78f, -14f, upperY, slabT, palette.GarageConcrete);
 
-        // 3. Airtight Exterior Perimeter Walls (full height 0 -> 18.5m so NO zone ceiling or vault can ever leak to skybox)
+        // 3. Airtight Exterior Perimeter Walls for full 400x300 footprint (full height 0 -> 24.5m above 23.5m vaults)
         const float outerWallT = 1.6f;
-        const float outerWallH = 19.0f;
+        const float outerWallH = 25.0f;
         float outerWallCenterY = outerWallH * 0.5f - 0.5f;
         CreateBox("OuterWall_North", shell.transform, new Vector3(0f, outerWallCenterY, hd + outerWallT * 0.5f), new Vector3(w + outerWallT * 2f, outerWallH, outerWallT), palette.ServiceWall, LayerDefault, NavAreaNotWalkable);
         CreateBox("OuterWall_South", shell.transform, new Vector3(0f, outerWallCenterY, -(hd + outerWallT * 0.5f)), new Vector3(w + outerWallT * 2f, outerWallH, outerWallT), palette.ServiceWall, LayerDefault, NavAreaNotWalkable);
         CreateBox("OuterWall_West", shell.transform, new Vector3(-(hw + outerWallT * 0.5f), outerWallCenterY, 0f), new Vector3(outerWallT, outerWallH, d), palette.ServiceWall, LayerDefault, NavAreaNotWalkable);
         CreateBox("OuterWall_East", shell.transform, new Vector3(hw + outerWallT * 0.5f, outerWallCenterY, 0f), new Vector3(outerWallT, outerWallH, d), palette.ServiceWall, LayerDefault, NavAreaNotWalkable);
+
+        // 3b. Perforated core boundary walls (216x176 -> ring concourse passages on L1/L2, sealed clerestory on L3)
+        BuildCoreOuterWallsWithPassages(shell.transform, palette);
 
         // 4. Airtight Per-Zone Sealed Ceilings + Vertical Clerestory Riser Walls matching GetInteriorCeilingY(x, z)
         BuildPerZoneCeilingsAndRisers(shell.transform, palette);
@@ -532,74 +549,78 @@ public static class EvadeMallSceneBuilder
 
         for (int i = 0; i < EvadeMallLayout.AllRamps.Length; i++)
         {
-            EvadeMallRampDef ramp = EvadeMallLayout.AllRamps[i];
-            Vector3 start = new Vector3(ramp.StartX, ramp.BottomY, ramp.StartZ);
-            Vector3 end = new Vector3(ramp.EndX, ramp.TopY, ramp.EndZ);
-            Vector3 delta = end - start;
-            float length = delta.magnitude;
-            if (length < 0.1f)
+            BuildRampFromDef(rampsRoot.transform, EvadeMallLayout.AllRamps[i], palette);
+        }
+    }
+
+    private static void BuildRampFromDef(Transform parent, in EvadeMallRampDef ramp, MallPalette palette)
+    {
+        Vector3 start = new Vector3(ramp.StartX, ramp.BottomY, ramp.StartZ);
+        Vector3 end = new Vector3(ramp.EndX, ramp.TopY, ramp.EndZ);
+        Vector3 delta = end - start;
+        float length = delta.magnitude;
+        if (length < 0.1f)
+        {
+            return;
+        }
+
+        Vector3 forward = delta / length;
+        Vector3 horizForward = new Vector3(delta.x, 0f, delta.z).normalized;
+        Vector3 sideRight = Vector3.Cross(Vector3.up, horizForward).normalized;
+        Vector3 upNormal = Vector3.Cross(sideRight, forward).normalized;
+        if (upNormal.y < 0f)
+        {
+            upNormal = -upNormal;
+        }
+
+        const float thickness = 0.55f;
+        Vector3 midTop = (start + end) * 0.5f;
+        Vector3 center = midTop - upNormal * (thickness * 0.5f);
+        Quaternion rot = Quaternion.LookRotation(forward, upNormal);
+
+        Material treadMat = ramp.ZoneId == EvadeMallZoneId.Cinema
+            ? palette.CinemaCarpet
+            : ramp.ZoneId == EvadeMallZoneId.ParkingGarage
+                ? palette.GarageConcrete
+                : ramp.ZoneId == EvadeMallZoneId.ArcadePlayZone
+                    ? palette.PlayDeckYellow
+                    : palette.EscalatorTread;
+
+        GameObject rampGo = CreateBox(
+            ramp.Name,
+            parent,
+            center,
+            new Vector3(ramp.Width, thickness, length + 0.6f),
+            treadMat,
+            LayerGround,
+            NavAreaWalkable);
+        rampGo.transform.rotation = rot;
+
+        // Add balustrades & safety trim on escalators and steep connectors (skip full-width cinema floors)
+        if (ramp.ZoneId != EvadeMallZoneId.Cinema || ramp.Width <= 8f)
+        {
+            float halfW = ramp.Width * 0.5f;
+            for (int side = -1; side <= 1; side += 2)
             {
-                continue;
-            }
+                Vector3 railCenter = midTop + sideRight * (side * (halfW + 0.14f)) + upNormal * 0.48f;
+                GameObject rail = CreateBox(
+                    $"{ramp.Name}_Rail_{(side > 0 ? "R" : "L")}",
+                    parent,
+                    railCenter,
+                    new Vector3(0.24f, 0.96f, length + 0.3f),
+                    ramp.ZoneId == EvadeMallZoneId.ParkingGarage ? palette.GarageConcrete : palette.BrushedSteel,
+                    LayerDefault,
+                    NavAreaNotWalkable);
+                rail.transform.rotation = rot;
 
-            Vector3 forward = delta / length;
-            Vector3 horizForward = new Vector3(delta.x, 0f, delta.z).normalized;
-            Vector3 sideRight = Vector3.Cross(Vector3.up, horizForward).normalized;
-            Vector3 upNormal = Vector3.Cross(sideRight, forward).normalized;
-            if (upNormal.y < 0f)
-            {
-                upNormal = -upNormal;
-            }
-
-            const float thickness = 0.55f;
-            Vector3 midTop = (start + end) * 0.5f;
-            Vector3 center = midTop - upNormal * (thickness * 0.5f);
-            Quaternion rot = Quaternion.LookRotation(forward, upNormal);
-
-            Material treadMat = ramp.ZoneId == EvadeMallZoneId.Cinema
-                ? palette.CinemaCarpet
-                : ramp.ZoneId == EvadeMallZoneId.ParkingGarage
-                    ? palette.GarageConcrete
-                    : ramp.ZoneId == EvadeMallZoneId.ArcadePlayZone
-                        ? palette.PlayDeckYellow
-                        : palette.EscalatorTread;
-
-            GameObject rampGo = CreateBox(
-                ramp.Name,
-                rampsRoot.transform,
-                center,
-                new Vector3(ramp.Width, thickness, length + 0.6f),
-                treadMat,
-                LayerGround,
-                NavAreaWalkable);
-            rampGo.transform.rotation = rot;
-
-            // Add balustrades & safety trim on escalators and steep connectors (skip full-width cinema floors)
-            if (ramp.ZoneId != EvadeMallZoneId.Cinema || ramp.Width <= 8f)
-            {
-                float halfW = ramp.Width * 0.5f;
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    Vector3 railCenter = midTop + sideRight * (side * (halfW + 0.14f)) + upNormal * 0.48f;
-                    GameObject rail = CreateBox(
-                        $"{ramp.Name}_Rail_{(side > 0 ? "R" : "L")}",
-                        rampsRoot.transform,
-                        railCenter,
-                        new Vector3(0.24f, 0.96f, length + 0.3f),
-                        ramp.ZoneId == EvadeMallZoneId.ParkingGarage ? palette.GarageConcrete : palette.BrushedSteel,
-                        LayerDefault,
-                        NavAreaNotWalkable);
-                    rail.transform.rotation = rot;
-
-                    Vector3 trimCenter = midTop + sideRight * (side * (halfW - 0.12f)) + upNormal * 0.02f;
-                    GameObject trim = CreateVisualBox(
-                        $"{ramp.Name}_Trim_{(side > 0 ? "R" : "L")}",
-                        rampsRoot.transform,
-                        trimCenter,
-                        new Vector3(0.18f, 0.04f, length),
-                        palette.EscalatorTrim);
-                    trim.transform.rotation = rot;
-                }
+                Vector3 trimCenter = midTop + sideRight * (side * (halfW - 0.12f)) + upNormal * 0.02f;
+                GameObject trim = CreateVisualBox(
+                    $"{ramp.Name}_Trim_{(side > 0 ? "R" : "L")}",
+                    parent,
+                    trimCenter,
+                    new Vector3(0.18f, 0.04f, length),
+                    palette.EscalatorTrim);
+                trim.transform.rotation = rot;
             }
         }
     }
@@ -1114,8 +1135,8 @@ public static class EvadeMallSceneBuilder
         GameObject geom = new GameObject("Zone_BackOfHouse");
         geom.transform.SetParent(geometryParent, false);
 
-        // West Loading Dock: 4 sealed metal roll-up bay doors, concrete dock apron & exposed steel roof joists (Warehouse Loading Dock reference)
-        float[] bayZs = { -16f, -5f, 6f, 17f };
+        // West Loading Dock: 4 sealed metal roll-up bay doors (positioned clear of the X=-108 Core-to-Ring passages at Z=-58, 0, 56)
+        float[] bayZs = { -14f, 14f, 26f, 36f };
         for (int i = 0; i < bayZs.Length; i++)
         {
             CreateVisualBox($"LoadingBayDoor_{i:00}", props.transform, new Vector3(-107.7f, 2.4f, bayZs[i]), new Vector3(0.35f, 4.6f, 5.2f), palette.LoadingDockDoor);
@@ -1123,12 +1144,11 @@ public static class EvadeMallSceneBuilder
             CreateVisualBox($"LoadingBayJoist_{i:00}", props.transform, new Vector3(-102f, 6.15f, bayZs[i]), new Vector3(11.4f, 0.32f, 0.28f), palette.PipeIndustrial);
         }
 
-        // Dense overhead utility pipe bundles & two-tone cinderblock dado stripes (Chesterfield Mall, CBL Mall & Concrete Utility Tunnel references)
+        // Dense overhead utility pipe bundles along North, South, West & East service loops
         float[] bohPipeYs = { 5.95f, 13.15f };
         for (int f = 0; f < bohPipeYs.Length; f++)
         {
             float py = bohPipeYs[f];
-            float dadoY = (f == 0 ? 0f : EvadeMallLayout.UpperFloorY) + 1.25f;
             // Overhead twin utility pipes along North, South, West & East service loops
             CreateVisualBox($"BOH_PipeN_A_F{f}", props.transform, new Vector3(0f, py, 85.8f), new Vector3(208f, 0.28f, 0.28f), palette.PipeIndustrial);
             CreateVisualBox($"BOH_PipeN_B_F{f}", props.transform, new Vector3(0f, py, 86.5f), new Vector3(208f, 0.22f, 0.22f), palette.BrushedSteel);
@@ -1136,11 +1156,6 @@ public static class EvadeMallSceneBuilder
             CreateVisualBox($"BOH_PipeS_B_F{f}", props.transform, new Vector3(0f, py, -86.5f), new Vector3(208f, 0.22f, 0.22f), palette.BrushedSteel);
             CreateVisualBox($"BOH_PipeW_A_F{f}", props.transform, new Vector3(-106.2f, py, 0f), new Vector3(0.28f, 0.28f, 168f), palette.PipeIndustrial);
             CreateVisualBox($"BOH_PipeE_A_F{f}", props.transform, new Vector3(106.2f, py, 0f), new Vector3(0.28f, 0.28f, 168f), palette.PipeIndustrial);
-            // Two-tone painted cinderblock wall dado stripe along outer perimeter walls
-            CreateVisualBox($"BOH_DadoN_F{f}", props.transform, new Vector3(0f, dadoY, 87.88f), new Vector3(214f, 0.18f, 0.08f), palette.GarageYellowStripe);
-            CreateVisualBox($"BOH_DadoS_F{f}", props.transform, new Vector3(0f, dadoY, -87.88f), new Vector3(214f, 0.18f, 0.08f), palette.GarageYellowStripe);
-            CreateVisualBox($"BOH_DadoW_F{f}", props.transform, new Vector3(-107.88f, dadoY, 0f), new Vector3(0.08f, 0.18f, 174f), palette.GarageYellowStripe);
-            CreateVisualBox($"BOH_DadoE_F{f}", props.transform, new Vector3(107.88f, dadoY, 0f), new Vector3(0.08f, 0.18f, 174f), palette.GarageYellowStripe);
         }
 
         // Stockroom crate/pallet islands with orange-and-blue warehouse shelving frames (Evade Ikea & NN Mall Stockroom references)
@@ -1633,6 +1648,8 @@ public static class EvadeMallSceneBuilder
             chaserSpawnPoints.chaserSpawns.Add(sp.transform);
         }
 
+        BuildExpansionSpawnPoints(playerSpawnsGo.transform, chaserSpawnsGo.transform, mapBound, chaserSpawnPoints);
+
         GameObject hillsGo = new GameObject("Hills");
         hillsGo.transform.SetParent(spawnsParent, false);
         Vector3[] hillPositions =
@@ -1702,14 +1719,27 @@ public static class EvadeMallSceneBuilder
             SetFloatProp(buildSettings, "ledgeDropHeight", 8.0f);
             SetFloatProp(buildSettings, "maxJumpAcrossDistance", 0f);
             SetFloatProp(buildSettings, "minRegionArea", 4.0f);
-            // Keep NavMesh bake crisp and fast (< 1 min even on 216x176m multi-level mall)
+            // Keep NavMesh bake crisp and scalable for 400x300m 3-floor massive mall using tiled bake
             SerializedProperty manualCell = buildSettings.FindPropertyRelative("manualCellSize");
             if (manualCell != null)
             {
                 manualCell.boolValue = true;
             }
 
-            SetFloatProp(buildSettings, "cellSize", 0.30f);
+            SetFloatProp(buildSettings, "cellSize", 0.35f);
+
+            SerializedProperty manualTile = buildSettings.FindPropertyRelative("manualTileSize");
+            if (manualTile != null)
+            {
+                manualTile.boolValue = true;
+            }
+
+            SerializedProperty tileSize = buildSettings.FindPropertyRelative("tileSize");
+            if (tileSize != null)
+            {
+                tileSize.intValue = 128;
+            }
+
             so.ApplyModifiedPropertiesWithoutUndo();
         }
     }
