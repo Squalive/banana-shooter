@@ -157,13 +157,16 @@ namespace Evade
         public const float ProneLocalOffsetY = 0.26f;
         public const float ProneLocalOffsetZ = -1.05f;
 
-        // Remote shoulder-carry anchor relative to carrier Player transform (capsule center = floorY + 1.50m)
-        public const float CarryShoulderRightOffset = 0.42f;
-        public const float CarryShoulderUpOffset = 0.62f;
-        public const float CarryShoulderForwardOffset = 0.05f;
-        public const float CarryDrapedFeetForwardOffset = 0.85f;
-        public const float CarryDrapedPitchDegrees = -96.0f;
-        public const float CarryDrapedRollDegrees = 12.0f;
+        // Remote fireman-carry anchor relative to carrier Player transform (capsule center = floorY + 1.50m).
+        // Model pivot is at the carried player's feet; CarryDrapedPitchDegrees (-105 deg) drapes legs in front
+        // of the carrier's right shoulder while the torso and head hang cleanly down the carrier's back,
+        // lowered well below the carrier's eye level (+1.17m above capsule center) with zero camera clipping.
+        public const float CarryShoulderRightOffset = 0.46f;
+        public const float CarryShoulderUpOffset = 0.28f;
+        public const float CarryShoulderForwardOffset = -0.08f;
+        public const float CarryDrapedFeetForwardOffset = 0.50f;
+        public const float CarryDrapedPitchDegrees = -105.0f;
+        public const float CarryDrapedRollDegrees = 10.0f;
 
         // Carried player first-person shoulder camera offset relative to carrier capsule center
         public const float CarryCameraRightOffset = 0.45f;
@@ -191,6 +194,61 @@ namespace Evade
             }
 
             return EvadePlayerVisualPose.Standing;
+        }
+
+        /// <summary>
+        /// Returns true only when the local player is actively carrying targetPlayerId so the carried
+        /// body switches to ShadowsOnly for the local carrier (keeping their screen clear) while
+        /// third-party observers still see the full fireman carry. Immediately returns false on
+        /// set-down, revive, death/elimination, carrier-downed drop, spectating, or round end.
+        /// </summary>
+        public static bool ShouldHideCarriedBodyFromLocalCarrier(
+            ushort localPlayerId,
+            ushort targetPlayerId,
+            EvadeSurvivalStatus targetStatus,
+            ushort targetCarriedByPlayerId,
+            bool roundStopped,
+            bool targetDeadOrSpectating,
+            bool localDeadOrSpectating)
+        {
+            if (roundStopped || targetDeadOrSpectating || localDeadOrSpectating)
+            {
+                return false;
+            }
+
+            if (localPlayerId == 0 || targetPlayerId == 0 || targetPlayerId == localPlayerId)
+            {
+                return false;
+            }
+
+            return targetStatus == EvadeSurvivalStatus.Downed
+                && targetCarriedByPlayerId == localPlayerId;
+        }
+
+        /// <summary>
+        /// Computes carried player's feet pivot and mid-torso/head positions in carrier-local space
+        /// (relative to carrier capsule center = floorY + 1.50m, +X right, +Y up, +Z forward).
+        /// </summary>
+        public static void ComputeFiremanCarryLocalPoints(
+            out EvadeVec3 feetLocal,
+            out EvadeVec3 torsoLocal,
+            out EvadeVec3 headLocal)
+        {
+            float feetRight = CarryShoulderRightOffset;
+            float feetUp = CarryShoulderUpOffset;
+            float feetFwd = CarryShoulderForwardOffset + CarryDrapedFeetForwardOffset;
+            feetLocal = new EvadeVec3(feetRight, feetUp, feetFwd);
+
+            // In Unity left-handed coords, Quaternion.Euler(pitchX, 0, 0) maps local +Y (feet->head)
+            // to (0, cos(pitch), sin(pitch)).
+            double pitchRad = CarryDrapedPitchDegrees * (Math.PI / 180.0);
+            float axisY = (float)Math.Cos(pitchRad);
+            float axisZ = (float)Math.Sin(pitchRad);
+
+            const float torsoLengthFromFeet = 1.15f;
+            const float headLengthFromFeet = 1.70f;
+            torsoLocal = new EvadeVec3(feetRight, feetUp + axisY * torsoLengthFromFeet, feetFwd + axisZ * torsoLengthFromFeet);
+            headLocal = new EvadeVec3(feetRight, feetUp + axisY * headLengthFromFeet, feetFwd + axisZ * headLengthFromFeet);
         }
 
         /// <summary>

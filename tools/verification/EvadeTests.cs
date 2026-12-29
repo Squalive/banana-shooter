@@ -1531,6 +1531,119 @@ static class EvadeTests
             "EvadeMode HUD prompt must use EvadeDownedSystem.SelectBestInteractTarget for exact parity");
     }
 
+    public static void RunFix2CarryViewTests(DirectoryInfo repoRoot)
+    {
+        // 1. Fireman carry offsets: lowered onto right shoulder well below carrier eye height (+1.17m above capsule center),
+        // legs draped in front, torso & head down the back, zero camera clipping
+        float totalFeetForward = EvadePlayerPoseMath.CarryShoulderForwardOffset + EvadePlayerPoseMath.CarryDrapedFeetForwardOffset;
+        Assert(EvadePlayerPoseMath.CarryShoulderUpOffset <= 0.35f,
+            $"CarryShoulderUpOffset must sit lowered on shoulder (<= 0.35m), got {EvadePlayerPoseMath.CarryShoulderUpOffset}");
+        Assert(totalFeetForward <= 0.55f && totalFeetForward >= 0.25f,
+            $"fireman carry feet forward offset must keep legs in front without blocking camera [0.25..0.55], got {totalFeetForward}");
+        Assert(EvadePlayerPoseMath.CarryDrapedPitchDegrees <= -100f && EvadePlayerPoseMath.CarryDrapedPitchDegrees >= -120f,
+            $"fireman carry pitch must drape torso down the back [-120..-100], got {EvadePlayerPoseMath.CarryDrapedPitchDegrees}");
+
+        EvadePlayerPoseMath.ComputeFiremanCarryLocalPoints(out EvadeVec3 feet, out EvadeVec3 torso, out EvadeVec3 head);
+        Assert(feet.Z > 0.2f && torso.Z < -0.3f && head.Z < torso.Z,
+            $"fireman carry must put legs in front (feet.Z={feet.Z:F2}) and torso/head down the back (torso.Z={torso.Z:F2}, head.Z={head.Z:F2})");
+        Assert(feet.Y < 0.4f && torso.Y < feet.Y && head.Y < torso.Y,
+            $"fireman carry must stay lowered below carrier eye height (+1.17m): feet.Y={feet.Y:F2}, torso.Y={torso.Y:F2}, head.Y={head.Y:F2}");
+
+        // Check distance from carrier first-person eye (0, 1.17, 0) to every anchor point > 0.85m (no camera clipping)
+        float eyeY = 1.17f;
+        foreach (EvadeVec3 pt in new[] { feet, torso, head })
+        {
+            float dist = (float)Math.Sqrt(pt.X * pt.X + (pt.Y - eyeY) * (pt.Y - eyeY) + pt.Z * pt.Z);
+            Assert(dist >= 0.85f, $"fireman carry point ({pt.X:F2},{pt.Y:F2},{pt.Z:F2}) too close to carrier camera: {dist:F2}m");
+        }
+
+        // 2. Visibility flag (ShadowsOnly) for LOCAL carrier vs third-party observer and EVERY release path
+        const ushort localCarrierId = 1;
+        const ushort carriedId = 2;
+        const ushort observerId = 3;
+
+        // Actively carried by local player -> hidden (ShadowsOnly) for local carrier, visible for third-party observer
+        Assert(EvadePlayerPoseMath.ShouldHideCarriedBodyFromLocalCarrier(
+            localCarrierId, carriedId, EvadeSurvivalStatus.Downed, localCarrierId,
+            roundStopped: false, targetDeadOrSpectating: false, localDeadOrSpectating: false),
+            "carried body must be ShadowsOnly for the local carrier");
+        Assert(!EvadePlayerPoseMath.ShouldHideCarriedBodyFromLocalCarrier(
+            observerId, carriedId, EvadeSurvivalStatus.Downed, localCarrierId,
+            roundStopped: false, targetDeadOrSpectating: false, localDeadOrSpectating: false),
+            "third-party observer must still see the carried body in fireman carry");
+
+        // Drive every release path through EvadeDownedSystem + visibility helper:
+        var sys = new EvadeDownedSystem();
+        sys.EnsurePlayer(localCarrierId);
+        sys.EnsurePlayer(carriedId);
+        sys.EnsurePlayer(observerId);
+        var pos = new[]
+        {
+            new EvadePlayerPosition(localCarrierId, 0f, 1.5f, 0f),
+            new EvadePlayerPosition(carriedId, 1.0f, 1.5f, 0f),
+            new EvadePlayerPosition(observerId, 1.5f, 1.5f, 0f),
+        };
+        sys.TryDownPlayer(carriedId, out EvadePlayerDownState carriedState);
+        Assert(sys.TryToggleCarry(localCarrierId, pos, out _, out bool nowCarrying) && nowCarrying, "carry start failed");
+        Assert(EvadePlayerPoseMath.ShouldHideCarriedBodyFromLocalCarrier(
+            localCarrierId, carriedId, carriedState.Status, carriedState.CarriedByPlayerId, false, false, false),
+            "visibility flag must be true while local player carries");
+
+        // Release path A: Set-down (Q again)
+        Assert(sys.TryToggleCarry(localCarrierId, pos, out _, out bool stillCarrying) && !stillCarrying, "set down failed");
+        Assert(!EvadePlayerPoseMath.ShouldHideCarriedBodyFromLocalCarrier(
+            localCarrierId, carriedId, carriedState.Status, carriedState.CarriedByPlayerId, false, false, false),
+            "set-down must restore renderers (flag false)");
+
+        // Release path B: Revive
+        Assert(sys.SetReviveHold(localCarrierId, true, pos), "revive start failed");
+        sys.Tick(EvadeDownedSystem.ReviveHoldDurationSeconds + 0.1f, pos, new List<ushort>(), new List<ushort>());
+        Assert(carriedState.IsStanding && !EvadePlayerPoseMath.ShouldHideCarriedBodyFromLocalCarrier(
+            localCarrierId, carriedId, carriedState.Status, carriedState.CarriedByPlayerId, false, false, false),
+            "revive must restore renderers (flag false)");
+
+        // Release path C: Carrier-downed auto-drop
+        sys.Tick(EvadeDownedSystem.PostReviveGraceSeconds + 0.1f, pos, new List<ushort>(), new List<ushort>());
+        sys.TryDownPlayer(carriedId, out _); // 2nd down
+        Assert(sys.TryToggleCarry(localCarrierId, pos, out _, out bool carry2) && carry2, "re-carry failed");
+        Assert(EvadePlayerPoseMath.ShouldHideCarriedBodyFromLocalCarrier(
+            localCarrierId, carriedId, carriedState.Status, carriedState.CarriedByPlayerId, false, false, false),
+            "visibility flag must be true on re-carry");
+        Assert(sys.TryDownPlayer(localCarrierId, out _) == EvadeDownOutcome.Downed, "carrier down failed");
+        Assert(carriedState.CarriedByPlayerId == 0 && !EvadePlayerPoseMath.ShouldHideCarriedBodyFromLocalCarrier(
+            localCarrierId, carriedId, carriedState.Status, carriedState.CarriedByPlayerId, false, false, false),
+            "carrier-downed drop must restore renderers (flag false)");
+
+        // Release path D: Carried player death / elimination
+        Assert(sys.TryToggleCarry(observerId, pos, out _, out bool carry3) && carry3, "observer carry failed");
+        Assert(EvadePlayerPoseMath.ShouldHideCarriedBodyFromLocalCarrier(
+            observerId, carriedId, carriedState.Status, carriedState.CarriedByPlayerId, false, false, false),
+            "observer carrying locally must hide carried body");
+        sys.ForceEliminate(carriedId);
+        Assert(!EvadePlayerPoseMath.ShouldHideCarriedBodyFromLocalCarrier(
+            observerId, carriedId, carriedState.Status, carriedState.CarriedByPlayerId, false, targetDeadOrSpectating: true, localDeadOrSpectating: false),
+            "carried player death/elimination must restore renderers (flag false)");
+
+        // Release path E: Round end (even if status snapshot still says carried)
+        Assert(!EvadePlayerPoseMath.ShouldHideCarriedBodyFromLocalCarrier(
+            localCarrierId, carriedId, EvadeSurvivalStatus.Downed, localCarrierId,
+            roundStopped: true, targetDeadOrSpectating: false, localDeadOrSpectating: false),
+            "round end must restore renderers (flag false)");
+
+        // Release path F: Local carrier dies/spectates before status packet arrives
+        Assert(!EvadePlayerPoseMath.ShouldHideCarriedBodyFromLocalCarrier(
+            localCarrierId, carriedId, EvadeSurvivalStatus.Downed, localCarrierId,
+            roundStopped: false, targetDeadOrSpectating: false, localDeadOrSpectating: true),
+            "local carrier death/spectate must restore renderers (flag false)");
+
+        // 3. Source audit: EvadePlayerPoseController sets ShadowCastingMode.ShadowsOnly and restores on RestoreRigBaseline
+        string poseCtrlSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Evade", "EvadePlayerPoseController.cs"));
+        Assert(poseCtrlSrc.Contains("ShadowCastingMode.ShadowsOnly")
+            && poseCtrlSrc.Contains("RestoreRigRenderers(")
+            && poseCtrlSrc.Contains("ShouldHideCarriedBodyFromLocalCarrier("),
+            "EvadePlayerPoseController must apply ShadowCastingMode.ShadowsOnly for local carrier and restore renderers cleanly");
+    }
+
     internal static void Assert(bool condition, string message)
     {
         if (!condition)

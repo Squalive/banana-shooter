@@ -3,6 +3,7 @@ using Multiplayer;
 using Multiplayer.Entity.Client;
 using PlayerCameraController;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.Scripting;
 
 namespace Evade
@@ -41,6 +42,10 @@ namespace Evade
             public Transform LowerLegL;
             public Transform UpperLegR;
             public Transform LowerLegR;
+
+            public Renderer[] CachedRenderers;
+            public ShadowCastingMode[] BaselineShadowModes;
+            public bool IsShadowsOnlyApplied;
 
             public readonly EvadePoseBlendState Blend = new EvadePoseBlendState();
         }
@@ -298,6 +303,13 @@ namespace Evade
                 ClearPlayer(_staleIdsScratch[i]);
             }
 
+            ushort localId = (NetworkManager.Instance != null && NetworkManager.Instance.Client != null)
+                ? NetworkManager.Instance.Client.Id
+                : (ushort)0;
+            bool localDeadOrSpectating = ClientPlayer.LocalPlayer == null
+                || ClientPlayer.LocalPlayer.Dead
+                || ClientPlayer.LocalPlayer.specting;
+
             foreach (KeyValuePair<ushort, ClientPlayer> kv in ClientPlayer.list)
             {
                 ushort playerId = kv.Key;
@@ -334,9 +346,18 @@ namespace Evade
                     carriedBy = 0;
                 }
 
+                bool hideForLocalCarrier = EvadePlayerPoseMath.ShouldHideCarriedBodyFromLocalCarrier(
+                    localId,
+                    playerId,
+                    survival,
+                    carriedBy,
+                    _roundStopped,
+                    targetDeadOrSpectating: false,
+                    localDeadOrSpectating: localDeadOrSpectating);
+
                 EvadePlayerVisualPose targetPose = EvadePlayerPoseMath.ResolveTargetPose(survival, carriedBy, revivingTarget);
 
-                if (targetPose == EvadePlayerVisualPose.Standing && !isCarrying && !_rigs.ContainsKey(playerId))
+                if (targetPose == EvadePlayerVisualPose.Standing && !isCarrying && !hideForLocalCarrier && !_rigs.ContainsKey(playerId))
                 {
                     continue;
                 }
@@ -346,6 +367,8 @@ namespace Evade
                 {
                     continue;
                 }
+
+                ApplyRigCarrierVisibility(rig, cp, hideForLocalCarrier, survival);
 
                 Vector3 worldPos = cp.player.transform.position;
                 float horizSpeed = cp.playerState != null
@@ -367,7 +390,7 @@ namespace Evade
 
                 if (!rig.Blend.HasAnyActiveWeight)
                 {
-                    if (rig.HasAppliedPose)
+                    if (rig.HasAppliedPose || rig.IsShadowsOnlyApplied)
                     {
                         RestoreRigBaseline(rig);
                     }
@@ -525,7 +548,88 @@ namespace Evade
             _rigs[playerId] = rig;
             return rig;
         }
+        private static void ApplyRigCarrierVisibility(
+            PlayerPoseRig rig,
+            ClientPlayer cp,
+            bool hideForLocalCarrier,
+            EvadeSurvivalStatus survival)
+        {
+            if (rig == null || rig.ModelTransform == null)
+            {
+                return;
+            }
+
+            if (hideForLocalCarrier)
+            {
+                if (!rig.IsShadowsOnlyApplied)
+                {
+                    Renderer[] renderers = rig.ModelTransform.GetComponentsInChildren<Renderer>(true);
+                    rig.CachedRenderers = renderers;
+                    rig.BaselineShadowModes = new ShadowCastingMode[renderers.Length];
+                    for (int i = 0; i < renderers.Length; i++)
+                    {
+                        Renderer r = renderers[i];
+                        if (r != null)
+                        {
+                            rig.BaselineShadowModes[i] = r.shadowCastingMode;
+                            r.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+                        }
+                    }
+
+                    rig.IsShadowsOnlyApplied = true;
+                }
+                else if (rig.CachedRenderers != null)
+                {
+                    for (int i = 0; i < rig.CachedRenderers.Length; i++)
+                    {
+                        Renderer r = rig.CachedRenderers[i];
+                        if (r != null && r.shadowCastingMode != ShadowCastingMode.ShadowsOnly)
+                        {
+                            r.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+                        }
+                    }
+                }
+
+                if (cp != null && cp.playerState != null)
+                {
+                    cp.playerState.ClearOutline();
+                }
+            }
+            else if (rig.IsShadowsOnlyApplied)
+            {
+                RestoreRigRenderers(rig);
+                if (survival == EvadeSurvivalStatus.Downed && cp != null && !cp.IsLocal && cp.playerState != null)
+                {
+                    cp.playerState.OutlineDisplay(new Color(1f, 0.45f, 0.1f, 1f), Outline.Mode.OutlineAll);
+                }
+            }
+        }
 #endif
+
+        private static void RestoreRigRenderers(PlayerPoseRig rig)
+        {
+            if (rig == null || !rig.IsShadowsOnlyApplied)
+            {
+                return;
+            }
+
+            if (rig.CachedRenderers != null && rig.BaselineShadowModes != null)
+            {
+                int count = Mathf.Min(rig.CachedRenderers.Length, rig.BaselineShadowModes.Length);
+                for (int i = 0; i < count; i++)
+                {
+                    Renderer r = rig.CachedRenderers[i];
+                    if (r != null)
+                    {
+                        r.shadowCastingMode = rig.BaselineShadowModes[i];
+                    }
+                }
+            }
+
+            rig.CachedRenderers = null;
+            rig.BaselineShadowModes = null;
+            rig.IsShadowsOnlyApplied = false;
+        }
 
         private static void RestoreRigBaseline(PlayerPoseRig rig)
         {
@@ -533,6 +637,8 @@ namespace Evade
             {
                 return;
             }
+
+            RestoreRigRenderers(rig);
 
             if (rig.ModelTransform != null)
             {

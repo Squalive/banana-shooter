@@ -1179,7 +1179,17 @@ namespace Evade
             {
                 if (!cp.IsLocal)
                 {
-                    cp.playerState.OutlineDisplay(new Color(1f, 0.45f, 0.1f, 1f), Outline.Mode.OutlineAll);
+                    ushort localId = NetworkManager.Instance != null && NetworkManager.Instance.Client != null
+                        ? NetworkManager.Instance.Client.Id
+                        : (ushort)0;
+                    if (localId != 0 && status.CarriedByPlayerId == localId)
+                    {
+                        cp.playerState.ClearOutline();
+                    }
+                    else
+                    {
+                        cp.playerState.OutlineDisplay(new Color(1f, 0.45f, 0.1f, 1f), Outline.Mode.OutlineAll);
+                    }
                 }
                 else if (cp.playerState.grappling != null && cp.playerState.grappling.IsGrappling())
                 {

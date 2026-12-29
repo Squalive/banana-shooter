@@ -295,6 +295,10 @@ partial class Program
             EvadeTests.RunFix1GenerousPickupReviveTests(root);
             return Task.CompletedTask;
         });
+        await Test("Evade fix 2: carry view ShadowsOnly for local carrier, lowered fireman carry, and renderer restore", () => {
+            EvadeTests.RunFix2CarryViewTests(root);
+            return Task.CompletedTask;
+        });
     }
     static async Task Test(string name, Func<Task> test)
     {
