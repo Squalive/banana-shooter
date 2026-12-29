@@ -37,28 +37,28 @@ public static partial class EvadeMallSceneBuilder
     {
         return new WingsBatch2Palette
         {
-            RingAwningTeal = CreateOrLoadMaterial("B2_RingAwningTeal", new Color(0.24f, 0.58f, 0.64f), 0.30f, 0.08f),
-            RingAwningCoral = CreateOrLoadMaterial("B2_RingAwningCoral", new Color(0.80f, 0.42f, 0.38f), 0.28f, 0.05f),
-            RingStoreGlass = CreateOrLoadMaterial("B2_RingStoreGlass", new Color(0.26f, 0.32f, 0.38f), 0.85f, 0.20f),
-            RingTerrazzoTrim = CreateOrLoadMaterial("B2_RingTerrazzoTrim", new Color(0.68f, 0.64f, 0.58f), 0.36f, 0.05f),
+            RingAwningTeal = CreateOrLoadMaterial("B2_RingAwningTeal", new Color(0.30f, 0.66f, 0.72f), 0.24f, 0.06f),
+            RingAwningCoral = CreateOrLoadMaterial("B2_RingAwningCoral", new Color(0.86f, 0.48f, 0.44f), 0.24f, 0.04f),
+            RingStoreGlass = CreateOrLoadMaterial("B2_RingStoreGlass", new Color(0.40f, 0.48f, 0.56f), 0.55f, 0.15f),
+            RingTerrazzoTrim = CreateOrLoadMaterial("B2_RingTerrazzoTrim", new Color(0.74f, 0.70f, 0.64f), 0.26f, 0.04f),
 
-            WestSlate = CreateOrLoadMaterial("B2_WestSlate", new Color(0.48f, 0.54f, 0.62f), 0.32f, 0.12f),
-            WestSteelBlue = CreateOrLoadMaterial("B2_WestSteelBlue", new Color(0.32f, 0.56f, 0.74f), 0.55f, 0.50f),
-            EastLimestone = CreateOrLoadMaterial("B2_EastLimestone", new Color(0.80f, 0.74f, 0.62f), 0.26f, 0.04f),
-            EastCopper = CreateOrLoadMaterial("B2_EastCopper", new Color(0.72f, 0.46f, 0.30f), 0.64f, 0.68f),
+            WestSlate = CreateOrLoadMaterial("B2_WestSlate", new Color(0.58f, 0.64f, 0.72f), 0.24f, 0.08f),
+            WestSteelBlue = CreateOrLoadMaterial("B2_WestSteelBlue", new Color(0.40f, 0.64f, 0.80f), 0.40f, 0.40f),
+            EastLimestone = CreateOrLoadMaterial("B2_EastLimestone", new Color(0.84f, 0.78f, 0.68f), 0.22f, 0.04f),
+            EastCopper = CreateOrLoadMaterial("B2_EastCopper", new Color(0.76f, 0.52f, 0.36f), 0.50f, 0.58f),
 
-            KidsFoamBlue = CreateOrLoadMaterial("B2_KidsFoamBlue", new Color(0.24f, 0.62f, 0.94f), 0.25f, 0.02f),
-            KidsFoamOrange = CreateOrLoadMaterial("B2_KidsFoamOrange", new Color(0.96f, 0.58f, 0.22f), 0.25f, 0.02f),
-            KidsTubeRed = CreateOrLoadMaterial("B2_KidsTubeRed", new Color(0.92f, 0.28f, 0.30f), 0.40f, 0.10f),
+            KidsFoamBlue = CreateOrLoadMaterial("B2_KidsFoamBlue", new Color(0.32f, 0.68f, 0.96f), 0.20f, 0.02f),
+            KidsFoamOrange = CreateOrLoadMaterial("B2_KidsFoamOrange", new Color(0.98f, 0.64f, 0.28f), 0.20f, 0.02f),
+            KidsTubeRed = CreateOrLoadMaterial("B2_KidsTubeRed", new Color(0.94f, 0.36f, 0.38f), 0.30f, 0.08f),
 
-            BotanIronGreen = CreateOrLoadMaterial("B2_BotanIronGreen", new Color(0.28f, 0.48f, 0.36f), 0.45f, 0.55f),
-            BotanLimestone = CreateOrLoadMaterial("B2_BotanLimestone", new Color(0.76f, 0.74f, 0.66f), 0.20f, 0.02f),
-            BotanMoss = CreateOrLoadMaterial("B2_BotanMoss", new Color(0.28f, 0.54f, 0.28f), 0.12f, 0.0f),
-            BotanDryPond = CreateOrLoadMaterial("B2_BotanDryPond", new Color(0.38f, 0.48f, 0.52f), 0.45f, 0.06f),
+            BotanIronGreen = CreateOrLoadMaterial("B2_BotanIronGreen", new Color(0.38f, 0.58f, 0.46f), 0.32f, 0.40f),
+            BotanLimestone = CreateOrLoadMaterial("B2_BotanLimestone", new Color(0.80f, 0.78f, 0.70f), 0.18f, 0.02f),
+            BotanMoss = CreateOrLoadMaterial("B2_BotanMoss", new Color(0.36f, 0.62f, 0.36f), 0.12f, 0.0f),
+            BotanDryPond = CreateOrLoadMaterial("B2_BotanDryPond", new Color(0.48f, 0.60f, 0.64f), 0.32f, 0.04f),
 
-            FreightRustRed = CreateOrLoadMaterial("B2_FreightRustRed", new Color(0.64f, 0.30f, 0.26f), 0.22f, 0.35f),
-            FreightBlue = CreateOrLoadMaterial("B2_FreightBlue", new Color(0.30f, 0.44f, 0.62f), 0.22f, 0.35f),
-            FreightConcrete = CreateOrLoadMaterial("B2_FreightConcrete", new Color(0.56f, 0.56f, 0.55f), 0.14f, 0.02f),
+            FreightRustRed = CreateOrLoadMaterial("B2_FreightRustRed", new Color(0.72f, 0.38f, 0.34f), 0.20f, 0.28f),
+            FreightBlue = CreateOrLoadMaterial("B2_FreightBlue", new Color(0.38f, 0.54f, 0.72f), 0.20f, 0.28f),
+            FreightConcrete = CreateOrLoadMaterial("B2_FreightConcrete", new Color(0.64f, 0.64f, 0.63f), 0.14f, 0.02f),
         };
     }
 
@@ -66,11 +66,11 @@ public static partial class EvadeMallSceneBuilder
     {
         WingsBatch2Palette b2 = CreateOrLoadWingsBatch2Palette();
 
-        // 1. All 4 Ring Concourse wings via one shared helper
-        BuildRingConcourseWing(geometryParent, propsParent, "NorthRing", EvadeMallLayout.RingConcourseNorthKiosks, walkInIndex: 1, alongX: true, innerWallCoord: EvadeMallLayout.CoreHalfDepthZ + 0.42f, facadeCenters: new[] { -88f, -34f, 34f, 88f }, palette, b2);
-        BuildRingConcourseWing(geometryParent, propsParent, "SouthRing", EvadeMallLayout.RingConcourseSouthKiosks, walkInIndex: 2, alongX: true, innerWallCoord: -(EvadeMallLayout.CoreHalfDepthZ + 0.42f), facadeCenters: new[] { -88f, -34f, 34f, 88f }, palette, b2);
-        BuildRingConcourseWing(geometryParent, propsParent, "WestRing", EvadeMallLayout.RingConcourseWestKiosks, walkInIndex: 0, alongX: false, innerWallCoord: -(EvadeMallLayout.CoreHalfWidthX + 0.42f), facadeCenters: new[] { -74f, -28f, 28f, 74f }, palette, b2);
-        BuildRingConcourseWing(geometryParent, propsParent, "EastRing", EvadeMallLayout.RingConcourseEastKiosks, walkInIndex: 3, alongX: false, innerWallCoord: EvadeMallLayout.CoreHalfWidthX + 0.42f, facadeCenters: new[] { -74f, -28f, 28f, 74f }, palette, b2);
+        // 1. All 4 Ring Concourse wings via one shared helper (storefronts on BOTH inner & outer walls)
+        BuildRingConcourseWing(geometryParent, propsParent, "NorthRing", EvadeMallLayout.RingConcourseNorthKiosks, walkInIndex: 1, alongX: true, innerWallCoord: EvadeMallLayout.CoreHalfDepthZ + 0.56f, innerWallDir: 1f, innerFacadeCenters: new[] { -88f, -34f, 34f, 88f }, outerWallCoord: EvadeMallLayout.RingOuterNorthZ - 0.46f, outerWallDir: -1f, outerFacadeCenters: new[] { -64f, -14f, 14f, 64f }, palette, b2);
+        BuildRingConcourseWing(geometryParent, propsParent, "SouthRing", EvadeMallLayout.RingConcourseSouthKiosks, walkInIndex: 2, alongX: true, innerWallCoord: -(EvadeMallLayout.CoreHalfDepthZ + 0.56f), innerWallDir: -1f, innerFacadeCenters: new[] { -88f, -34f, 34f, 88f }, outerWallCoord: EvadeMallLayout.RingOuterSouthZ + 0.46f, outerWallDir: 1f, outerFacadeCenters: new[] { -64f, -14f, 14f, 64f }, palette, b2);
+        BuildRingConcourseWing(geometryParent, propsParent, "WestRing", EvadeMallLayout.RingConcourseWestKiosks, walkInIndex: 0, alongX: false, innerWallCoord: -(EvadeMallLayout.CoreHalfWidthX + 0.56f), innerWallDir: -1f, innerFacadeCenters: new[] { -74f, -28f, 28f, 74f }, outerWallCoord: EvadeMallLayout.RingOuterWestX + 0.46f, outerWallDir: 1f, outerFacadeCenters: new[] { -26f, 16f, 57f }, palette, b2);
+        BuildRingConcourseWing(geometryParent, propsParent, "EastRing", EvadeMallLayout.RingConcourseEastKiosks, walkInIndex: 3, alongX: false, innerWallCoord: EvadeMallLayout.CoreHalfWidthX + 0.56f, innerWallDir: 1f, innerFacadeCenters: new[] { -74f, -28f, 28f, 74f }, outerWallCoord: EvadeMallLayout.RingOuterEastX - 0.46f, outerWallDir: -1f, outerFacadeCenters: new[] { -16f, 16f, 57f }, palette, b2);
 
         // 2. Remaining 5 landmark / themed wings
         BuildWestCourtZone(geometryParent, propsParent, palette, b2);
@@ -133,7 +133,11 @@ public static partial class EvadeMallSceneBuilder
         int walkInIndex,
         bool alongX,
         float innerWallCoord,
-        float[] facadeCenters,
+        float innerWallDir,
+        float[] innerFacadeCenters,
+        float outerWallCoord,
+        float outerWallDir,
+        float[] outerFacadeCenters,
         MallPalette palette,
         WingsBatch2Palette b2)
     {
@@ -169,20 +173,49 @@ public static partial class EvadeMallSceneBuilder
                 }
             }
 
-            // Flush shuttered & glazed storefront facades along solid inner wall segments (zero walkway obstruction)
-            for (int s = 0; s < facadeCenters.Length; s++)
-            {
-                float c = facadeCenters[s];
-                bool shuttered = (s + f) % 2 == 0;
-                Material paneMat = shuttered ? palette.StoreGrateMetal : b2.RingStoreGlass;
-                Material bandMat = (s + f) % 2 == 0 ? b2.RingAwningTeal : b2.RingAwningCoral;
-                Vector3 panePos = alongX ? new Vector3(c, fy + 2.2f, innerWallCoord) : new Vector3(innerWallCoord, fy + 2.2f, c);
-                Vector3 paneScale = alongX ? new Vector3(14f, 4.2f, 0.25f) : new Vector3(0.25f, 4.2f, 14f);
-                Vector3 bandPos = alongX ? new Vector3(c, fy + 4.9f, innerWallCoord) : new Vector3(innerWallCoord, fy + 4.9f, c);
-                Vector3 bandScale = alongX ? new Vector3(14.8f, 1.0f, 0.38f) : new Vector3(0.38f, 1.0f, 14.8f);
+            // Protruding shuttered & glazed storefront facades with projecting awnings on BOTH inner and outer walls
+            BuildRingStorefrontFacades(props.transform, $"{wingName}_InnerStore_F{f}", alongX, innerWallCoord, innerWallDir, innerFacadeCenters, fy, f, palette, b2);
+            BuildRingStorefrontFacades(props.transform, $"{wingName}_OuterStore_F{f}", alongX, outerWallCoord, outerWallDir, outerFacadeCenters, fy, f + 1, palette, b2);
+        }
+    }
 
-                CreateVisualBox($"{wingName}_StoreFront_F{f}_{s}", props.transform, panePos, paneScale, paneMat);
-                CreateVisualBox($"{wingName}_StoreHeader_F{f}_{s}", props.transform, bandPos, bandScale, bandMat);
+    private static void BuildRingStorefrontFacades(
+        Transform propsParent,
+        string prefix,
+        bool alongX,
+        float wallCoord,
+        float intoConcourseSign,
+        float[] centers,
+        float floorY,
+        int paritySeed,
+        MallPalette palette,
+        WingsBatch2Palette b2)
+    {
+        const float storeWidth = 14.0f;
+        float awningCoord = wallCoord + intoConcourseSign * 0.34f;
+        float pilasterCoord = wallCoord + intoConcourseSign * 0.14f;
+
+        for (int s = 0; s < centers.Length; s++)
+        {
+            float c = centers[s];
+            bool shuttered = (s + paritySeed) % 2 == 0;
+            Material paneMat = shuttered ? palette.StoreGrateMetal : b2.RingStoreGlass;
+            Material bandMat = (s + paritySeed) % 2 == 0 ? b2.RingAwningTeal : b2.RingAwningCoral;
+
+            Vector3 panePos = alongX ? new Vector3(c, floorY + 2.15f, wallCoord) : new Vector3(wallCoord, floorY + 2.15f, c);
+            Vector3 paneScale = alongX ? new Vector3(storeWidth, 4.1f, 0.32f) : new Vector3(0.32f, 4.1f, storeWidth);
+            Vector3 bandPos = alongX ? new Vector3(c, floorY + 4.75f, awningCoord) : new Vector3(awningCoord, floorY + 4.75f, c);
+            Vector3 bandScale = alongX ? new Vector3(storeWidth + 1.0f, 1.05f, 0.85f) : new Vector3(0.85f, 1.05f, storeWidth + 1.0f);
+
+            CreateVisualBox($"{prefix}_{s}_Pane", propsParent, panePos, paneScale, paneMat);
+            CreateVisualBox($"{prefix}_{s}_Header", propsParent, bandPos, bandScale, bandMat);
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float pc = c + side * (storeWidth * 0.5f + 0.25f);
+                Vector3 pilPos = alongX ? new Vector3(pc, floorY + 2.55f, pilasterCoord) : new Vector3(pilasterCoord, floorY + 2.55f, pc);
+                Vector3 pilScale = alongX ? new Vector3(0.55f, 5.1f, 0.45f) : new Vector3(0.45f, 5.1f, 0.55f);
+                CreateVisualBox($"{prefix}_{s}_Pil{(side > 0 ? "B" : "A")}", propsParent, pilPos, pilScale, palette.BrushedSteel);
             }
         }
     }

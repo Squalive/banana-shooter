@@ -484,6 +484,8 @@ namespace Evade
                     else
                     {
                         _wanderCommitTimer += deltaTime;
+                        bool hasUsableLongRangePath = _agent.pathStatus == NavMeshPathStatus.PathComplete
+                            || _agent.pathStatus == NavMeshPathStatus.PathPartial;
                         bool keepLongRangeWanderPath = IsLargeMap()
                             && _hasWanderDestination
                             && _useNavMesh
@@ -492,9 +494,18 @@ namespace Evade
                             && _agent.isOnNavMesh
                             && !_agent.pathPending
                             && _agent.hasPath
-                            && _agent.pathStatus == NavMeshPathStatus.PathComplete
+                            && hasUsableLongRangePath
                             && _agent.remainingDistance > 8f
                             && _wanderCommitTimer < 22f;
+
+                        // On massive maps, a long wander route may initially truncate as PathPartial
+                        // due to Detour's node pool; refresh the same target once approaching the leg end.
+                        if (keepLongRangeWanderPath
+                            && _agent.pathStatus == NavMeshPathStatus.PathPartial
+                            && _agent.remainingDistance <= 28f)
+                        {
+                            _agent.SetDestination(_wanderTarget);
+                        }
 
                         if ((requestNewWanderPoint && !keepLongRangeWanderPath) || !_hasWanderDestination)
                         {

@@ -14,6 +14,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using Debug = UnityEngine.Debug;
 
@@ -34,11 +35,16 @@ public static partial class EvadeMallSceneBuilder
     public static bool LastNavMeshFallbackTriggered { get; private set; }
     public static List<string> LastSnappedSpawns { get; private set; } = new List<string>();
 
-    private const float NavMeshCellSize = 0.23f;
+    private const float NavMeshCellSize = 0.25f;
     private const int NavMeshTileSize = 256;
     private const float NavMeshMinRegionArea = 2.0f;
     private const float MaxWalkableSlabSpan = 64f;
     private const string NavMeshAssetPath = "Assets/Scenes/EvadeMall/NavMesh.asset";
+    private const string MallVolumeProfilePath = "Assets/Materials/EvadeMall/EvadeMallPostProcessProfile.asset";
+    private static UnityEngine.AI.NavMeshDataInstance _fallbackNavMeshInstance;
+
+    public const float NavMeshFloor0MaxY = 6.2f;
+    public const float NavMeshFloor1MaxY = 13.2f;
 
     private const int LayerDefault = 0;
     private const int LayerGround = 3;
@@ -141,7 +147,7 @@ public static partial class EvadeMallSceneBuilder
         mapBound.hills = new List<Transform>();
 
         LightManager lightManager = mapRoot.AddComponent<LightManager>();
-        lightManager.maxDistance = 120f;
+        lightManager.maxDistance = 140f;
         lightManager.lights = dynamicLights;
 
         EvadeChaserSpawnPoints chaserSpawnPoints = mapRoot.AddComponent<EvadeChaserSpawnPoints>();
@@ -251,20 +257,19 @@ public static partial class EvadeMallSceneBuilder
 
     private static void ConfigureIndoorAtmosphere()
     {
-        // Project runs in Linear color space with unbaked URP lighting and ACES tonemapping.
-        // Trilight values in 0.44..0.74 sRGB provide ~0.16..0.51 linear irradiance so corridors,
-        // dark themed floors, and ceilings remain clearly readable (~25-40% mean luminance)
-        // while preserving abandoned-mall mood and letting local point lights pop.
+        // Project runs in Linear color space with unbaked URP lighting.
+        // Bold flat ambient (~0.68 linear) gives clean, even readability across all floors, walls,
+        // and ceilings (targeting ~28-42% mean luminance) while soft zone point lights add color mood.
         RenderSettings.skybox = null;
-        RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.62f, 0.66f, 0.74f);
-        RenderSettings.ambientEquatorColor = new Color(0.54f, 0.56f, 0.60f);
-        RenderSettings.ambientGroundColor = new Color(0.44f, 0.45f, 0.48f);
+        RenderSettings.ambientMode = AmbientMode.Flat;
+        Color flatAmbient = new Color(0.84f, 0.85f, 0.88f);
+        RenderSettings.ambientLight = flatAmbient;
+        RenderSettings.ambientSkyColor = flatAmbient;
         RenderSettings.ambientIntensity = 1.0f;
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
-        RenderSettings.fogColor = new Color(0.24f, 0.26f, 0.30f);
-        RenderSettings.fogDensity = 0.0028f;
+        RenderSettings.fogColor = new Color(0.38f, 0.40f, 0.45f);
+        RenderSettings.fogDensity = 0.0018f;
     }
 
     private static void BuildSealedShell(Transform parent, MallPalette palette)
@@ -1489,84 +1494,84 @@ public static partial class EvadeMallSceneBuilder
 
     private static void BuildZoneLighting(Transform lightsParent, MallPalette palette, List<GameObject> dynamicLights)
     {
-        // Modest directional cool skylight wash (single shadow caster for low-end PC perf)
+        // Subtle cool skylight wash (single shadow caster for low-end PC perf)
         GameObject dirGo = new GameObject("SkylightDirectional");
         dirGo.transform.SetParent(lightsParent, false);
         dirGo.transform.rotation = Quaternion.Euler(68f, -25f, 0f);
         Light dir = dirGo.AddComponent<Light>();
         dir.type = LightType.Directional;
-        dir.color = new Color(0.76f, 0.84f, 0.96f);
-        dir.intensity = 0.55f;
+        dir.color = new Color(0.84f, 0.90f, 0.98f);
+        dir.intensity = 0.42f;
         dir.shadows = LightShadows.Soft;
 
-        // Zone-tinted point lights (all Shadows=None, culled via LightManager).
-        // Intensities are calibrated for URP physical inverse-square attenuation.
+        // Soft, wide zone-tinted fill lights (all Shadows=None, culled via LightManager at 140m).
+        // Positioned slightly below ceiling slabs with wide ranges to avoid ceiling/floor glare hot spots.
         // Central Atrium (cool daylight skylight wash + ground-level fill)
-        AddFixtureLight("Light_Atrium_0", lightsParent, new Vector3(-12f, 15.6f, 10f), new Color(0.80f, 0.89f, 1.0f), 28f, 56f, palette.LightFixtureEmissive, dynamicLights);
-        AddFixtureLight("Light_Atrium_1", lightsParent, new Vector3(12f, 15.6f, -10f), new Color(0.80f, 0.89f, 1.0f), 28f, 56f, palette.LightFixtureEmissive, dynamicLights);
-        AddPointLight("Light_Atrium_GF_Fill", lightsParent, new Vector3(0f, 6.0f, 0f), new Color(0.84f, 0.91f, 1.0f), 18f, 44f, dynamicLights);
+        AddFixtureLight("Light_Atrium_0", lightsParent, new Vector3(-12f, 14.8f, 10f), new Color(0.84f, 0.91f, 1.0f), 12f, 68f, palette.LightFixtureEmissive, dynamicLights);
+        AddFixtureLight("Light_Atrium_1", lightsParent, new Vector3(12f, 14.8f, -10f), new Color(0.84f, 0.91f, 1.0f), 12f, 68f, palette.LightFixtureEmissive, dynamicLights);
+        AddPointLight("Light_Atrium_GF_Fill", lightsParent, new Vector3(0f, 5.4f, 0f), new Color(0.88f, 0.93f, 1.0f), 10f, 58f, dynamicLights);
 
         // Food Court (warm golden dining glow + ground-level fill)
-        AddFixtureLight("Light_FoodCourt_0", lightsParent, new Vector3(-12f, 14.0f, -45f), new Color(1.0f, 0.88f, 0.70f), 26f, 52f, palette.LightFixtureEmissive, dynamicLights);
-        AddFixtureLight("Light_FoodCourt_1", lightsParent, new Vector3(12f, 14.0f, -60f), new Color(1.0f, 0.88f, 0.70f), 26f, 52f, palette.LightFixtureEmissive, dynamicLights);
-        AddPointLight("Light_FoodCourt_GF_Fill", lightsParent, new Vector3(0f, 5.8f, -52f), new Color(1.0f, 0.90f, 0.74f), 18f, 44f, dynamicLights);
+        AddFixtureLight("Light_FoodCourt_0", lightsParent, new Vector3(-12f, 13.2f, -45f), new Color(1.0f, 0.90f, 0.76f), 11f, 64f, palette.LightFixtureEmissive, dynamicLights);
+        AddFixtureLight("Light_FoodCourt_1", lightsParent, new Vector3(12f, 13.2f, -60f), new Color(1.0f, 0.90f, 0.76f), 11f, 64f, palette.LightFixtureEmissive, dynamicLights);
+        AddPointLight("Light_FoodCourt_GF_Fill", lightsParent, new Vector3(0f, 5.2f, -52f), new Color(1.0f, 0.92f, 0.80f), 10f, 58f, dynamicLights);
 
         // Department Store (warm cream retail fluorescent on both floors)
-        AddFixtureLight("Light_Dept_GF_0", lightsParent, new Vector3(-76f, 6.0f, 32f), new Color(1.0f, 0.95f, 0.86f), 20f, 46f, palette.LightFixtureEmissive, dynamicLights);
-        AddFixtureLight("Light_Dept_GF_1", lightsParent, new Vector3(-52f, 6.0f, 60f), new Color(1.0f, 0.95f, 0.86f), 20f, 46f, palette.LightFixtureEmissive, dynamicLights);
-        AddFixtureLight("Light_Dept_UF_0", lightsParent, new Vector3(-76f, 13.4f, 60f), new Color(1.0f, 0.95f, 0.86f), 20f, 46f, palette.LightFixtureEmissive, dynamicLights);
-        AddFixtureLight("Light_Dept_UF_1", lightsParent, new Vector3(-52f, 13.4f, 32f), new Color(1.0f, 0.95f, 0.86f), 20f, 46f, palette.LightFixtureEmissive, dynamicLights);
+        AddFixtureLight("Light_Dept_GF_0", lightsParent, new Vector3(-76f, 5.4f, 32f), new Color(1.0f, 0.96f, 0.88f), 10f, 58f, palette.LightFixtureEmissive, dynamicLights);
+        AddFixtureLight("Light_Dept_GF_1", lightsParent, new Vector3(-52f, 5.4f, 60f), new Color(1.0f, 0.96f, 0.88f), 10f, 58f, palette.LightFixtureEmissive, dynamicLights);
+        AddFixtureLight("Light_Dept_UF_0", lightsParent, new Vector3(-76f, 12.8f, 60f), new Color(1.0f, 0.96f, 0.88f), 10f, 58f, palette.LightFixtureEmissive, dynamicLights);
+        AddFixtureLight("Light_Dept_UF_1", lightsParent, new Vector3(-52f, 12.8f, 32f), new Color(1.0f, 0.96f, 0.88f), 10f, 58f, palette.LightFixtureEmissive, dynamicLights);
 
-        // Cinema Lobby (warm gold/crimson) + 3 moody auditorium screen glows
-        AddFixtureLight("Light_CinemaLobby_GF_S", lightsParent, new Vector3(46f, 6.0f, 30f), new Color(1.0f, 0.76f, 0.50f), 22f, 46f, palette.EmergencyAmberEmissive, dynamicLights);
-        AddFixtureLight("Light_CinemaLobby_GF_N", lightsParent, new Vector3(46f, 6.0f, 60f), new Color(1.0f, 0.76f, 0.50f), 22f, 46f, palette.EmergencyAmberEmissive, dynamicLights);
-        AddFixtureLight("Light_CinemaLobby_UF", lightsParent, new Vector3(46f, 13.2f, 46f), new Color(1.0f, 0.76f, 0.50f), 22f, 48f, palette.EmergencyAmberEmissive, dynamicLights);
-        AddPointLight("Light_CinemaScreen_T1", lightsParent, new Vector3(84f, 8.0f, 24.5f), new Color(0.62f, 0.78f, 1.0f), 16f, 44f, dynamicLights);
-        AddPointLight("Light_CinemaScreen_T2", lightsParent, new Vector3(84f, 8.0f, 46.0f), new Color(0.74f, 0.64f, 1.0f), 16f, 44f, dynamicLights);
-        AddPointLight("Light_CinemaScreen_T3", lightsParent, new Vector3(84f, 8.0f, 67.5f), new Color(0.58f, 0.88f, 0.96f), 16f, 44f, dynamicLights);
+        // Cinema Lobby (warm gold/crimson) + 3 readable auditorium screen glows
+        AddFixtureLight("Light_CinemaLobby_GF_S", lightsParent, new Vector3(46f, 5.4f, 30f), new Color(1.0f, 0.80f, 0.58f), 11f, 58f, palette.EmergencyAmberEmissive, dynamicLights);
+        AddFixtureLight("Light_CinemaLobby_GF_N", lightsParent, new Vector3(46f, 5.4f, 60f), new Color(1.0f, 0.80f, 0.58f), 11f, 58f, palette.EmergencyAmberEmissive, dynamicLights);
+        AddFixtureLight("Light_CinemaLobby_UF", lightsParent, new Vector3(46f, 12.6f, 46f), new Color(1.0f, 0.80f, 0.58f), 11f, 60f, palette.EmergencyAmberEmissive, dynamicLights);
+        AddPointLight("Light_CinemaScreen_T1", lightsParent, new Vector3(82f, 7.6f, 24.5f), new Color(0.72f, 0.84f, 1.0f), 12f, 56f, dynamicLights);
+        AddPointLight("Light_CinemaScreen_T2", lightsParent, new Vector3(82f, 7.6f, 46.0f), new Color(0.80f, 0.72f, 1.0f), 12f, 56f, dynamicLights);
+        AddPointLight("Light_CinemaScreen_T3", lightsParent, new Vector3(82f, 7.6f, 67.5f), new Color(0.68f, 0.90f, 0.98f), 12f, 56f, dynamicLights);
 
-        // Arcade & Kids Play Zone (vibrant neon violet/cyan glow on both levels)
-        AddFixtureLight("Light_Arcade_0", lightsParent, new Vector3(-76f, 13.8f, -34f), new Color(0.80f, 0.56f, 1.0f), 24f, 50f, palette.GrapplePodEmissive, dynamicLights);
-        AddFixtureLight("Light_Arcade_1", lightsParent, new Vector3(-52f, 13.8f, -58f), new Color(0.50f, 0.88f, 1.0f), 24f, 50f, palette.GrapplePodEmissive, dynamicLights);
-        AddPointLight("Light_Arcade_PlayMid", lightsParent, new Vector3(-65f, 6.2f, -46f), new Color(1.0f, 0.62f, 0.88f), 20f, 44f, dynamicLights);
-        AddPointLight("Light_Arcade_GF_NE", lightsParent, new Vector3(-48f, 5.8f, -28f), new Color(0.64f, 0.82f, 1.0f), 18f, 40f, dynamicLights);
+        // Arcade & Kids Play Zone (readable violet/cyan fill on both levels)
+        AddFixtureLight("Light_Arcade_0", lightsParent, new Vector3(-76f, 13.0f, -34f), new Color(0.84f, 0.70f, 1.0f), 12f, 62f, palette.GrapplePodEmissive, dynamicLights);
+        AddFixtureLight("Light_Arcade_1", lightsParent, new Vector3(-52f, 13.0f, -58f), new Color(0.64f, 0.90f, 1.0f), 12f, 62f, palette.GrapplePodEmissive, dynamicLights);
+        AddPointLight("Light_Arcade_PlayMid", lightsParent, new Vector3(-65f, 5.6f, -46f), new Color(1.0f, 0.76f, 0.92f), 12f, 56f, dynamicLights);
+        AddPointLight("Light_Arcade_GF_NE", lightsParent, new Vector3(-48f, 5.2f, -28f), new Color(0.76f, 0.88f, 1.0f), 10f, 52f, dynamicLights);
 
-        // Indoor Parking Garage (cool fluorescent industrial sodium across staggered decks)
-        AddFixtureLight("Light_Garage_1A_N", lightsParent, new Vector3(46f, 6.0f, -32f), new Color(0.86f, 0.94f, 0.88f), 22f, 46f, palette.LightFixtureEmissive, dynamicLights);
-        AddFixtureLight("Light_Garage_1A_S", lightsParent, new Vector3(46f, 6.0f, -60f), new Color(0.86f, 0.94f, 0.88f), 22f, 46f, palette.LightFixtureEmissive, dynamicLights);
-        AddFixtureLight("Light_Garage_1B", lightsParent, new Vector3(83f, 9.4f, -46f), new Color(0.86f, 0.94f, 0.88f), 22f, 48f, palette.LightFixtureEmissive, dynamicLights);
-        AddFixtureLight("Light_Garage_2A", lightsParent, new Vector3(46f, 15.6f, -32f), new Color(0.90f, 0.94f, 0.86f), 24f, 50f, palette.LightFixtureEmissive, dynamicLights);
-        AddFixtureLight("Light_Garage_2B", lightsParent, new Vector3(83f, 15.6f, -60f), new Color(0.90f, 0.94f, 0.86f), 24f, 50f, palette.LightFixtureEmissive, dynamicLights);
+        // Indoor Parking Garage (even industrial fluorescent across staggered decks)
+        AddFixtureLight("Light_Garage_1A_N", lightsParent, new Vector3(46f, 5.4f, -32f), new Color(0.88f, 0.95f, 0.90f), 11f, 58f, palette.LightFixtureEmissive, dynamicLights);
+        AddFixtureLight("Light_Garage_1A_S", lightsParent, new Vector3(46f, 5.4f, -60f), new Color(0.88f, 0.95f, 0.90f), 11f, 58f, palette.LightFixtureEmissive, dynamicLights);
+        AddFixtureLight("Light_Garage_1B", lightsParent, new Vector3(83f, 8.8f, -46f), new Color(0.88f, 0.95f, 0.90f), 11f, 60f, palette.LightFixtureEmissive, dynamicLights);
+        AddFixtureLight("Light_Garage_2A", lightsParent, new Vector3(46f, 14.8f, -32f), new Color(0.92f, 0.95f, 0.88f), 12f, 62f, palette.LightFixtureEmissive, dynamicLights);
+        AddFixtureLight("Light_Garage_2B", lightsParent, new Vector3(83f, 14.8f, -60f), new Color(0.92f, 0.95f, 0.88f), 12f, 62f, palette.LightFixtureEmissive, dynamicLights);
 
-        // Main Concourses (North, West, East — vaulted + ground-level fill)
-        AddFixtureLight("Light_NorthConc_0", lightsParent, new Vector3(0f, 14.0f, 46f), new Color(0.88f, 0.95f, 0.98f), 24f, 50f, palette.LightFixtureEmissive, dynamicLights);
-        AddFixtureLight("Light_NorthConc_1", lightsParent, new Vector3(0f, 14.0f, 68f), new Color(0.88f, 0.95f, 0.98f), 24f, 50f, palette.LightFixtureEmissive, dynamicLights);
-        AddFixtureLight("Light_WestConc_0", lightsParent, new Vector3(-52f, 14.0f, 0f), new Color(0.88f, 0.94f, 0.98f), 24f, 50f, palette.LightFixtureEmissive, dynamicLights);
-        AddFixtureLight("Light_WestConc_1", lightsParent, new Vector3(-80f, 14.0f, 0f), new Color(0.88f, 0.94f, 0.98f), 24f, 50f, palette.LightFixtureEmissive, dynamicLights);
-        AddFixtureLight("Light_EastConc_0", lightsParent, new Vector3(52f, 14.0f, 0f), new Color(0.96f, 0.93f, 0.86f), 24f, 50f, palette.LightFixtureEmissive, dynamicLights);
-        AddFixtureLight("Light_EastConc_1", lightsParent, new Vector3(80f, 14.0f, 0f), new Color(0.96f, 0.93f, 0.86f), 24f, 50f, palette.LightFixtureEmissive, dynamicLights);
+        // Main Concourses (North, West, East)
+        AddFixtureLight("Light_NorthConc_0", lightsParent, new Vector3(0f, 13.2f, 46f), new Color(0.90f, 0.96f, 1.0f), 11f, 62f, palette.LightFixtureEmissive, dynamicLights);
+        AddFixtureLight("Light_NorthConc_1", lightsParent, new Vector3(0f, 13.2f, 68f), new Color(0.90f, 0.96f, 1.0f), 11f, 62f, palette.LightFixtureEmissive, dynamicLights);
+        AddFixtureLight("Light_WestConc_0", lightsParent, new Vector3(-52f, 13.2f, 0f), new Color(0.90f, 0.95f, 1.0f), 11f, 62f, palette.LightFixtureEmissive, dynamicLights);
+        AddFixtureLight("Light_WestConc_1", lightsParent, new Vector3(-80f, 13.2f, 0f), new Color(0.90f, 0.95f, 1.0f), 11f, 62f, palette.LightFixtureEmissive, dynamicLights);
+        AddFixtureLight("Light_EastConc_0", lightsParent, new Vector3(52f, 13.2f, 0f), new Color(0.98f, 0.94f, 0.88f), 11f, 62f, palette.LightFixtureEmissive, dynamicLights);
+        AddFixtureLight("Light_EastConc_1", lightsParent, new Vector3(80f, 13.2f, 0f), new Color(0.98f, 0.94f, 0.88f), 11f, 62f, palette.LightFixtureEmissive, dynamicLights);
 
-        // Back-of-House amber emergency sodium lights (spaced around perimeter on both floors)
+        // Back-of-House amber service lights (spaced around perimeter on both floors)
         Vector3[] bohLights =
         {
-            new Vector3(-102f, 5.8f, 46f),
-            new Vector3(-102f, 5.8f, 0f),
-            new Vector3(-102f, 5.8f, -46f),
-            new Vector3(102f, 5.8f, 46f),
-            new Vector3(102f, 5.8f, 0f),
-            new Vector3(102f, 5.8f, -46f),
-            new Vector3(-48f, 5.8f, 83f),
-            new Vector3(48f, 5.8f, 83f),
-            new Vector3(-48f, 5.8f, -83f),
-            new Vector3(48f, 5.8f, -83f),
-            new Vector3(-102f, 13.2f, 0f),
-            new Vector3(102f, 13.2f, 0f),
-            new Vector3(0f, 13.2f, 83f),
-            new Vector3(0f, 13.2f, -83f),
+            new Vector3(-102f, 5.2f, 46f),
+            new Vector3(-102f, 5.2f, 0f),
+            new Vector3(-102f, 5.2f, -46f),
+            new Vector3(102f, 5.2f, 46f),
+            new Vector3(102f, 5.2f, 0f),
+            new Vector3(102f, 5.2f, -46f),
+            new Vector3(-48f, 5.2f, 83f),
+            new Vector3(48f, 5.2f, 83f),
+            new Vector3(-48f, 5.2f, -83f),
+            new Vector3(48f, 5.2f, -83f),
+            new Vector3(-102f, 12.6f, 0f),
+            new Vector3(102f, 12.6f, 0f),
+            new Vector3(0f, 12.6f, 83f),
+            new Vector3(0f, 12.6f, -83f),
         };
         for (int i = 0; i < bohLights.Length; i++)
         {
-            AddFixtureLight($"Light_BOH_{i:00}", lightsParent, bohLights[i], new Color(1.0f, 0.72f, 0.40f), 18f, 46f, palette.EmergencyAmberEmissive, dynamicLights);
+            AddFixtureLight($"Light_BOH_{i:00}", lightsParent, bohLights[i], new Color(1.0f, 0.78f, 0.52f), 9.5f, 58f, palette.EmergencyAmberEmissive, dynamicLights);
         }
     }
 
@@ -1580,7 +1585,7 @@ public static partial class EvadeMallSceneBuilder
         Material fixtureMat,
         List<GameObject> dynamicLights)
     {
-        CreateVisualBox(name + "_Fixture", parent, pos + Vector3.up * 0.45f, new Vector3(3.4f, 0.14f, 0.65f), fixtureMat);
+        CreateVisualBox(name + "_Fixture", parent, pos + Vector3.up * 0.85f, new Vector3(3.4f, 0.14f, 0.65f), fixtureMat);
         AddPointLight(name, parent, pos, color, intensity, range, dynamicLights);
     }
 
@@ -1774,11 +1779,66 @@ public static partial class EvadeMallSceneBuilder
         GameObject postProcessGo = new GameObject("Post-process Volume");
         Volume volume = postProcessGo.AddComponent<Volume>();
         volume.isGlobal = true;
-        VolumeProfile profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(VolumeProfilePath);
+        VolumeProfile profile = CreateOrLoadMallPostProcessProfile()
+            ?? AssetDatabase.LoadAssetAtPath<VolumeProfile>(VolumeProfilePath);
         if (profile != null)
         {
             volume.sharedProfile = profile;
         }
+    }
+
+    private static VolumeProfile CreateOrLoadMallPostProcessProfile()
+    {
+        EnsureFolderExists(EvadeMallLayout.MaterialsFolderPath);
+        VolumeProfile profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(MallVolumeProfilePath);
+        if (profile == null)
+        {
+            profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            AssetDatabase.CreateAsset(profile, MallVolumeProfilePath);
+        }
+
+        Tonemapping tone = GetOrAddVolumeComponent<Tonemapping>(profile);
+        tone.active = true;
+        tone.mode.Override(TonemappingMode.Neutral);
+
+        ColorAdjustments colorAdj = GetOrAddVolumeComponent<ColorAdjustments>(profile);
+        colorAdj.active = true;
+        colorAdj.postExposure.Override(0.12f);
+        colorAdj.contrast.Override(5f);
+        colorAdj.saturation.Override(6f);
+
+        Bloom bloom = GetOrAddVolumeComponent<Bloom>(profile);
+        bloom.active = true;
+        bloom.threshold.Override(1.35f);
+        bloom.intensity.Override(0.14f);
+        bloom.scatter.Override(0.50f);
+
+        Vignette vignette = GetOrAddVolumeComponent<Vignette>(profile);
+        vignette.active = false;
+        vignette.intensity.Override(0f);
+
+        ChromaticAberration ca = GetOrAddVolumeComponent<ChromaticAberration>(profile);
+        ca.active = false;
+        ca.intensity.Override(0f);
+
+        EditorUtility.SetDirty(profile);
+        return profile;
+    }
+
+    private static T GetOrAddVolumeComponent<T>(VolumeProfile profile) where T : VolumeComponent
+    {
+        if (!profile.TryGet(out T comp) || comp == null)
+        {
+            comp = profile.Add<T>(true);
+        }
+
+        if (!AssetDatabase.Contains(comp))
+        {
+            AssetDatabase.AddObjectToAsset(comp, profile);
+        }
+
+        EditorUtility.SetDirty(comp);
+        return comp;
     }
 
     private static void InstantiatePrefabIfFound(string assetPath)
@@ -1901,6 +1961,15 @@ public static partial class EvadeMallSceneBuilder
         }
     }
 
+    public static void ReleaseFallbackNavMeshInstance()
+    {
+        if (_fallbackNavMeshInstance.valid)
+        {
+            UnityEngine.AI.NavMesh.RemoveNavMeshData(_fallbackNavMeshInstance);
+            _fallbackNavMeshInstance = default;
+        }
+    }
+
     private static void BakeAndVerifyNavMesh(
         Transform mapRoot,
         MapBound mapBound,
@@ -1910,6 +1979,8 @@ public static partial class EvadeMallSceneBuilder
         LastNavMeshFallbackTriggered = false;
         LastNavMeshBakeMethod = "Legacy UnityEditor.AI.NavMeshBuilder.BuildNavMesh";
 
+        ReleaseFallbackNavMeshInstance();
+        UnityEngine.AI.NavMesh.RemoveAllNavMeshData();
         NavMeshBuilder.ClearAllNavMeshes();
         NavMeshBuilder.BuildNavMesh();
 
@@ -1933,10 +2004,13 @@ public static partial class EvadeMallSceneBuilder
             }
         }
 
-        // Last-resort spawn snap: only moves spawns that are still off-NavMesh or unreachable from hub
+        // Last-resort spawn snap: only moves truly disconnected or off-NavMesh spawns within their authored zone
         SnapInvalidSpawnsToNavMesh(mapBound, chaserSpawnPoints);
         finalStats = MeasureNavMeshCoverage(mapBound, chaserSpawnPoints, expectedF0, expectedF1, expectedF2);
         LastNavMeshBakeSummary = finalStats.FormatSummary();
+
+        // Release any temporary runtime fallback handle before scene save/reopen so m_NavMeshData is never loaded twice
+        ReleaseFallbackNavMeshInstance();
     }
 
     private static bool BakeNavMeshDataFallback(Transform mapRoot)
@@ -1998,10 +2072,11 @@ public static partial class EvadeMallSceneBuilder
             }
         }
 
+        ReleaseFallbackNavMeshInstance();
         UnityEngine.AI.NavMesh.RemoveAllNavMeshData();
         if (savedAsset != null)
         {
-            UnityEngine.AI.NavMesh.AddNavMeshData(savedAsset);
+            _fallbackNavMeshInstance = UnityEngine.AI.NavMesh.AddNavMeshData(savedAsset);
         }
 
         Debug.Log($"[EvadeMallSceneBuilder] Fallback BuildNavMeshData succeeded from {sources.Count} sources and bound {NavMeshAssetPath}.");
@@ -2102,11 +2177,11 @@ public static partial class EvadeMallSceneBuilder
             float area = sizeX * sizeZ;
             float topY = go.transform.TransformPoint(bc.center).y + sizeY * 0.5f;
 
-            if (topY < 3.2f)
+            if (topY < NavMeshFloor0MaxY)
             {
                 expectedF0 += area;
             }
-            else if (topY < 10.2f)
+            else if (topY < NavMeshFloor1MaxY)
             {
                 expectedF1 += area;
             }
@@ -2143,11 +2218,11 @@ public static partial class EvadeMallSceneBuilder
             float area = Vector3.Cross(b - a, c - a).magnitude * 0.5f;
             float avgY = (a.y + b.y + c.y) / 3f;
 
-            if (avgY < 3.2f)
+            if (avgY < NavMeshFloor0MaxY)
             {
                 areaF0 += area;
             }
-            else if (avgY < 10.2f)
+            else if (avgY < NavMeshFloor1MaxY)
             {
                 areaF1 += area;
             }
@@ -2156,6 +2231,125 @@ public static partial class EvadeMallSceneBuilder
                 areaF2 += area;
             }
         }
+    }
+
+    /// <summary>
+    /// Verifies NavMesh connectivity from the central hub to a target point.
+    /// First tests a single direct CalculatePath query. If Detour returns PathPartial (its 2048-node
+    /// A* pool can truncate 250-400m multi-floor queries across the 400x300m 3-floor mall), verifies
+    /// connectivity via a stitched chain of individually PathComplete legs through Ring Concourse
+    /// floor-transition anchors. Returns false unless every leg in the chain is PathComplete.
+    /// </summary>
+    public static bool HasCompleteOrMultiLegPathFromHub(
+        Vector3 hubPos,
+        Vector3 targetNavPos,
+        UnityEngine.AI.NavMeshPath scratch,
+        out bool usedMultiLeg,
+        out UnityEngine.AI.NavMeshPathStatus directStatus)
+    {
+        usedMultiLeg = false;
+        scratch.ClearCorners();
+        bool directOk = UnityEngine.AI.NavMesh.CalculatePath(hubPos, targetNavPos, UnityEngine.AI.NavMesh.AllAreas, scratch)
+            && scratch.status == UnityEngine.AI.NavMeshPathStatus.PathComplete;
+        directStatus = scratch.status;
+        if (directOk)
+        {
+            return true;
+        }
+
+        if (directStatus != UnityEngine.AI.NavMeshPathStatus.PathPartial)
+        {
+            return false;
+        }
+
+        // Choose the Ring Concourse quadrant waypoints closest to the target on L1 (Y=7) and L2 (Y=14)
+        Vector3[] ringAnchorsL1 =
+        {
+            new Vector3(0f, EvadeMallLayout.UpperFloorY, 96f),
+            new Vector3(0f, EvadeMallLayout.UpperFloorY, -96f),
+            new Vector3(-118f, EvadeMallLayout.UpperFloorY, 0f),
+            new Vector3(118f, EvadeMallLayout.UpperFloorY, 0f),
+        };
+        Vector3[] ringAnchorsL2 =
+        {
+            new Vector3(0f, EvadeMallLayout.ThirdFloorY, 96f),
+            new Vector3(0f, EvadeMallLayout.ThirdFloorY, -96f),
+            new Vector3(-118f, EvadeMallLayout.ThirdFloorY, 0f),
+            new Vector3(118f, EvadeMallLayout.ThirdFloorY, 0f),
+        };
+
+        int bestIdx = 0;
+        float bestDistSq = float.MaxValue;
+        for (int i = 0; i < ringAnchorsL1.Length; i++)
+        {
+            float dx = targetNavPos.x - ringAnchorsL1[i].x;
+            float dz = targetNavPos.z - ringAnchorsL1[i].z;
+            float d2 = dx * dx + dz * dz;
+            if (d2 < bestDistSq)
+            {
+                bestDistSq = d2;
+                bestIdx = i;
+            }
+        }
+
+        // Try 2-leg path through nearest L1 Ring anchor, then 3-leg path through L1 -> L2 Ring anchors
+        if (UnityEngine.AI.NavMesh.SamplePosition(ringAnchorsL1[bestIdx], out UnityEngine.AI.NavMeshHit l1Hit, 6.0f, UnityEngine.AI.NavMesh.AllAreas))
+        {
+            if (IsDirectLegComplete(hubPos, l1Hit.position, scratch))
+            {
+                if (IsDirectLegComplete(l1Hit.position, targetNavPos, scratch))
+                {
+                    usedMultiLeg = true;
+                    return true;
+                }
+
+                if (UnityEngine.AI.NavMesh.SamplePosition(ringAnchorsL2[bestIdx], out UnityEngine.AI.NavMeshHit l2Hit, 6.0f, UnityEngine.AI.NavMesh.AllAreas)
+                    && IsDirectLegComplete(l1Hit.position, l2Hit.position, scratch)
+                    && IsDirectLegComplete(l2Hit.position, targetNavPos, scratch))
+                {
+                    usedMultiLeg = true;
+                    return true;
+                }
+            }
+        }
+
+        // Fallback: try every Ring anchor on L1/L2 in case target is near a corner between two ring sides
+        for (int i = 0; i < ringAnchorsL1.Length; i++)
+        {
+            if (i == bestIdx)
+            {
+                continue;
+            }
+
+            if (!UnityEngine.AI.NavMesh.SamplePosition(ringAnchorsL1[i], out UnityEngine.AI.NavMeshHit l1Hit, 6.0f, UnityEngine.AI.NavMesh.AllAreas)
+                || !IsDirectLegComplete(hubPos, l1Hit.position, scratch))
+            {
+                continue;
+            }
+
+            if (IsDirectLegComplete(l1Hit.position, targetNavPos, scratch))
+            {
+                usedMultiLeg = true;
+                return true;
+            }
+
+            if (UnityEngine.AI.NavMesh.SamplePosition(ringAnchorsL2[i], out UnityEngine.AI.NavMeshHit l2Hit, 6.0f, UnityEngine.AI.NavMesh.AllAreas)
+                && IsDirectLegComplete(l1Hit.position, l2Hit.position, scratch)
+                && IsDirectLegComplete(l2Hit.position, targetNavPos, scratch))
+            {
+                usedMultiLeg = true;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsDirectLegComplete(Vector3 from, Vector3 to, UnityEngine.AI.NavMeshPath scratch)
+    {
+        scratch.ClearCorners();
+        return UnityEngine.AI.NavMesh.CalculatePath(from, to, UnityEngine.AI.NavMesh.AllAreas, scratch)
+            && scratch.status == UnityEngine.AI.NavMeshPathStatus.PathComplete;
     }
 
     private static NavMeshCoverageStats MeasureNavMeshCoverage(
@@ -2225,9 +2419,7 @@ public static partial class EvadeMallSceneBuilder
                 continue;
             }
 
-            path.ClearCorners();
-            if (UnityEngine.AI.NavMesh.CalculatePath(hubPos, hit.position, UnityEngine.AI.NavMesh.AllAreas, path)
-                && path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete)
+            if (HasCompleteOrMultiLegPathFromHub(hubPos, hit.position, path, out _, out _))
             {
                 validSpawns++;
             }
@@ -2259,7 +2451,7 @@ public static partial class EvadeMallSceneBuilder
             return;
         }
 
-        float[] searchRadii = { 2.0f, 4.0f, 6.5f, 10.0f, 15.0f };
+        float[] searchRadii = { 2.0f, 4.0f, 6.5f, 10.0f };
         for (int i = 0; i < spawns.Count; i++)
         {
             Transform t = spawns[i];
@@ -2269,20 +2461,15 @@ public static partial class EvadeMallSceneBuilder
             }
 
             Vector3 original = t.position;
+            EvadeMallZoneId originalZone = EvadeMallLayout.GetZoneAt(original.x, original.z);
             string failureReason = null;
             if (!UnityEngine.AI.NavMesh.SamplePosition(original, out UnityEngine.AI.NavMeshHit hit, 2.5f, UnityEngine.AI.NavMesh.AllAreas))
             {
                 failureReason = "OffNavMesh";
             }
-            else
+            else if (!HasCompleteOrMultiLegPathFromHub(hubPos, hit.position, path, out _, out UnityEngine.AI.NavMeshPathStatus directStatus))
             {
-                path.ClearCorners();
-                bool complete = UnityEngine.AI.NavMesh.CalculatePath(hubPos, hit.position, UnityEngine.AI.NavMesh.AllAreas, path)
-                    && path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete;
-                if (!complete)
-                {
-                    failureReason = path.status.ToString();
-                }
+                failureReason = directStatus.ToString();
             }
 
             if (failureReason == null)
@@ -2303,6 +2490,11 @@ public static partial class EvadeMallSceneBuilder
                         original.y,
                         original.z + Mathf.Sin(rad) * radius);
 
+                    if (EvadeMallLayout.GetZoneAt(probe.x, probe.z) != originalZone)
+                    {
+                        continue;
+                    }
+
                     if (!UnityEngine.AI.NavMesh.SamplePosition(probe, out UnityEngine.AI.NavMeshHit cand, 2.5f, UnityEngine.AI.NavMesh.AllAreas))
                     {
                         continue;
@@ -2313,9 +2505,12 @@ public static partial class EvadeMallSceneBuilder
                         continue;
                     }
 
-                    path.ClearCorners();
-                    if (!UnityEngine.AI.NavMesh.CalculatePath(hubPos, cand.position, UnityEngine.AI.NavMesh.AllAreas, path)
-                        || path.status != UnityEngine.AI.NavMeshPathStatus.PathComplete)
+                    if (EvadeMallLayout.GetZoneAt(cand.position.x, cand.position.z) != originalZone)
+                    {
+                        continue;
+                    }
+
+                    if (!HasCompleteOrMultiLegPathFromHub(hubPos, cand.position, path, out _, out _))
                     {
                         continue;
                     }
@@ -2372,26 +2567,26 @@ public static partial class EvadeMallSceneBuilder
     {
         return new MallPalette
         {
-            TileFloorGround = CreateOrLoadMaterial("TileFloorGround", new Color(0.62f, 0.60f, 0.56f), 0.42f, 0.05f),
-            TileFloorUpper = CreateOrLoadMaterial("TileFloorUpper", new Color(0.56f, 0.57f, 0.60f), 0.38f, 0.06f),
-            FoodCourtFloor = CreateOrLoadMaterial("FoodCourtFloor", new Color(0.70f, 0.60f, 0.48f), 0.40f, 0.04f),
-            DeptStoreFloor = CreateOrLoadMaterial("DeptStoreFloor", new Color(0.78f, 0.74f, 0.68f), 0.48f, 0.04f),
-            CinemaCarpet = CreateOrLoadMaterial("CinemaCarpet", new Color(0.48f, 0.22f, 0.26f), 0.08f, 0.0f),
-            ArcadeCarpet = CreateOrLoadMaterial("ArcadeCarpet", new Color(0.34f, 0.30f, 0.52f), 0.12f, 0.02f),
-            GarageConcrete = CreateOrLoadMaterial("GarageConcrete", new Color(0.54f, 0.55f, 0.57f), 0.15f, 0.02f),
-            GarageAsphalt = CreateOrLoadMaterial("GarageAsphalt", new Color(0.42f, 0.44f, 0.47f), 0.12f, 0.02f),
-            ServiceFloor = CreateOrLoadMaterial("ServiceFloor", new Color(0.46f, 0.48f, 0.50f), 0.18f, 0.02f),
+            TileFloorGround = CreateOrLoadMaterial("TileFloorGround", new Color(0.68f, 0.66f, 0.62f), 0.24f, 0.04f),
+            TileFloorUpper = CreateOrLoadMaterial("TileFloorUpper", new Color(0.64f, 0.65f, 0.68f), 0.24f, 0.04f),
+            FoodCourtFloor = CreateOrLoadMaterial("FoodCourtFloor", new Color(0.76f, 0.66f, 0.54f), 0.24f, 0.03f),
+            DeptStoreFloor = CreateOrLoadMaterial("DeptStoreFloor", new Color(0.82f, 0.78f, 0.72f), 0.26f, 0.03f),
+            CinemaCarpet = CreateOrLoadMaterial("CinemaCarpet", new Color(0.66f, 0.40f, 0.44f), 0.08f, 0.0f),
+            ArcadeCarpet = CreateOrLoadMaterial("ArcadeCarpet", new Color(0.54f, 0.50f, 0.72f), 0.12f, 0.02f),
+            GarageConcrete = CreateOrLoadMaterial("GarageConcrete", new Color(0.64f, 0.65f, 0.68f), 0.14f, 0.02f),
+            GarageAsphalt = CreateOrLoadMaterial("GarageAsphalt", new Color(0.54f, 0.56f, 0.60f), 0.12f, 0.02f),
+            ServiceFloor = CreateOrLoadMaterial("ServiceFloor", new Color(0.58f, 0.60f, 0.63f), 0.16f, 0.02f),
 
-            WallPlaster = CreateOrLoadMaterial("WallPlaster", new Color(0.72f, 0.70f, 0.66f), 0.15f, 0.0f),
-            DeptWall = CreateOrLoadMaterial("DeptWall", new Color(0.76f, 0.70f, 0.64f), 0.18f, 0.0f),
-            CinemaWall = CreateOrLoadMaterial("CinemaWall", new Color(0.38f, 0.34f, 0.40f), 0.10f, 0.02f),
-            ArcadeWall = CreateOrLoadMaterial("ArcadeWall", new Color(0.38f, 0.33f, 0.54f), 0.20f, 0.05f),
-            ServiceWall = CreateOrLoadMaterial("ServiceWall", new Color(0.52f, 0.54f, 0.57f), 0.12f, 0.04f),
-            DarkTrim = CreateOrLoadMaterial("DarkTrim", new Color(0.32f, 0.34f, 0.38f), 0.35f, 0.35f),
-            PillarConcrete = CreateOrLoadMaterial("PillarConcrete", new Color(0.56f, 0.55f, 0.54f), 0.18f, 0.02f),
-            CeilingAcoustic = CreateOrLoadMaterial("CeilingAcoustic", new Color(0.48f, 0.50f, 0.54f), 0.08f, 0.0f),
-            SkylightGlass = CreateOrLoadMaterial("SkylightGlass", new Color(0.28f, 0.36f, 0.48f), 0.85f, 0.15f, new Color(0.32f, 0.42f, 0.58f)),
-            EscalatorTread = CreateOrLoadMaterial("EscalatorTread", new Color(0.38f, 0.40f, 0.44f), 0.30f, 0.45f),
+            WallPlaster = CreateOrLoadMaterial("WallPlaster", new Color(0.78f, 0.76f, 0.72f), 0.14f, 0.0f),
+            DeptWall = CreateOrLoadMaterial("DeptWall", new Color(0.82f, 0.76f, 0.70f), 0.16f, 0.0f),
+            CinemaWall = CreateOrLoadMaterial("CinemaWall", new Color(0.56f, 0.52f, 0.58f), 0.10f, 0.02f),
+            ArcadeWall = CreateOrLoadMaterial("ArcadeWall", new Color(0.56f, 0.52f, 0.74f), 0.16f, 0.04f),
+            ServiceWall = CreateOrLoadMaterial("ServiceWall", new Color(0.64f, 0.66f, 0.70f), 0.12f, 0.03f),
+            DarkTrim = CreateOrLoadMaterial("DarkTrim", new Color(0.44f, 0.46f, 0.50f), 0.25f, 0.25f),
+            PillarConcrete = CreateOrLoadMaterial("PillarConcrete", new Color(0.66f, 0.65f, 0.64f), 0.16f, 0.02f),
+            CeilingAcoustic = CreateOrLoadMaterial("CeilingAcoustic", new Color(0.62f, 0.64f, 0.68f), 0.08f, 0.0f),
+            SkylightGlass = CreateOrLoadMaterial("SkylightGlass", new Color(0.42f, 0.52f, 0.64f), 0.55f, 0.10f, new Color(0.36f, 0.46f, 0.60f)),
+            EscalatorTread = CreateOrLoadMaterial("EscalatorTread", new Color(0.48f, 0.50f, 0.54f), 0.24f, 0.35f),
             EscalatorTrim = CreateOrLoadMaterial("EscalatorTrim", new Color(0.95f, 0.78f, 0.12f), 0.45f, 0.1f, new Color(0.45f, 0.34f, 0.04f)),
             BrushedSteel = CreateOrLoadMaterial("BrushedSteel", new Color(0.66f, 0.69f, 0.72f), 0.72f, 0.78f),
             RailingGlass = CreateOrLoadMaterial("RailingGlass", new Color(0.42f, 0.56f, 0.64f), 0.85f, 0.15f),
@@ -2413,8 +2608,8 @@ public static partial class EvadeMallSceneBuilder
 
             GrappleBeam = CreateOrLoadMaterial("GrappleBeam", new Color(0.86f, 0.58f, 0.12f), 0.50f, 0.55f, new Color(0.22f, 0.13f, 0.02f)),
             GrapplePodEmissive = CreateOrLoadMaterial("GrapplePodEmissive", new Color(0.15f, 0.92f, 1.0f), 0.80f, 0.20f, new Color(0.22f, 1.1f, 1.35f)),
-            LightFixtureEmissive = CreateOrLoadMaterial("LightFixtureEmissive", new Color(0.94f, 0.98f, 1.0f), 0.50f, 0f, new Color(1.45f, 1.60f, 1.75f)),
-            EmergencyAmberEmissive = CreateOrLoadMaterial("EmergencyAmberEmissive", new Color(1.0f, 0.68f, 0.24f), 0.50f, 0f, new Color(1.55f, 0.82f, 0.24f)),
+            LightFixtureEmissive = CreateOrLoadMaterial("LightFixtureEmissive", new Color(0.92f, 0.96f, 1.0f), 0.35f, 0f, new Color(0.85f, 0.90f, 0.96f)),
+            EmergencyAmberEmissive = CreateOrLoadMaterial("EmergencyAmberEmissive", new Color(1.0f, 0.74f, 0.36f), 0.35f, 0f, new Color(0.95f, 0.62f, 0.24f)),
             SignBackingDark = CreateOrLoadMaterial("SignBackingDark", new Color(0.10f, 0.11f, 0.14f), 0.30f, 0.25f),
 
             FountainStone = CreateOrLoadMaterial("FountainStone", new Color(0.72f, 0.68f, 0.61f), 0.26f, 0.03f),

@@ -54,17 +54,17 @@ public static partial class EvadeMallSceneBuilder
             NordicBirch = CreateOrLoadMaterial("B1_NordicBirch", new Color(0.82f, 0.72f, 0.54f), 0.28f, 0.02f),
             NordicRedSofa = CreateOrLoadMaterial("B1_NordicRedSofa", new Color(0.78f, 0.20f, 0.22f), 0.12f, 0.0f),
 
-            AutoBayEpoxy = CreateOrLoadMaterial("B1_AutoBayEpoxy", new Color(0.44f, 0.46f, 0.49f), 0.36f, 0.08f),
-            AutoLiftRed = CreateOrLoadMaterial("B1_AutoLiftRed", new Color(0.82f, 0.22f, 0.20f), 0.46f, 0.58f),
-            AutoCarBody = CreateOrLoadMaterial("B1_AutoCarBody", new Color(0.38f, 0.46f, 0.55f), 0.52f, 0.42f),
-            AutoTireRubber = CreateOrLoadMaterial("B1_AutoTireRubber", new Color(0.22f, 0.22f, 0.24f), 0.10f, 0.0f),
+            AutoBayEpoxy = CreateOrLoadMaterial("B1_AutoBayEpoxy", new Color(0.56f, 0.58f, 0.62f), 0.24f, 0.06f),
+            AutoLiftRed = CreateOrLoadMaterial("B1_AutoLiftRed", new Color(0.86f, 0.28f, 0.24f), 0.36f, 0.48f),
+            AutoCarBody = CreateOrLoadMaterial("B1_AutoCarBody", new Color(0.46f, 0.54f, 0.64f), 0.40f, 0.35f),
+            AutoTireRubber = CreateOrLoadMaterial("B1_AutoTireRubber", new Color(0.32f, 0.32f, 0.35f), 0.10f, 0.0f),
 
-            BowlingMaple = CreateOrLoadMaterial("B1_BowlingMaple", new Color(0.84f, 0.70f, 0.48f), 0.62f, 0.04f),
-            BowlingGutter = CreateOrLoadMaterial("B1_BowlingGutter", new Color(0.36f, 0.38f, 0.42f), 0.24f, 0.15f),
-            BowlingFasciaCyan = CreateOrLoadMaterial("B1_BowlingFasciaCyan", new Color(0.24f, 0.82f, 0.94f), 0.40f, 0.10f, new Color(0.16f, 0.55f, 0.72f)),
-            BowlingFasciaCoral = CreateOrLoadMaterial("B1_BowlingFasciaCoral", new Color(0.95f, 0.42f, 0.54f), 0.40f, 0.10f, new Color(0.60f, 0.18f, 0.30f)),
-            BowlingPinWhite = CreateOrLoadMaterial("B1_BowlingPinWhite", new Color(0.92f, 0.92f, 0.90f), 0.45f, 0.02f),
-            BowlingBoothBurgundy = CreateOrLoadMaterial("B1_BowlingBoothBurgundy", new Color(0.62f, 0.28f, 0.34f), 0.24f, 0.02f),
+            BowlingMaple = CreateOrLoadMaterial("B1_BowlingMaple", new Color(0.88f, 0.74f, 0.52f), 0.42f, 0.02f),
+            BowlingGutter = CreateOrLoadMaterial("B1_BowlingGutter", new Color(0.48f, 0.50f, 0.56f), 0.20f, 0.12f),
+            BowlingFasciaCyan = CreateOrLoadMaterial("B1_BowlingFasciaCyan", new Color(0.34f, 0.86f, 0.96f), 0.35f, 0.08f, new Color(0.22f, 0.62f, 0.78f)),
+            BowlingFasciaCoral = CreateOrLoadMaterial("B1_BowlingFasciaCoral", new Color(0.96f, 0.48f, 0.58f), 0.35f, 0.08f, new Color(0.64f, 0.24f, 0.36f)),
+            BowlingPinWhite = CreateOrLoadMaterial("B1_BowlingPinWhite", new Color(0.94f, 0.94f, 0.92f), 0.35f, 0.02f),
+            BowlingBoothBurgundy = CreateOrLoadMaterial("B1_BowlingBoothBurgundy", new Color(0.72f, 0.42f, 0.48f), 0.20f, 0.02f),
         };
     }
 

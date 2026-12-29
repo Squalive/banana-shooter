@@ -354,22 +354,21 @@ public static partial class EvadeMallSceneBuilder
 
             if (isVaulted)
             {
-                // Vaulted skylight glow plus floor-level perimeter fill lights on all 3 levels
-                // (a single point light at Y=21.7m attenuates by 1/d^2 before reaching L1/L2).
-                AddFixtureLight($"Light_Exp_{zone.Id}_Vault", lightsParent, new Vector3(b.CenterX, zone.CeilingY - 1.8f, b.CenterZ), tint, 32f, 68f, palette.LightFixtureEmissive, dynamicLights);
+                // Soft wide vaulted fill plus floor-level perimeter fill lights on all 3 levels
+                AddFixtureLight($"Light_Exp_{zone.Id}_Vault", lightsParent, new Vector3(b.CenterX, zone.CeilingY - 2.6f, b.CenterZ), tint, 14f, 76f, palette.LightFixtureEmissive, dynamicLights);
 
                 bool alongX = b.SizeX >= b.SizeZ;
                 float offset = (alongX ? b.SizeX : b.SizeZ) * 0.28f;
                 for (int f = 0; f < lightYs.Length; f++)
                 {
                     Vector3 posA = alongX
-                        ? new Vector3(b.CenterX - offset, lightYs[f], b.CenterZ)
-                        : new Vector3(b.CenterX, lightYs[f], b.CenterZ - offset);
+                        ? new Vector3(b.CenterX - offset, lightYs[f] - 0.6f, b.CenterZ)
+                        : new Vector3(b.CenterX, lightYs[f] - 0.6f, b.CenterZ - offset);
                     Vector3 posB = alongX
-                        ? new Vector3(b.CenterX + offset, lightYs[f], b.CenterZ)
-                        : new Vector3(b.CenterX, lightYs[f], b.CenterZ + offset);
-                    AddFixtureLight($"Light_Exp_{zone.Id}_F{f}_A", lightsParent, posA, tint, 22f, 52f, palette.LightFixtureEmissive, dynamicLights);
-                    AddFixtureLight($"Light_Exp_{zone.Id}_F{f}_B", lightsParent, posB, tint, 22f, 52f, palette.LightFixtureEmissive, dynamicLights);
+                        ? new Vector3(b.CenterX + offset, lightYs[f] - 0.6f, b.CenterZ)
+                        : new Vector3(b.CenterX, lightYs[f] - 0.6f, b.CenterZ + offset);
+                    AddFixtureLight($"Light_Exp_{zone.Id}_F{f}_A", lightsParent, posA, tint, 10f, 64f, palette.LightFixtureEmissive, dynamicLights);
+                    AddFixtureLight($"Light_Exp_{zone.Id}_F{f}_B", lightsParent, posB, tint, 10f, 64f, palette.LightFixtureEmissive, dynamicLights);
                 }
             }
             else
@@ -388,10 +387,10 @@ public static partial class EvadeMallSceneBuilder
                         AddFixtureLight(
                             $"Light_Exp_{zone.Id}_F{f}_{k}",
                             lightsParent,
-                            new Vector3(cx, lightYs[f], cz),
+                            new Vector3(cx, lightYs[f] - 0.6f, cz),
                             tint,
-                            22f,
-                            54f,
+                            10f,
+                            66f,
                             palette.LightFixtureEmissive,
                             dynamicLights);
                     }

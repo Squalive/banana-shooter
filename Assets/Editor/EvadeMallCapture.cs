@@ -27,7 +27,6 @@ public static class EvadeMallCapture
     private const float GameFovDegrees = 75f;
     private const float OverviewFovDegrees = 78f;
     private const float LuminanceFloorPercent = 18.0f;
-    private const float ClearSightlineMinMeters = 10.0f;
     private const string OutputRelativeDir = "Builds/MallShots";
 
     private readonly struct ShotSpec
@@ -107,7 +106,9 @@ public static class EvadeMallCapture
             EvadeMallSceneBuilder.BuildAndBakeScene();
             double navMeshBakeSeconds = EvadeMallSceneBuilder.LastNavMeshBakeSeconds;
 
-            // 2. Open the saved scene cleanly from disk
+            // 2. Clear any runtime fallback NavMesh handle, then open the saved scene cleanly from disk
+            EvadeMallSceneBuilder.ReleaseFallbackNavMeshInstance();
+            NavMesh.RemoveAllNavMeshData();
             EditorSceneManager.OpenScene(EvadeMallLayout.SceneAssetPath, OpenSceneMode.Single);
             originalFog = RenderSettings.fog;
 
@@ -141,7 +142,7 @@ public static class EvadeMallCapture
             // 4. Render all eye-level, elevated court overview, top-down cutaway, and NavMesh overlay JPGs
             ShotSpec[] shots = BuildShotList();
             List<string> shotWarnings = new List<string>();
-            List<string> cameraAdjustments = new List<string>();
+            List<string> sightlineWarnings = new List<string>();
             List<string> writtenFiles = new List<string>(shots.Length);
             List<ShotLuminanceResult> luminanceResults = new List<ShotLuminanceResult>(shots.Length);
 
@@ -189,13 +190,13 @@ public static class EvadeMallCapture
                     {
                         cam.fieldOfView = spec.FovOrOrthoSize;
                         cam.transform.position = spec.Position;
-                        Vector3 effectiveLookAt = PickClearestLookAt(spec.FileStem, spec.Position, spec.LookAt, out string adjustNote);
-                        if (!string.IsNullOrEmpty(adjustNote))
+                        string sightWarn = CheckCameraSightline(spec.FileStem, spec.Position, spec.LookAt);
+                        if (!string.IsNullOrEmpty(sightWarn))
                         {
-                            cameraAdjustments.Add(adjustNote);
+                            sightlineWarnings.Add(sightWarn);
                         }
 
-                        cam.transform.LookAt(effectiveLookAt, Vector3.up);
+                        cam.transform.LookAt(spec.LookAt, Vector3.up);
                     }
 
                     cam.Render();
@@ -244,7 +245,7 @@ public static class EvadeMallCapture
                 navMeshBakeSeconds,
                 writtenFiles,
                 shotWarnings,
-                cameraAdjustments,
+                sightlineWarnings,
                 luminanceResults);
             File.WriteAllText(reportPath, reportText, new UTF8Encoding(false));
 
@@ -281,57 +282,22 @@ public static class EvadeMallCapture
         }
     }
 
-    private static Vector3 PickClearestLookAt(string shotName, Vector3 pos, Vector3 authoredLookAt, out string adjustNote)
+    private static string CheckCameraSightline(string shotName, Vector3 pos, Vector3 authoredLookAt)
     {
-        adjustNote = null;
         Vector3 delta = authoredLookAt - pos;
         float dist = delta.magnitude;
         if (dist < 0.01f)
         {
-            return authoredLookAt;
+            return null;
         }
 
-        Vector3 authoredDir = delta / dist;
-        if (!Physics.SphereCast(pos, 0.32f, authoredDir, out RaycastHit firstHit, ClearSightlineMinMeters))
+        Vector3 dir = delta / dist;
+        if (Physics.SphereCast(pos, 0.28f, dir, out RaycastHit hit, 4.0f))
         {
-            return authoredLookAt;
+            return $"{shotName}: sightline hit at {hit.distance:F1}m ({hit.collider.name})";
         }
 
-        // Authored view hits an obstacle within 10m; test horizontal yaw offsets for a clearer sightline
-        float[] yawOffsets = { 15f, -15f, 30f, -30f, 45f, -45f, 60f, -60f, 90f, -90f, 120f, -120f, 150f, -150f, 180f };
-        const float maxProbe = 60f;
-        float bestClearDist = firstHit.distance;
-        Vector3 bestDir = authoredDir;
-        float bestYaw = 0f;
-
-        for (int i = 0; i < yawOffsets.Length; i++)
-        {
-            Vector3 candDir = Quaternion.Euler(0f, yawOffsets[i], 0f) * authoredDir;
-            float clearDist = Physics.SphereCast(pos, 0.32f, candDir, out RaycastHit hit, maxProbe)
-                ? hit.distance
-                : maxProbe;
-
-            if (clearDist > bestClearDist + 1.5f)
-            {
-                bestClearDist = clearDist;
-                bestDir = candDir;
-                bestYaw = yawOffsets[i];
-                if (bestClearDist >= maxProbe - 0.1f)
-                {
-                    break;
-                }
-            }
-        }
-
-        if (Mathf.Abs(bestYaw) > 0.1f)
-        {
-            adjustNote =
-                $"{shotName}: authored view blocked at {firstHit.distance:F1}m ({firstHit.collider.name}); "
-                + $"auto-yawed {bestYaw:+0;-0} deg (clear {bestClearDist:F1}m)";
-            return pos + bestDir * dist;
-        }
-
-        return authoredLookAt;
+        return null;
     }
 
     private static float ComputeMeanLuminancePercent(Texture2D tex)
@@ -376,7 +342,9 @@ public static class EvadeMallCapture
                 Vector3 c = tri.vertices[tri.indices[i + 2]];
                 float avgY = (a.y + b.y + c.y) / 3f;
 
-                int triFloor = avgY < 3.2f ? 0 : (avgY < 10.2f ? 1 : 2);
+                int triFloor = avgY < EvadeMallSceneBuilder.NavMeshFloor0MaxY
+                    ? 0
+                    : (avgY < EvadeMallSceneBuilder.NavMeshFloor1MaxY ? 1 : 2);
                 if (triFloor != floorIndex)
                 {
                     continue;
@@ -432,36 +400,41 @@ public static class EvadeMallCapture
 
         return new[]
         {
-            // ---- 10 Core Zones (eye-level, player height, game FOV) ----
+            // ---- 10 Core Zones (eye-level, hand-placed to frame each zone's signature content) ----
             new ShotSpec("01_Core_CentralAtrium", new Vector3(0f, gEye, 15f), new Vector3(0f, 3.0f, -8f)),
             new ShotSpec("02_Core_FoodCourt", new Vector3(0f, gEye, -34f), new Vector3(0f, 2.8f, -62f)),
             new ShotSpec("03_Core_NorthConcourse", new Vector3(0f, gEye, 34f), new Vector3(0f, 2.4f, 68f)),
             new ShotSpec("04_Core_WestConcourse", new Vector3(-38f, gEye, 0f), new Vector3(-82f, 2.4f, 0f)),
             new ShotSpec("05_Core_EastConcourse", new Vector3(38f, gEye, 0f), new Vector3(82f, 2.4f, 0f)),
-            // Clear central Sears aisle (X = -65, 8.5m wide, completely clear of DeptRack_F0_05)
-            new ShotSpec("06_Core_DepartmentStore", new Vector3(-65f, gEye, 20f), new Vector3(-65f, 2.5f, 68f)),
-            // Open east Cinema lobby lane clear of central lobby escalator
-            new ShotSpec("07_Core_Cinema", new Vector3(48f, gEye, 26f), new Vector3(48f, 2.6f, 62f)),
-            new ShotSpec("08_Core_ArcadePlayZone", new Vector3(-45f, gEye, -26f), new Vector3(-65f, 3.5f, -46f)),
+            // Clear central Sears aisle past DeptRack_F0_08, framing flanking racks, columns, and escalators
+            new ShotSpec("06_Core_DepartmentStore", new Vector3(-65f, gEye, 27.5f), new Vector3(-65f, 2.2f, 66f)),
+            // Inside Theater 2 rear entry looking down red stadium seating rows toward the glowing screen & EXIT sign
+            new ShotSpec("07_Core_Cinema", new Vector3(54.5f, 8.2f, 46.0f), new Vector3(95.0f, 5.2f, 46.0f)),
+            // Open NE arcade floor clear of ArcadeBank_03, framing central multi-level play tower & flanking cabinets
+            new ShotSpec("08_Core_ArcadePlayZone", new Vector3(-49f, gEye, -33f), new Vector3(-65f, 3.2f, -46f)),
             new ShotSpec("09_Core_ParkingGarage", new Vector3(46f, gEye, -30f), new Vector3(46f, 2.2f, -64f)),
             new ShotSpec("10_Core_BackOfHouse", new Vector3(-102f, gEye, -18f), new Vector3(-102f, 2.2f, 34f)),
 
-            // ---- 14 Expansion Zones (eye-level, player height, game FOV) ----
-            // Ring concourse cameras shifted off center kiosk/ramp spine into clean chase lanes
-            new ShotSpec("11_Exp_NorthRingConcourse", new Vector3(-64f, gEye, 100.5f), new Vector3(10f, 2.4f, 100.5f)),
-            new ShotSpec("12_Exp_SouthRingConcourse", new Vector3(64f, gEye, -100.5f), new Vector3(-10f, 2.4f, -100.5f)),
-            new ShotSpec("13_Exp_WestRingConcourse", new Vector3(-122.5f, uEye, -30f), new Vector3(-122.5f, uEye + 0.5f, 35f)),
-            new ShotSpec("14_Exp_EastRingConcourse", new Vector3(122.5f, gEye, 30f), new Vector3(122.5f, 2.4f, -35f)),
+            // ---- 14 Expansion Zones (eye-level, hand-placed to frame storefronts, landmarks, and lanes) ----
+            // Diagonal across Ring Concourses framing storefronts & awnings on both walls plus center kiosks
+            new ShotSpec("11_Exp_NorthRingConcourse", new Vector3(-78f, gEye, 92.0f), new Vector3(-18f, 2.5f, 97.5f)),
+            new ShotSpec("12_Exp_SouthRingConcourse", new Vector3(78f, gEye, -92.0f), new Vector3(18f, 2.5f, -97.5f)),
+            new ShotSpec("13_Exp_WestRingConcourse", new Vector3(-113.5f, gEye, -52f), new Vector3(-121.5f, 2.6f, 10f)),
+            new ShotSpec("14_Exp_EastRingConcourse", new Vector3(113.5f, gEye, 52f), new Vector3(121.5f, 2.6f, -10f)),
             // Diagonal across East Anchor floor clear of central escalator
             new ShotSpec("15_Exp_EastAnchorStore", new Vector3(146f, gEye, 40f), new Vector3(182f, 2.6f, -12f)),
             new ShotSpec("16_Exp_WestCourt", new Vector3(-164f, gEye, 15f), new Vector3(-164f, 5.5f, -10f)),
-            new ShotSpec("17_Exp_EastCourt", new Vector3(138f, uEye, 105f), new Vector3(164f, uEye + 1.0f, 105f)),
-            new ShotSpec("18_Exp_KidsPlayZone", new Vector3(-138f, uEye, -90f), new Vector3(-164f, uEye + 0.5f, -90f)),
+            // Ground-floor EastCourt view clear of L2 railing, framing rotunda centerpiece + 3-story vaulted atrium
+            new ShotSpec("17_Exp_EastCourt", new Vector3(140f, gEye, 84f), new Vector3(166f, 4.5f, 108f)),
+            // Ground-floor KidsPlayZone view clear of L2 railing, framing full 3-story climbable play tower & vault
+            new ShotSpec("18_Exp_KidsPlayZone", new Vector3(-142f, gEye, -66f), new Vector3(-164f, 4.5f, -92f)),
             // Diagonal across Supermarket checkout & aisles clear of central ramp
             new ShotSpec("19_Exp_Supermarket", new Vector3(-34f, gEye, 113f), new Vector3(-96f, 2.6f, 138f)),
             new ShotSpec("20_Exp_NordicWarehouse", new Vector3(-164f, gEye, 105f), new Vector3(-164f, 2.6f, 140f)),
-            new ShotSpec("21_Exp_BotanicalPlaza", new Vector3(64f, gEye, 112f), new Vector3(64f, 5.5f, 134f)),
-            new ShotSpec("22_Exp_BowlingAlley", new Vector3(-64f, gEye, -114f), new Vector3(-64f, 2.2f, -142f)),
+            // Clear diagonal across Botanical Plaza dry pond, mossy planters, iron columns & 3-story skylight
+            new ShotSpec("21_Exp_BotanicalPlaza", new Vector3(36f, gEye, 112f), new Vector3(68f, 4.2f, 129f)),
+            // Directly framing the 6-lane West Bowling Bank (maple decks, gutters, pins, ball returns, cyan fascia)
+            new ShotSpec("22_Exp_BowlingAlley", new Vector3(-94f, gEye, -120f), new Vector3(-103f, 2.0f, -147f)),
             new ShotSpec("23_Exp_SouthLoadingHub", new Vector3(64f, gEye, -114f), new Vector3(64f, 2.2f, -146f)),
             new ShotSpec("24_Exp_AutoCenter", new Vector3(164f, gEye, -126f), new Vector3(146f, 2.2f, -100f)),
 
@@ -489,7 +462,7 @@ public static class EvadeMallCapture
         double navMeshBakeSeconds,
         List<string> writtenFiles,
         List<string> shotWarnings,
-        List<string> cameraAdjustments,
+        List<string> sightlineWarnings,
         List<ShotLuminanceResult> luminanceResults)
     {
         Light[] lights = UnityEngine.Object.FindObjectsOfType<Light>(true);
@@ -594,16 +567,16 @@ public static class EvadeMallCapture
         }
 
         sb.AppendLine();
-        sb.AppendLine("--- Camera Auto-Clear Adjustments ---");
-        if (cameraAdjustments.Count == 0)
+        sb.AppendLine("--- Camera Sightline Warnings (< 4m) ---");
+        if (sightlineWarnings.Count == 0)
         {
             sb.AppendLine("None");
         }
         else
         {
-            for (int i = 0; i < cameraAdjustments.Count; i++)
+            for (int i = 0; i < sightlineWarnings.Count; i++)
             {
-                sb.AppendLine("  " + cameraAdjustments[i]);
+                sb.AppendLine("  " + sightlineWarnings[i]);
             }
         }
 
@@ -685,7 +658,9 @@ public static class EvadeMallCapture
 
         int offNavMeshCount = 0;
         int incompletePathCount = 0;
+        int multiLegValidCount = 0;
         List<string> failures = new List<string>();
+        List<string> multiLegNotes = new List<string>();
         NavMeshPath path = new NavMeshPath();
 
         for (int i = 0; i < spawns.Count; i++)
@@ -709,19 +684,36 @@ public static class EvadeMallCapture
             if (hubOnNavMesh)
             {
                 path.ClearCorners();
-                bool ok = NavMesh.CalculatePath(hubPos, hit.position, NavMesh.AllAreas, path)
+                bool directComplete = NavMesh.CalculatePath(hubPos, hit.position, NavMesh.AllAreas, path)
                     && path.status == NavMeshPathStatus.PathComplete;
-                if (!ok)
+                if (!directComplete)
                 {
-                    incompletePathCount++;
-                    failures.Add(
-                        $"  [NO_COMPLETE_PATH:{path.status}] {t.name} at ({pos.x:F1}, {pos.y:F1}, {pos.z:F1}) -> nav ({hit.position.x:F1}, {hit.position.y:F1}, {hit.position.z:F1})");
+                    if (EvadeMallSceneBuilder.HasCompleteOrMultiLegPathFromHub(
+                        hubPos,
+                        hit.position,
+                        path,
+                        out bool usedMultiLeg,
+                        out NavMeshPathStatus directStatus))
+                    {
+                        if (usedMultiLeg)
+                        {
+                            multiLegValidCount++;
+                            multiLegNotes.Add($"  [MULTI_LEG_COMPLETE (direct={directStatus})] {t.name} at ({pos.x:F1}, {pos.y:F1}, {pos.z:F1})");
+                        }
+                    }
+                    else
+                    {
+                        incompletePathCount++;
+                        failures.Add(
+                            $"  [NO_COMPLETE_PATH:{directStatus}] {t.name} at ({pos.x:F1}, {pos.y:F1}, {pos.z:F1}) -> nav ({hit.position.x:F1}, {hit.position.y:F1}, {hit.position.z:F1})");
+                    }
                 }
             }
         }
 
         int validCount = spawns.Count - offNavMeshCount - incompletePathCount;
-        sb.AppendLine($"Total: {spawns.Count} | Valid: {validCount} | OffNavMesh: {offNavMeshCount} | NoCompletePathFromHub: {incompletePathCount}");
+        int directValidCount = validCount - multiLegValidCount;
+        sb.AppendLine($"Total: {spawns.Count} | Valid: {validCount} (Direct: {directValidCount}, MultiLeg: {multiLegValidCount}) | OffNavMesh: {offNavMeshCount} | NoCompletePathFromHub: {incompletePathCount}");
         if (failures.Count == 0)
         {
             sb.AppendLine("  All spawns on NavMesh with complete path from central hub.");
@@ -732,6 +724,11 @@ public static class EvadeMallCapture
             {
                 sb.AppendLine(failures[i]);
             }
+        }
+
+        for (int i = 0; i < multiLegNotes.Count; i++)
+        {
+            sb.AppendLine(multiLegNotes[i]);
         }
 
         sb.AppendLine();
