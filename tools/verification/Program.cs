@@ -299,6 +299,10 @@ partial class Program
             EvadeTests.RunFix2CarryViewTests(root);
             return Task.CompletedTask;
         });
+        await Test("Evade fix 3: 30s head start, single visible spawn spot, distance/relax rules, stagger, and marker fade", () => {
+            EvadeTests.RunFix3HeadStartAndSpawnSpotTests(root);
+            return Task.CompletedTask;
+        });
     }
     static async Task Test(string name, Func<Task> test)
     {

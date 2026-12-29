@@ -20,6 +20,11 @@ namespace Evade
         private Image _reviveRingFill;
         private Image _reviveBarFill;
         private TextMeshProUGUI _reviveLabel;
+        private GameObject _spawnWaypointRoot;
+        private RectTransform _spawnWaypointRect;
+        private Image _spawnWaypointDiamond;
+        private Image _spawnWaypointBg;
+        private TextMeshProUGUI _spawnWaypointLabel;
         private Texture2D _ringTexture;
         private Sprite _ringSprite;
         private Texture2D _solidTexture;
@@ -145,6 +150,53 @@ namespace Evade
             }
         }
 
+        public void SetChaserSpawnWaypoint(bool visible, Vector2 viewportPos, int distanceMeters, float alpha, bool clampedToEdge)
+        {
+            if (_spawnWaypointRoot == null)
+            {
+                return;
+            }
+
+            float clampedAlpha = Mathf.Clamp01(alpha);
+            bool show = visible && clampedAlpha > 0.005f;
+            if (_spawnWaypointRoot.activeSelf != show)
+            {
+                _spawnWaypointRoot.SetActive(show);
+            }
+
+            if (!show)
+            {
+                return;
+            }
+
+            if (_spawnWaypointRect != null)
+            {
+                _spawnWaypointRect.anchorMin = viewportPos;
+                _spawnWaypointRect.anchorMax = viewportPos;
+                _spawnWaypointRect.anchoredPosition = Vector2.zero;
+            }
+
+            if (_spawnWaypointDiamond != null)
+            {
+                float pulse = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 7.5f);
+                Color c = clampedToEdge
+                    ? new Color(1f, 0.35f, 0.16f, clampedAlpha * pulse)
+                    : new Color(1f, 0.22f, 0.14f, clampedAlpha * pulse);
+                _spawnWaypointDiamond.color = c;
+            }
+
+            if (_spawnWaypointBg != null)
+            {
+                _spawnWaypointBg.color = new Color(0.08f, 0.04f, 0.05f, 0.78f * clampedAlpha);
+            }
+
+            if (_spawnWaypointLabel != null)
+            {
+                _spawnWaypointLabel.text = $"NEXTBOTS \u2022 {Mathf.Max(0, distanceMeters)}m";
+                _spawnWaypointLabel.color = new Color(1f, 0.90f, 0.84f, clampedAlpha);
+            }
+        }
+
         private void OnDestroy()
         {
             if (_ringSprite != null)
@@ -203,10 +255,66 @@ namespace Evade
             _promptText = CreateLabel("InteractionPrompt", new Vector2(0.5f, 0.22f), new Vector2(920f, 96f), 28f, TextAlignmentOptions.Center);
             _statusText = CreateLabel("EvadeStatus", new Vector2(0.5f, 0.08f), new Vector2(920f, 48f), 24f, TextAlignmentOptions.Center);
             BuildReviveProgressWidget();
+            BuildSpawnWaypointWidget();
 
             _bannerText.gameObject.SetActive(false);
             _promptText.gameObject.SetActive(false);
             _statusText.gameObject.SetActive(false);
+        }
+
+        private void BuildSpawnWaypointWidget()
+        {
+            _spawnWaypointRoot = new GameObject("ChaserSpawnWaypoint");
+            _spawnWaypointRoot.transform.SetParent(transform, false);
+            _spawnWaypointRect = _spawnWaypointRoot.AddComponent<RectTransform>();
+            _spawnWaypointRect.anchorMin = new Vector2(0.5f, 0.5f);
+            _spawnWaypointRect.anchorMax = new Vector2(0.5f, 0.5f);
+            _spawnWaypointRect.pivot = new Vector2(0.5f, 0.5f);
+            _spawnWaypointRect.sizeDelta = new Vector2(210f, 66f);
+            _spawnWaypointRect.anchoredPosition = Vector2.zero;
+
+            GameObject diamondGo = new GameObject("WaypointDiamond");
+            diamondGo.transform.SetParent(_spawnWaypointRoot.transform, false);
+            RectTransform dRect = diamondGo.AddComponent<RectTransform>();
+            dRect.anchorMin = new Vector2(0.5f, 0.78f);
+            dRect.anchorMax = new Vector2(0.5f, 0.78f);
+            dRect.pivot = new Vector2(0.5f, 0.5f);
+            dRect.sizeDelta = new Vector2(18f, 18f);
+            dRect.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            _spawnWaypointDiamond = diamondGo.AddComponent<Image>();
+            _spawnWaypointDiamond.sprite = _solidSprite;
+            _spawnWaypointDiamond.color = new Color(1f, 0.22f, 0.14f, 0.95f);
+            _spawnWaypointDiamond.raycastTarget = false;
+
+            GameObject pillGo = new GameObject("WaypointPillBg");
+            pillGo.transform.SetParent(_spawnWaypointRoot.transform, false);
+            RectTransform pRect = pillGo.AddComponent<RectTransform>();
+            pRect.anchorMin = new Vector2(0.5f, 0.25f);
+            pRect.anchorMax = new Vector2(0.5f, 0.25f);
+            pRect.pivot = new Vector2(0.5f, 0.5f);
+            pRect.sizeDelta = new Vector2(204f, 30f);
+            _spawnWaypointBg = pillGo.AddComponent<Image>();
+            _spawnWaypointBg.sprite = _solidSprite;
+            _spawnWaypointBg.color = new Color(0.08f, 0.04f, 0.05f, 0.78f);
+            _spawnWaypointBg.raycastTarget = false;
+
+            GameObject labelGo = new GameObject("WaypointLabel");
+            labelGo.transform.SetParent(pillGo.transform, false);
+            RectTransform lRect = labelGo.AddComponent<RectTransform>();
+            lRect.anchorMin = Vector2.zero;
+            lRect.anchorMax = Vector2.one;
+            lRect.offsetMin = Vector2.zero;
+            lRect.offsetMax = Vector2.zero;
+            _spawnWaypointLabel = labelGo.AddComponent<TextMeshProUGUI>();
+            _spawnWaypointLabel.fontSize = 18f;
+            _spawnWaypointLabel.alignment = TextAlignmentOptions.Center;
+            _spawnWaypointLabel.color = new Color(1f, 0.90f, 0.84f, 1f);
+            _spawnWaypointLabel.outlineWidth = 0.18f;
+            _spawnWaypointLabel.outlineColor = new Color32(0, 0, 0, 220);
+            _spawnWaypointLabel.fontStyle = FontStyles.Bold;
+            _spawnWaypointLabel.raycastTarget = false;
+
+            _spawnWaypointRoot.SetActive(false);
         }
 
         private void BuildReviveProgressWidget()

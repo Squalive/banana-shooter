@@ -15,6 +15,7 @@ namespace Evade
         PlayerState = 5,
         KnockbackEffect = 6,
         PlayerRemoved = 7,
+        ChaserSpawnSpot = 8,
     }
 
     public enum EvadeActionOpcode : byte
@@ -263,6 +264,35 @@ namespace Evade
             msg.AddUShort(chaserId);
             msg.AddByte(variantIndex);
             msg.AddVector3(position);
+            return msg;
+        }
+
+        public static void SendChaserSpawnSpotToAll(Vector3 spawnSpot, uint releaseTick)
+        {
+            if (NetworkServerManager.Instance == null || NetworkServerManager.Instance.Server == null)
+            {
+                return;
+            }
+
+            NetworkServerManager.Instance.Server.SendToAll(BuildChaserSpawnSpotMessage(spawnSpot, releaseTick));
+        }
+
+        public static void SendChaserSpawnSpotToClient(ushort toClient, Vector3 spawnSpot, uint releaseTick)
+        {
+            if (NetworkServerManager.Instance == null || NetworkServerManager.Instance.Server == null)
+            {
+                return;
+            }
+
+            NetworkServerManager.Instance.Server.Send(BuildChaserSpawnSpotMessage(spawnSpot, releaseTick), toClient);
+        }
+
+        private static Message BuildChaserSpawnSpotMessage(Vector3 spawnSpot, uint releaseTick)
+        {
+            Message msg = Message.Create(MessageSendMode.Reliable, (ushort)ServerToClientId.EvadeSync);
+            msg.AddByte((byte)EvadeSyncOpcode.ChaserSpawnSpot);
+            msg.AddVector3(spawnSpot);
+            msg.AddUInt(releaseTick);
             return msg;
         }
     }

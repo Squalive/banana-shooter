@@ -70,6 +70,9 @@ namespace Evade
         private readonly List<ushort> _changedScratch = new List<ushort>(16);
         private readonly List<ushort> _affectedScratch = new List<ushort>(8);
         private readonly HashSet<ushort> _broadcastDedupScratch = new HashSet<ushort>();
+        private readonly EvadeChaserReleaseScheduler _releaseScheduler = new EvadeChaserReleaseScheduler();
+        private readonly List<byte> _pendingChaserVariants = new List<byte>(16);
+        private readonly NavMeshPath _spawnPathScratch = new NavMeshPath();
 
         private EvadeOverlayUI _overlayUI;
         private EvadePlayerPoseController _poseController;
@@ -80,6 +83,9 @@ namespace Evade
         private float _chaserVisibilityAlpha = 1f;
         private float _specialJumpMultiplier = 1f;
         private bool _chasersSpawnedForRound;
+        private bool _hasRoundSpawnSpot;
+        private Vector3 _roundChaserSpawnSpot;
+        private uint _roundReleaseTick;
         private bool _serverRoundEndCleanedUp;
         private bool _clientRoundEndCleanedUp;
         private bool _localGravityDisabledForCarry;
@@ -96,6 +102,19 @@ namespace Evade
         private byte _clientDownedCount;
         private byte _clientTotalParticipants;
         private EvadeRoundEndReason _clientEndReason = EvadeRoundEndReason.None;
+        private bool _clientHasSpawnSpot;
+        private Vector3 _clientChaserSpawnSpot;
+        private uint _clientReleaseTick;
+        private bool _clientReleaseCuePlayed;
+        private int _clientLastReleaseCountdownBeep = -1;
+        private GameObject _clientSpawnPillarRoot;
+        private SpriteRenderer _clientSpawnPillarBeam;
+        private SpriteRenderer _clientSpawnPillarHalo;
+        private Light _clientSpawnPillarLight;
+        private Texture2D _spawnPillarTexture;
+        private Sprite _spawnPillarSprite;
+        private Texture2D _spawnHaloTexture;
+        private Sprite _spawnHaloSprite;
         private bool _localHoldingRevive;
         private float _reviveRetryTimer;
         private float _localShoveCooldownRemaining;
@@ -117,7 +136,7 @@ namespace Evade
             }
 
             Instance = this;
-            leftTime = DefaultRoundDurationSeconds;
+            leftTime = EvadeRoundLogic.ChaserReleaseDelaySeconds + DefaultRoundDurationSeconds;
 
             string sceneName = SceneManager.GetActiveScene().name;
             if (sceneName == "CustomMap" && MapSaver.CurrentMap != null)
@@ -191,12 +210,16 @@ namespace Evade
                 EvadeNetworking.SendPlayerStateToAll(state);
             }
 
-            _roundLogic.BeginRound(_sessionRoundCounter, leftTime, standingIds);
+            _roundLogic.BeginRound(
+                _sessionRoundCounter,
+                DefaultRoundDurationSeconds,
+                standingIds,
+                EvadeRoundLogic.ChaserReleaseDelaySeconds);
             BroadcastRoundMeta(force: true);
 
             if (!_chasersSpawnedForRound)
             {
-                SpawnRoundChasers(specialConfig.ExtraChaserCount);
+                PrepareRoundChaserRelease(specialConfig.ExtraChaserCount);
             }
         }
 
@@ -213,6 +236,7 @@ namespace Evade
 
 #if !UNITY_SERVER
             FixedUpdateClientCarryPhysics();
+            UpdateClientHeadStartTimerDisplay();
 #endif
         }
 
@@ -223,6 +247,7 @@ namespace Evade
             UpdateClientLocalMovementAndActions();
             _specialEffects.UpdateFlashlightAttachment();
             _specialEffects.UpdateDarknessFlicker(Time.time);
+            UpdateClientSpawnSpotVisuals();
             UpdateClientRoundHud();
 #endif
         }
@@ -238,6 +263,7 @@ namespace Evade
 
             RestoreLocalMovementOverrides();
 #if !UNITY_SERVER
+            DestroyClientSpawnMarker();
             if (GameUIManager.Instance != null && GameUIManager.Instance.gameModeMap != null)
             {
                 EvadeVoteDisplay.RestoreLocalization(GameUIManager.Instance.gameModeMap);
@@ -435,6 +461,11 @@ namespace Evade
                 EvadeNetworking.SendPlayerStateToClient(toClient, state);
             }
 
+            if (_hasRoundSpawnSpot)
+            {
+                EvadeNetworking.SendChaserSpawnSpotToClient(toClient, _roundChaserSpawnSpot, _roundReleaseTick);
+            }
+
             for (int i = 0; i < _serverChasers.Count; i++)
             {
                 EvadeChaserServer chaser = _serverChasers[i];
@@ -601,6 +632,13 @@ namespace Evade
                                 CameraShaker.Instance.ShakeOnce(shakeMag, 3f, 0.08f, 0.28f);
                             }
                         }
+                    }
+                    break;
+                case EvadeSyncOpcode.ChaserSpawnSpot:
+                    {
+                        Vector3 spot = message.GetVector3();
+                        uint releaseTick = message.GetUInt();
+                        ApplyClientChaserSpawnSpot(spot, releaseTick);
                     }
                     break;
             }
@@ -970,43 +1008,60 @@ namespace Evade
                 (byte)_roundEndReason);
         }
 
-        private void SpawnRoundChasers(int extraChaserCount = 0)
+        private void PrepareRoundChaserRelease(int extraChaserCount = 0)
         {
             ClearServerChasers(broadcastDespawn: true);
 
             int playerCount = ServerPlayer.list != null ? ServerPlayer.list.Count : 1;
             int desiredCount = EvadeChaserBrain.ChooseNormalChaserCount(playerCount, Random.Range(0, 1024))
                 + Mathf.Max(0, extraChaserCount);
-            List<byte> selectedVariants = EvadeAssetLibrary.SelectRoundVariantIndices(desiredCount);
-            List<Vector3> spawnPositions = SelectChaserSpawnPositions(desiredCount);
+            _pendingChaserVariants.Clear();
+            _pendingChaserVariants.AddRange(EvadeAssetLibrary.SelectRoundVariantIndices(desiredCount));
 
-            for (int i = 0; i < desiredCount; i++)
-            {
-                ushort chaserId = _nextChaserId++;
-                if (_nextChaserId == ushort.MaxValue || _nextChaserId == 0)
-                {
-                    _nextChaserId = 1;
-                }
-
-                byte variantIndex = i < selectedVariants.Count ? selectedVariants[i] : (byte)(i % 4);
-                Vector3 pos = i < spawnPositions.Count ? spawnPositions[i] : Vector3.zero;
-
-                GameObject chaserGo = new GameObject($"EvadeChaserServer_{chaserId}");
-                EvadeChaserServer chaser = chaserGo.AddComponent<EvadeChaserServer>();
-                chaser.Initialize(chaserId, variantIndex, pos, _chaserSpeedMultiplier);
-                _serverChasers.Add(chaser);
-
-                EvadeNetworking.SendChaserSpawnToAll(chaserId, variantIndex, chaser.transform.position);
-            }
-
+            _roundChaserSpawnSpot = SelectSingleRoundChaserSpawnSpot();
+            uint baseTick = StartTick > 0
+                ? StartTick
+                : (NetworkServerManager.Instance != null ? NetworkServerManager.Instance.CurrentTick : 0u);
+            _roundReleaseTick = baseTick + (uint)Mathf.RoundToInt(EvadeRoundLogic.ChaserReleaseDelaySeconds * 50f);
+            _hasRoundSpawnSpot = true;
+            _releaseScheduler.Configure(desiredCount, EvadeRoundLogic.ChaserSpawnStaggerSeconds);
             _chasersSpawnedForRound = true;
             _chaserBroadcastTimer = 0f;
+
+            EvadeNetworking.SendChaserSpawnSpotToAll(_roundChaserSpawnSpot, _roundReleaseTick);
+        }
+
+        private void SpawnScheduledChaser(int spawnIndex)
+        {
+            ushort chaserId = _nextChaserId++;
+            if (_nextChaserId == ushort.MaxValue || _nextChaserId == 0)
+            {
+                _nextChaserId = 1;
+            }
+
+            byte variantIndex = spawnIndex < _pendingChaserVariants.Count
+                ? _pendingChaserVariants[spawnIndex]
+                : (byte)(spawnIndex % 4);
+
+            EvadeRoundLogic.ComputeStaggerSpawnOffset(spawnIndex, out float offsetX, out float offsetZ);
+            Vector3 desiredPos = _roundChaserSpawnSpot + new Vector3(offsetX, 0f, offsetZ);
+            Vector3 spawnPos = NavMesh.SamplePosition(desiredPos, out NavMeshHit hit, 4f, NavMesh.AllAreas)
+                ? hit.position
+                : desiredPos;
+
+            GameObject chaserGo = new GameObject($"EvadeChaserServer_{chaserId}");
+            EvadeChaserServer chaser = chaserGo.AddComponent<EvadeChaserServer>();
+            chaser.Initialize(chaserId, variantIndex, spawnPos, _chaserSpeedMultiplier);
+            _serverChasers.Add(chaser);
+
+            EvadeNetworking.SendChaserSpawnToAll(chaserId, variantIndex, chaser.transform.position);
         }
 
         private void TickServerChasers(float deltaTime)
         {
             if (stopped)
             {
+                _releaseScheduler.Reset();
                 if (_serverChasers.Count > 0)
                 {
                     ClearServerChasers(broadcastDespawn: true);
@@ -1015,12 +1070,27 @@ namespace Evade
                 return;
             }
 
+            bool chasingAllowed = started && !stopped && _roundLogic.ChasersReleased;
+            if (!chasingAllowed)
+            {
+                return;
+            }
+
+            if (_releaseScheduler.HasPending)
+            {
+                int spawnedBefore = _releaseScheduler.SpawnedCount;
+                int toSpawn = _releaseScheduler.Advance(deltaTime, true);
+                for (int i = 0; i < toSpawn; i++)
+                {
+                    SpawnScheduledChaser(spawnedBefore + i);
+                }
+            }
+
             if (_serverChasers.Count == 0)
             {
                 return;
             }
 
-            bool chasingAllowed = started && !stopped;
             for (int i = _serverChasers.Count - 1; i >= 0; i--)
             {
                 EvadeChaserServer chaser = _serverChasers[i];
@@ -1122,6 +1192,9 @@ namespace Evade
 
             _serverChasers.Clear();
             _chasersSpawnedForRound = false;
+            _hasRoundSpawnSpot = false;
+            _releaseScheduler.Reset();
+            _pendingChaserVariants.Clear();
 
             if (broadcastDespawn)
             {
@@ -1529,6 +1602,7 @@ namespace Evade
                 _overlayUI.SetPrompt(string.Empty);
                 _overlayUI.SetStatus(string.Empty);
                 _overlayUI.SetReviveProgress(false, 0f, string.Empty);
+                _overlayUI.SetChaserSpawnWaypoint(false, Vector2.zero, 0, 0f, false);
                 return;
             }
 
@@ -1548,11 +1622,57 @@ namespace Evade
                 _overlayUI.SetPrompt(string.Empty);
                 _overlayUI.SetStatus(string.Empty);
                 _overlayUI.SetReviveProgress(false, 0f, string.Empty);
+                _overlayUI.SetChaserSpawnWaypoint(false, Vector2.zero, 0, 0f, false);
                 return;
             }
 
             EvadeSpecialRoundType activeSpecial = (EvadeSpecialRoundType)_clientSpecialModifierId;
-            if (activeSpecial != EvadeSpecialRoundType.None)
+            if (_clientHasSpawnSpot && TryGetClientReleaseTiming(out bool released, out float remainingReleaseSeconds, out _))
+            {
+                if (!released)
+                {
+                    int secsLeft = Mathf.Max(1, Mathf.CeilToInt(remainingReleaseSeconds));
+                    if (secsLeft <= 3 && secsLeft != _clientLastReleaseCountdownBeep)
+                    {
+                        _clientLastReleaseCountdownBeep = secsLeft;
+                        if (AudioManager.Instance != null)
+                        {
+                            AudioManager.Instance.Play("ticking");
+                        }
+                    }
+
+                    string releaseBanner = $"NEXTBOTS RELEASE IN {secsLeft}";
+                    if (activeSpecial != EvadeSpecialRoundType.None)
+                    {
+                        EvadeSpecialRoundConfig cfg = EvadeSpecialRounds.GetConfig(activeSpecial);
+                        releaseBanner = $"{releaseBanner}\n{cfg.BannerText}";
+                    }
+
+                    _overlayUI.SetBanner(releaseBanner, new Color(1f, 0.38f, 0.16f, 1f));
+                }
+                else
+                {
+                    if (!_clientReleaseCuePlayed)
+                    {
+                        _clientReleaseCuePlayed = true;
+                        if (AudioManager.Instance != null)
+                        {
+                            AudioManager.Instance.Play("gamestart");
+                        }
+                    }
+
+                    if (activeSpecial != EvadeSpecialRoundType.None)
+                    {
+                        EvadeSpecialRoundConfig cfg = EvadeSpecialRounds.GetConfig(activeSpecial);
+                        _overlayUI.SetBanner(cfg.BannerText, new Color(1f, 0.55f, 0.15f, 1f));
+                    }
+                    else
+                    {
+                        _overlayUI.SetBanner(string.Empty, Color.white);
+                    }
+                }
+            }
+            else if (activeSpecial != EvadeSpecialRoundType.None)
             {
                 EvadeSpecialRoundConfig cfg = EvadeSpecialRounds.GetConfig(activeSpecial);
                 _overlayUI.SetBanner(cfg.BannerText, new Color(1f, 0.55f, 0.15f, 1f));
@@ -1759,7 +1879,7 @@ namespace Evade
             return "[HOLD E] REVIVE   |   [Q] CARRY";
         }
 
-        private List<Vector3> SelectChaserSpawnPositions(int count)
+        private Vector3 SelectSingleRoundChaserSpawnSpot()
         {
             List<Vector3> candidates = new List<Vector3>();
             List<Vector3> rawSpawns = new List<Vector3>();
@@ -1789,7 +1909,7 @@ namespace Evade
                 }
             }
 
-            // On NavMesh-less maps (e.g. IMALL, KARLSON), keep using the map's spawn points so chasers stay spread out.
+            // On NavMesh-less maps (e.g. IMALL, KARLSON), keep using the map's spawn points.
             if (candidates.Count == 0 && rawSpawns.Count > 0)
             {
                 candidates.AddRange(rawSpawns);
@@ -1808,26 +1928,450 @@ namespace Evade
                 }
             }
 
-            candidates.Sort((a, b) => MinDistanceToAnyPlayer(b).CompareTo(MinDistanceToAnyPlayer(a)));
+            GatherServerPlayerPositions(_positionScratch);
 
-            List<Vector3> result = new List<Vector3>(count);
-            for (int i = 0; i < count; i++)
+            List<EvadeSpawnCandidate> scored = new List<EvadeSpawnCandidate>(candidates.Count);
+            for (int i = 0; i < candidates.Count; i++)
             {
-                Vector3 chosen = candidates[i % candidates.Count];
-                if (i >= candidates.Count)
+                Vector3 c = candidates[i];
+                float minDist = ComputeMinPlayerDistanceToSpot(c, _positionScratch);
+                scored.Add(new EvadeSpawnCandidate(c.x, c.y, c.z, minDist));
+            }
+
+            int bestIdx = EvadeRoundLogic.SelectSingleChaserSpawnIndex(
+                scored,
+                out _,
+                out bool metHardMinDistance);
+
+            Vector3 chosen = (bestIdx >= 0 && bestIdx < candidates.Count) ? candidates[bestIdx] : Vector3.zero;
+
+            // If every pre-placed anchor is within 20m of a player, probe radial perimeter NavMesh points first.
+            if (!metHardMinDistance && _positionScratch.Count > 0)
+            {
+                Vector3 centroid = Vector3.zero;
+                for (int i = 0; i < _positionScratch.Count; i++)
                 {
-                    Vector3 jitter = new Vector3(Random.Range(-4f, 4f), 0f, Random.Range(-4f, 4f));
-                    if (NavMesh.SamplePosition(chosen + jitter, out NavMeshHit hit, 6f, NavMesh.AllAreas))
+                    centroid += new Vector3(_positionScratch[i].X, _positionScratch[i].Y, _positionScratch[i].Z);
+                }
+
+                centroid /= _positionScratch.Count;
+                float bestExtraDist = bestIdx >= 0 && bestIdx < scored.Count ? scored[bestIdx].MinPlayerDistance : 0f;
+                foreach (float radius in new[] { 24f, 32f, 40f })
+                {
+                    for (int dir = 0; dir < 12; dir++)
                     {
-                        chosen = hit.position;
+                        float angle = (Mathf.PI * 2f * dir) / 12f;
+                        Vector3 probe = centroid + new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+                        if (NavMesh.SamplePosition(probe, out NavMeshHit navHit, 8f, NavMesh.AllAreas))
+                        {
+                            float d = ComputeMinPlayerDistanceToSpot(navHit.position, _positionScratch);
+                            if (d > bestExtraDist)
+                            {
+                                bestExtraDist = d;
+                                chosen = navHit.position;
+                                if (d >= EvadeRoundLogic.HardChaserSpawnMinDistance)
+                                {
+                                    metHardMinDistance = true;
+                                }
+                            }
+                        }
+                    }
+
+                    if (metHardMinDistance)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            if (!metHardMinDistance && _positionScratch.Count > 0)
+            {
+                EvadeRoundLogic.EnforceHardMinDistanceFromPlayers(
+                    chosen.x,
+                    chosen.y,
+                    chosen.z,
+                    _positionScratch,
+                    EvadeRoundLogic.HardChaserSpawnMinDistance,
+                    out float outX,
+                    out float outY,
+                    out float outZ);
+                chosen = new Vector3(outX, outY, outZ);
+            }
+
+            return chosen;
+        }
+
+        private float ComputeMinPlayerDistanceToSpot(Vector3 spot, IReadOnlyList<EvadePlayerPosition> players)
+        {
+            if (players == null || players.Count == 0)
+            {
+                return EvadeRoundLogic.PreferredChaserSpawnMinDistance;
+            }
+
+            bool spotOnNav = NavMesh.SamplePosition(spot, out NavMeshHit spotHit, 6f, NavMesh.AllAreas);
+            float minDist = float.MaxValue;
+
+            for (int i = 0; i < players.Count; i++)
+            {
+                Vector3 p = new Vector3(players[i].X, players[i].Y, players[i].Z);
+                float dist = Vector3.Distance(spot, p);
+
+                if (spotOnNav
+                    && NavMesh.SamplePosition(p, out NavMeshHit playerHit, 6f, NavMesh.AllAreas)
+                    && NavMesh.CalculatePath(spotHit.position, playerHit.position, NavMesh.AllAreas, _spawnPathScratch)
+                    && _spawnPathScratch.status == NavMeshPathStatus.PathComplete
+                    && _spawnPathScratch.corners != null
+                    && _spawnPathScratch.corners.Length >= 2)
+                {
+                    float pathLen = 0f;
+                    Vector3[] corners = _spawnPathScratch.corners;
+                    for (int c = 1; c < corners.Length; c++)
+                    {
+                        pathLen += Vector3.Distance(corners[c - 1], corners[c]);
+                    }
+
+                    if (pathLen > 0f)
+                    {
+                        dist = pathLen;
                     }
                 }
 
-                result.Add(chosen);
+                if (dist < minDist)
+                {
+                    minDist = dist;
+                }
             }
 
-            return result;
+            return minDist == float.MaxValue ? 0f : minDist;
         }
+
+        private bool TryGetClientReleaseTiming(out bool released, out float remainingSeconds, out float secondsSinceRelease)
+        {
+            released = true;
+            remainingSeconds = 0f;
+            secondsSinceRelease = EvadeRoundLogic.SpawnMarkerFadeAfterReleaseSeconds;
+            if (!_clientHasSpawnSpot || NetworkManager.Instance == null)
+            {
+                return false;
+            }
+
+            uint currentTick = NetworkManager.Instance.ServerTick;
+            if (currentTick < _clientReleaseTick)
+            {
+                released = false;
+                remainingSeconds = (_clientReleaseTick - currentTick) * 0.02f;
+                secondsSinceRelease = 0f;
+            }
+            else
+            {
+                released = true;
+                remainingSeconds = 0f;
+                secondsSinceRelease = (currentTick - _clientReleaseTick) * 0.02f;
+            }
+
+            return true;
+        }
+
+        private void ApplyClientChaserSpawnSpot(Vector3 spot, uint releaseTick)
+        {
+            _clientHasSpawnSpot = true;
+            _clientChaserSpawnSpot = spot;
+            _clientReleaseTick = releaseTick;
+            _clientLastReleaseCountdownBeep = -1;
+
+            uint currentTick = NetworkManager.Instance != null ? NetworkManager.Instance.ServerTick : 0;
+            _clientReleaseCuePlayed = currentTick >= releaseTick;
+
+#if !UNITY_SERVER
+            EnsureClientSpawnMarker(spot);
+#endif
+        }
+
+#if !UNITY_SERVER
+        private void UpdateClientHeadStartTimerDisplay()
+        {
+            if (!started || stopped || GameUIManager.Instance == null || !_clientHasSpawnSpot)
+            {
+                return;
+            }
+
+            if (TryGetClientReleaseTiming(out bool released, out _, out _) && !released)
+            {
+                int survivalSecs = Mathf.RoundToInt(DefaultRoundDurationSeconds);
+                int min = survivalSecs / 60;
+                int sec = survivalSecs % 60;
+                if (GameUIManager.Instance.leftTime != null)
+                {
+                    GameUIManager.Instance.leftTime.SetText(survivalSecs.ToString());
+                }
+
+                if (GameUIManager.Instance.scoreBoardLeftTime != null)
+                {
+                    GameUIManager.Instance.scoreBoardLeftTime.SetText($"{min:00}:{sec:00}");
+                }
+            }
+        }
+
+        private void UpdateClientSpawnSpotVisuals()
+        {
+            if (_overlayUI == null)
+            {
+                return;
+            }
+
+            if (stopped || !started || !_clientHasSpawnSpot
+                || !TryGetClientReleaseTiming(out bool released, out _, out float sinceRelease))
+            {
+                _overlayUI.SetChaserSpawnWaypoint(false, Vector2.zero, 0, 0f, false);
+                if (stopped)
+                {
+                    DestroyClientSpawnMarker();
+                }
+
+                return;
+            }
+
+            float alpha = EvadeRoundLogic.ComputeSpawnMarkerAlpha(true, released, sinceRelease);
+            if (alpha <= 0.004f)
+            {
+                _overlayUI.SetChaserSpawnWaypoint(false, Vector2.zero, 0, 0f, false);
+                DestroyClientSpawnMarker();
+                return;
+            }
+
+            EnsureClientSpawnMarker(_clientChaserSpawnSpot);
+            UpdateClientSpawnMarkerAppearance(alpha);
+
+            Camera cam = ResolveClientCamera();
+            if (cam == null)
+            {
+                _overlayUI.SetChaserSpawnWaypoint(false, Vector2.zero, 0, 0f, false);
+                return;
+            }
+
+            Vector3 markerWorld = _clientChaserSpawnSpot + Vector3.up * 2.6f;
+            Vector3 vp = cam.WorldToViewportPoint(markerWorld);
+            EvadeRoundLogic.ClampWaypointViewport(
+                vp.x,
+                vp.y,
+                vp.z,
+                0.06f,
+                0.08f,
+                out float clampedX,
+                out float clampedY,
+                out bool clampedToEdge);
+
+            Vector3 viewerPos = ClientPlayer.LocalPlayer != null && ClientPlayer.LocalPlayer.player != null
+                ? ClientPlayer.LocalPlayer.player.transform.position
+                : cam.transform.position;
+            int distMeters = Mathf.RoundToInt(Vector3.Distance(viewerPos, _clientChaserSpawnSpot));
+
+            _overlayUI.SetChaserSpawnWaypoint(
+                true,
+                new Vector2(clampedX, clampedY),
+                distMeters,
+                alpha,
+                clampedToEdge);
+        }
+
+        private void EnsureClientSpawnMarker(Vector3 spot)
+        {
+            if (_clientSpawnPillarRoot == null)
+            {
+                _clientSpawnPillarRoot = new GameObject("EvadeChaserSpawnMarker");
+
+                if (_spawnPillarTexture == null)
+                {
+                    _spawnPillarTexture = BuildVerticalBeamTexture(64, 128);
+                    _spawnPillarSprite = Sprite.Create(
+                        _spawnPillarTexture,
+                        new Rect(0f, 0f, _spawnPillarTexture.width, _spawnPillarTexture.height),
+                        new Vector2(0.5f, 0f),
+                        32f,
+                        0,
+                        SpriteMeshType.FullRect);
+                }
+
+                if (_spawnHaloTexture == null)
+                {
+                    _spawnHaloTexture = BuildRadialHaloTexture(128);
+                    _spawnHaloSprite = Sprite.Create(
+                        _spawnHaloTexture,
+                        new Rect(0f, 0f, _spawnHaloTexture.width, _spawnHaloTexture.height),
+                        new Vector2(0.5f, 0.5f),
+                        32f,
+                        0,
+                        SpriteMeshType.FullRect);
+                }
+
+                GameObject beamGo = new GameObject("SpawnLightPillar");
+                beamGo.transform.SetParent(_clientSpawnPillarRoot.transform, false);
+                beamGo.transform.localPosition = Vector3.zero;
+                beamGo.transform.localScale = new Vector3(1.6f, 4.2f, 1f);
+                _clientSpawnPillarBeam = beamGo.AddComponent<SpriteRenderer>();
+                _clientSpawnPillarBeam.sprite = _spawnPillarSprite;
+                _clientSpawnPillarBeam.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _clientSpawnPillarBeam.receiveShadows = false;
+
+                GameObject haloGo = new GameObject("SpawnGroundHalo");
+                haloGo.transform.SetParent(_clientSpawnPillarRoot.transform, false);
+                haloGo.transform.localPosition = new Vector3(0f, 0.08f, 0f);
+                haloGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                haloGo.transform.localScale = new Vector3(1.35f, 1.35f, 1f);
+                _clientSpawnPillarHalo = haloGo.AddComponent<SpriteRenderer>();
+                _clientSpawnPillarHalo.sprite = _spawnHaloSprite;
+                _clientSpawnPillarHalo.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _clientSpawnPillarHalo.receiveShadows = false;
+
+                GameObject lightGo = new GameObject("SpawnMarkerLight");
+                lightGo.transform.SetParent(_clientSpawnPillarRoot.transform, false);
+                lightGo.transform.localPosition = new Vector3(0f, 3.0f, 0f);
+                _clientSpawnPillarLight = lightGo.AddComponent<Light>();
+                _clientSpawnPillarLight.type = LightType.Point;
+                _clientSpawnPillarLight.color = new Color(1f, 0.24f, 0.14f, 1f);
+                _clientSpawnPillarLight.range = 16f;
+                _clientSpawnPillarLight.intensity = 3.5f;
+                _clientSpawnPillarLight.shadows = LightShadows.None;
+            }
+
+            _clientSpawnPillarRoot.transform.position = spot;
+        }
+
+        private void UpdateClientSpawnMarkerAppearance(float alpha)
+        {
+            float pulse = 0.78f + 0.22f * Mathf.Sin(Time.unscaledTime * 5.5f);
+            if (_clientSpawnPillarBeam != null)
+            {
+                _clientSpawnPillarBeam.color = new Color(1f, 0.26f, 0.14f, 0.85f * alpha * pulse);
+                Camera cam = ResolveClientCamera();
+                if (cam != null)
+                {
+                    Vector3 toCam = cam.transform.position - _clientSpawnPillarBeam.transform.position;
+                    toCam.y = 0f;
+                    if (toCam.sqrMagnitude > 0.001f)
+                    {
+                        _clientSpawnPillarBeam.transform.rotation = Quaternion.LookRotation(-toCam.normalized, Vector3.up);
+                    }
+                }
+            }
+
+            if (_clientSpawnPillarHalo != null)
+            {
+                _clientSpawnPillarHalo.color = new Color(1f, 0.30f, 0.16f, 0.78f * alpha * pulse);
+            }
+
+            if (_clientSpawnPillarLight != null)
+            {
+                _clientSpawnPillarLight.intensity = 3.6f * alpha * pulse;
+            }
+        }
+
+        private void DestroyClientSpawnMarker()
+        {
+            if (_clientSpawnPillarRoot != null)
+            {
+                Destroy(_clientSpawnPillarRoot);
+                _clientSpawnPillarRoot = null;
+                _clientSpawnPillarBeam = null;
+                _clientSpawnPillarHalo = null;
+                _clientSpawnPillarLight = null;
+            }
+
+            if (_spawnPillarSprite != null)
+            {
+                Destroy(_spawnPillarSprite);
+                _spawnPillarSprite = null;
+            }
+
+            if (_spawnPillarTexture != null)
+            {
+                Destroy(_spawnPillarTexture);
+                _spawnPillarTexture = null;
+            }
+
+            if (_spawnHaloSprite != null)
+            {
+                Destroy(_spawnHaloSprite);
+                _spawnHaloSprite = null;
+            }
+
+            if (_spawnHaloTexture != null)
+            {
+                Destroy(_spawnHaloTexture);
+                _spawnHaloTexture = null;
+            }
+        }
+
+        private static Camera ResolveClientCamera()
+        {
+            if (Camera.main != null && Camera.main.isActiveAndEnabled)
+            {
+                return Camera.main;
+            }
+
+            if (MoveCamera.Instance != null && MoveCamera.Instance.camTransform != null)
+            {
+                Camera cam = MoveCamera.Instance.camTransform.GetComponent<Camera>();
+                if (cam != null)
+                {
+                    return cam;
+                }
+            }
+
+            return Camera.current;
+        }
+
+        private static Texture2D BuildVerticalBeamTexture(int width, int height)
+        {
+            Texture2D tex = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            Color32[] pixels = new Color32[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                float ny = y / (float)(height - 1);
+                float vertFade = (1f - ny) * (1f - ny * 0.45f);
+                for (int x = 0; x < width; x++)
+                {
+                    float nx = (x / (float)(width - 1)) * 2f - 1f;
+                    float radial = Mathf.Clamp01(1f - Mathf.Abs(nx));
+                    float core = radial * radial;
+                    byte a = (byte)Mathf.RoundToInt(Mathf.Clamp01(core * vertFade) * 255f);
+                    pixels[y * width + x] = new Color32(255, 255, 255, a);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        private static Texture2D BuildRadialHaloTexture(int size)
+        {
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            Color32[] pixels = new Color32[size * size];
+            float half = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                float dy = (y - half) / half;
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float ring = Mathf.Clamp01(1f - Mathf.Abs(r - 0.72f) / 0.18f);
+                    float inner = Mathf.Clamp01(1f - r) * 0.55f;
+                    byte a = (byte)Mathf.RoundToInt(Mathf.Clamp01(Mathf.Max(ring, inner)) * 255f);
+                    pixels[y * size + x] = new Color32(255, 255, 255, a);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            return tex;
+        }
+#endif
 
         private static Vector3 ComputeSafeCarryPosition(Vector3 carrierPosition, Vector3 carrierForward, float verticalOffset)
         {
@@ -1855,31 +2399,6 @@ namespace Evade
             }
 
             return carrierPosition + flatForward * clampedForward + Vector3.up * verticalOffset;
-        }
-
-        private static float MinDistanceToAnyPlayer(Vector3 point)
-        {
-            if (ServerPlayer.list == null || ServerPlayer.list.Count == 0)
-            {
-                return 0f;
-            }
-
-            float minDist = float.MaxValue;
-            foreach (IPlayerServer player in ServerPlayer.list.Values)
-            {
-                if (player == null || player.PlayerTransform == null)
-                {
-                    continue;
-                }
-
-                float d = Vector3.Distance(point, player.PlayerTransform.position);
-                if (d < minDist)
-                {
-                    minDist = d;
-                }
-            }
-
-            return minDist == float.MaxValue ? 0f : minDist;
         }
 
         private IEnumerator ApplyHudLabelsRoutine(string mapName)

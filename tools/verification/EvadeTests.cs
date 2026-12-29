@@ -403,9 +403,9 @@ static class EvadeTests
         Assert(Math.Abs(EvadeRoundLogic.DefaultCountdownSeconds - 5f) < 0.001f, "countdown should be 5s");
         Assert(Math.Abs(EvadeRoundLogic.DefaultSurvivalDurationSeconds - 180f) < 0.001f, "round duration should be 180s (3 min)");
 
-        // 2. Full survival timer completion
+        // 2. Full survival timer completion (with 0s head-start override for isolated survival timer check)
         var survivalRound = new EvadeRoundLogic();
-        survivalRound.BeginRound(1, EvadeRoundLogic.DefaultSurvivalDurationSeconds, new ushort[] { 1, 2 });
+        survivalRound.BeginRound(1, EvadeRoundLogic.DefaultSurvivalDurationSeconds, new ushort[] { 1, 2 }, 0f);
         Assert(!survivalRound.Tick(90f), "round must still be running at 90s");
         Assert(Math.Abs(survivalRound.RemainingSeconds - 90f) < 0.01f, "remaining time mismatch at 90s");
         Assert(survivalRound.Tick(90f), "round must end at 180s");
@@ -414,7 +414,7 @@ static class EvadeTests
 
         // 3. Early end when everyone is out (downed or eliminated)
         var wipeRound = new EvadeRoundLogic();
-        wipeRound.BeginRound(2, EvadeRoundLogic.DefaultSurvivalDurationSeconds, new ushort[] { 1, 2 });
+        wipeRound.BeginRound(2, EvadeRoundLogic.DefaultSurvivalDurationSeconds, new ushort[] { 1, 2 }, 0f);
         Assert(!wipeRound.Tick(10f), "round continues while players stand");
         wipeRound.SetPlayerStatus(1, EvadeSurvivalStatus.Downed, 1);
         Assert(!wipeRound.Tick(5f), "round continues while player 2 is still standing");
@@ -427,7 +427,7 @@ static class EvadeTests
 
         // 4. Reviving before settle delay resets all-out timer and keeps round going
         var clutchRound = new EvadeRoundLogic();
-        clutchRound.BeginRound(3, 180f, new ushort[] { 10 });
+        clutchRound.BeginRound(3, 180f, new ushort[] { 10 }, 0f);
         clutchRound.Tick(5f);
         clutchRound.SetPlayerStatus(10, EvadeSurvivalStatus.Downed, 1);
         Assert(!clutchRound.Tick(1.0f), "should not end before settle delay");
@@ -436,12 +436,12 @@ static class EvadeTests
 
         // 5. Empty lobby does not false-trigger early end
         var emptyRound = new EvadeRoundLogic();
-        emptyRound.BeginRound(1, 180f, Array.Empty<ushort>());
+        emptyRound.BeginRound(1, 180f, Array.Empty<ushort>(), 0f);
         Assert(!emptyRound.Tick(5f), "empty round with no participants must not falsely end early");
 
         // 6. Winner ranking prefers standing > downed > eliminated, then survival time, then fewer downs
         var rankRound = new EvadeRoundLogic();
-        rankRound.BeginRound(1, 180f, new ushort[] { 1, 2, 3, 4 });
+        rankRound.BeginRound(1, 180f, new ushort[] { 1, 2, 3, 4 }, 0f);
         rankRound.Tick(20f);
         rankRound.SetPlayerStatus(4, EvadeSurvivalStatus.Eliminated, 3);
         rankRound.Tick(40f);
@@ -792,7 +792,7 @@ static class EvadeTests
             "multiplayer All-Out wipe must return 0 winners");
 
         EvadeRoundLogic survivalWin = new EvadeRoundLogic();
-        survivalWin.BeginRound(3, 10f, new ushort[] { 1, 2, 3 });
+        survivalWin.BeginRound(3, 10f, new ushort[] { 1, 2, 3 }, 0f);
         survivalWin.SetPlayerStatus(1, EvadeSurvivalStatus.Eliminated, 3);
         survivalWin.SetPlayerStatus(2, EvadeSurvivalStatus.Standing, 1);
         survivalWin.SetPlayerStatus(3, EvadeSurvivalStatus.Standing, 0);
@@ -1207,6 +1207,7 @@ static class EvadeTests
         {
             "ChaserSpawn", "ChaserPositions", "ChaserDespawn",
             "RoundMeta", "PlayerState", "KnockbackEffect", "PlayerRemoved",
+            "ChaserSpawnSpot",
         })
         {
             Assert(networkingSrc.Contains($"EvadeSyncOpcode.{syncOpcode}"),
@@ -1642,6 +1643,150 @@ static class EvadeTests
             && poseCtrlSrc.Contains("RestoreRigRenderers(")
             && poseCtrlSrc.Contains("ShouldHideCarriedBodyFromLocalCarrier("),
             "EvadePlayerPoseController must apply ShadowCastingMode.ShadowsOnly for local carrier and restore renderers cleanly");
+    }
+
+    public static void RunFix3HeadStartAndSpawnSpotTests(DirectoryInfo repoRoot)
+    {
+        // 1. Constants & 30s head start + survival timer starting AT release
+        Assert(Math.Abs(EvadeRoundLogic.ChaserReleaseDelaySeconds - 30f) < 0.001f,
+            $"ChaserReleaseDelaySeconds must be 30s, got {EvadeRoundLogic.ChaserReleaseDelaySeconds}");
+        Assert(Math.Abs(EvadeRoundLogic.PreferredChaserSpawnMinDistance - 35f) < 0.001f
+            && Math.Abs(EvadeRoundLogic.HardChaserSpawnMinDistance - 20f) < 0.001f,
+            "spawn distance thresholds must be 35m preferred / 20m hard minimum");
+        Assert(Math.Abs(EvadeRoundLogic.ChaserSpawnStaggerSeconds - 0.3f) < 0.001f,
+            "stagger interval must be 0.3s");
+
+        var round = new EvadeRoundLogic();
+        round.BeginRound(1, EvadeRoundLogic.DefaultSurvivalDurationSeconds, new ushort[] { 1, 2 });
+        Assert(!round.ChasersReleased && Math.Abs(round.ReleaseRemainingSeconds - 30f) < 0.001f,
+            "round must start with 30s head start before chasers release");
+
+        // At t=15s (mid head start): still unreleased, full 180s survival time untouched
+        Assert(!round.Tick(15f), "round must remain active during head start");
+        Assert(!round.ChasersReleased && Math.Abs(round.ReleaseRemainingSeconds - 15f) < 0.01f
+            && Math.Abs(round.RemainingSeconds - 180f) < 0.01f && Math.Abs(round.ElapsedSeconds) < 0.001f,
+            $"survival timer must stay paused at 180s during head start (got remaining={round.RemainingSeconds})");
+
+        // At t=29.9s: still unreleased
+        Assert(!round.Tick(14.9f) && !round.ChasersReleased && !round.JustReleasedThisTick,
+            "chasers must not release before 30s");
+
+        // Crossing t=30.0s: releases cleanly and survival timer starts AT release
+        Assert(!round.Tick(0.1f) && round.ChasersReleased && round.JustReleasedThisTick,
+            "chasers must release right at 30s");
+        Assert(Math.Abs(round.RemainingSeconds - 180f) < 0.01f,
+            $"survival timer must be 180s right at release, got {round.RemainingSeconds}");
+
+        // 90s after release -> 90s remaining; another 90s -> ends at 210s total (30s head start + 180s survival)
+        Assert(!round.Tick(90f) && !round.JustReleasedThisTick && Math.Abs(round.RemainingSeconds - 90f) < 0.01f,
+            "survival timer must count down normally after release");
+        Assert(round.Tick(90f) && round.Ended && round.EndedBySurvivalTimer,
+            "round must finish 180s after chaser release");
+
+        // 2. Single spawn spot per round: >= 35m farthest preferred, relax to >= 20m, never < 20m
+        var idealCandidates = new[]
+        {
+            new EvadeSpawnCandidate(0f, 0f, 0f, 8.5f),
+            new EvadeSpawnCandidate(25f, 0f, 0f, 28f),
+            new EvadeSpawnCandidate(40f, 0f, 0f, 42f),
+            new EvadeSpawnCandidate(60f, 0f, 0f, 68f),
+        };
+        int idxIdeal = EvadeRoundLogic.SelectSingleChaserSpawnIndex(idealCandidates, out bool metPref1, out bool metHard1);
+        Assert(idxIdeal == 3 && metPref1 && metHard1,
+            $"must pick single farthest candidate >= 35m (index 3 at 68m), got idx={idxIdeal}");
+
+        var relaxedCandidates = new[]
+        {
+            new EvadeSpawnCandidate(0f, 0f, 0f, 8.5f),
+            new EvadeSpawnCandidate(15f, 0f, 0f, 18f),
+            new EvadeSpawnCandidate(24f, 0f, 0f, 24f),
+            new EvadeSpawnCandidate(31f, 0f, 0f, 31f),
+        };
+        int idxRelax = EvadeRoundLogic.SelectSingleChaserSpawnIndex(relaxedCandidates, out bool metPref2, out bool metHard2);
+        Assert(idxRelax == 3 && !metPref2 && metHard2,
+            $"when none >= 35m, must relax to farthest >= 20m (index 3 at 31m), got idx={idxRelax}");
+
+        var tooCloseCandidates = new[]
+        {
+            new EvadeSpawnCandidate(0f, 0f, 0f, 6f),
+            new EvadeSpawnCandidate(12f, 0f, 0f, 14f),
+        };
+        int idxTooClose = EvadeRoundLogic.SelectSingleChaserSpawnIndex(tooCloseCandidates, out bool metPref3, out bool metHard3);
+        Assert(idxTooClose == 1 && !metPref3 && !metHard3,
+            "when all anchors < 20m, must flag metHardMinDistance=false so hard floor enforcement runs");
+
+        var clusteredPlayers = new[]
+        {
+            new EvadePlayerPosition(1, 0f, 0f, 0f),
+            new EvadePlayerPosition(2, 6f, 0f, 4f),
+            new EvadePlayerPosition(3, -5f, 0f, 3f),
+        };
+        EvadeRoundLogic.EnforceHardMinDistanceFromPlayers(
+            12f, 0f, 0f, clusteredPlayers, EvadeRoundLogic.HardChaserSpawnMinDistance,
+            out float safeX, out _, out float safeZ);
+        foreach (EvadePlayerPosition p in clusteredPlayers)
+        {
+            float d = (float)Math.Sqrt((safeX - p.X) * (safeX - p.X) + (safeZ - p.Z) * (safeZ - p.Z));
+            Assert(d >= EvadeRoundLogic.HardChaserSpawnMinDistance - 0.01f,
+                $"enforced spawn spot must never be within 20m of any player (got {d:F2}m from player {p.PlayerId})");
+        }
+
+        // 3. Staggered release (~0.3s) for ALL round bots (including extra/special-round bots) with small offsets
+        var sched = new EvadeChaserReleaseScheduler();
+        sched.Configure(7, EvadeRoundLogic.ChaserSpawnStaggerSeconds); // e.g. 5 normal + 2 ExtraBots
+        Assert(sched.Advance(1.0f, chasersReleased: false) == 0 && sched.SpawnedCount == 0,
+            "zero chasers may spawn during the 30s head start");
+        Assert(sched.Advance(0.02f, chasersReleased: true) == 1 && sched.SpawnedCount == 1,
+            "chaser #0 must spawn immediately on release");
+        Assert(sched.Advance(0.20f, chasersReleased: true) == 0 && sched.SpawnedCount == 1,
+            "chaser #1 must wait until 0.3s stagger elapses");
+        Assert(sched.Advance(0.10f, chasersReleased: true) == 1 && sched.SpawnedCount == 2,
+            "chaser #1 must spawn at +0.3s");
+        Assert(sched.Advance(0.60f, chasersReleased: true) == 2 && sched.SpawnedCount == 4,
+            "chasers #2 and #3 must spawn across next 0.6s");
+        Assert(sched.Advance(2.0f, chasersReleased: true) == 3 && !sched.HasPending && sched.SpawnedCount == 7,
+            "all remaining chasers (including ExtraBots) must finish releasing cleanly");
+
+        EvadeRoundLogic.ComputeStaggerSpawnOffset(0, out float ox0, out float oz0);
+        Assert(ox0 == 0f && oz0 == 0f, "first chaser offset must sit at exact spawn spot");
+        for (int i = 1; i <= 8; i++)
+        {
+            EvadeRoundLogic.ComputeStaggerSpawnOffset(i, out float oxi, out float ozi);
+            float r = (float)Math.Sqrt(oxi * oxi + ozi * ozi);
+            Assert(r >= 1.0f && r <= 2.5f, $"stagger offset {i} must stay tightly grouped around the single spot (got r={r:F2}m)");
+        }
+
+        // 4. Marker visibility during entire head start & 2s fade-out after release + waypoint screen-edge clamp
+        Assert(Math.Abs(EvadeRoundLogic.ComputeSpawnMarkerAlpha(true, chasersReleased: false, 0f) - 1f) < 0.001f,
+            "spawn marker must stay at full visibility during the head start");
+        Assert(Math.Abs(EvadeRoundLogic.ComputeSpawnMarkerAlpha(true, chasersReleased: true, 1.0f) - 0.5f) < 0.01f,
+            "spawn marker must be halfway faded 1.0s after release");
+        Assert(EvadeRoundLogic.ComputeSpawnMarkerAlpha(true, chasersReleased: true, 2.0f) == 0f,
+            "spawn marker must finish fading out 2.0s after release");
+        Assert(EvadeRoundLogic.ComputeSpawnMarkerAlpha(false, false, 0f) == 0f,
+            "missing spawn spot must return alpha 0");
+
+        EvadeRoundLogic.ClampWaypointViewport(0.5f, 0.5f, 20f, 0.06f, 0.08f, out float cx1, out float cy1, out bool edge1);
+        Assert(!edge1 && Math.Abs(cx1 - 0.5f) < 0.001f && Math.Abs(cy1 - 0.5f) < 0.001f,
+            "on-screen waypoint must not clamp");
+        EvadeRoundLogic.ClampWaypointViewport(1.8f, 0.5f, 20f, 0.06f, 0.08f, out float cx2, out float cy2, out bool edge2);
+        Assert(edge2 && Math.Abs(cx2 - 0.94f) < 0.01f && Math.Abs(cy2 - 0.5f) < 0.01f,
+            $"off-screen right waypoint must clamp to right edge (got {cx2:F2},{cy2:F2})");
+        EvadeRoundLogic.ClampWaypointViewport(0.8f, 0.6f, -10f, 0.06f, 0.08f, out float cx3, out float cy3, out bool edge3);
+        Assert(edge3 && (cx3 <= 0.07f || cy3 <= 0.09f),
+            $"behind-camera waypoint must reflect and clamp to screen edge (got {cx3:F2},{cy3:F2})");
+
+        // 5. Source audit for EvadeMode & EvadeOverlayUI
+        string evadeModeSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Evade", "EvadeMode.cs"));
+        string overlaySrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Evade", "EvadeOverlayUI.cs"));
+        Assert(evadeModeSrc.Contains("EvadeRoundLogic.ChaserReleaseDelaySeconds")
+            && evadeModeSrc.Contains("NEXTBOTS RELEASE IN ")
+            && evadeModeSrc.Contains("SendChaserSpawnSpotToAll")
+            && evadeModeSrc.Contains("SendChaserSpawnSpotToClient")
+            && evadeModeSrc.Contains("NavMesh.CalculatePath"),
+            "EvadeMode must wire 30s head start, NavMesh path distance spawn selection, banner, and late-join sync");
+        Assert(overlaySrc.Contains("SetChaserSpawnWaypoint") && overlaySrc.Contains("NEXTBOTS \\u2022"),
+            "EvadeOverlayUI must render screen-clamped NEXTBOTS waypoint");
     }
 
     internal static void Assert(bool condition, string message)
