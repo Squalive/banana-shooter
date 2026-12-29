@@ -384,13 +384,15 @@ public static partial class EvadeMallSceneBuilder
                         float t = count == 1 ? 0.5f : (k + 0.5f) / count;
                         float cx = alongX ? Mathf.Lerp(b.MinX, b.MaxX, t) : b.CenterX;
                         float cz = alongX ? b.CenterZ : Mathf.Lerp(b.MinZ, b.MaxZ, t);
+                        float zoneIntensity = zone.Id == EvadeMallZoneId.BowlingAlley ? 16.5f : 10f;
+                        float zoneRange = zone.Id == EvadeMallZoneId.BowlingAlley ? 74f : 66f;
                         AddFixtureLight(
                             $"Light_Exp_{zone.Id}_F{f}_{k}",
                             lightsParent,
                             new Vector3(cx, lightYs[f] - 0.6f, cz),
                             tint,
-                            10f,
-                            66f,
+                            zoneIntensity,
+                            zoneRange,
                             palette.LightFixtureEmissive,
                             dynamicLights);
                     }
@@ -561,7 +563,7 @@ public static partial class EvadeMallSceneBuilder
             case EvadeMallZoneId.BotanicalPlaza:
                 return new Color(0.78f, 0.96f, 0.84f);
             case EvadeMallZoneId.BowlingAlley:
-                return new Color(0.62f, 0.78f, 1.0f);
+                return new Color(0.82f, 0.88f, 1.0f);
             case EvadeMallZoneId.NordicWarehouse:
             case EvadeMallZoneId.AutoCenter:
             case EvadeMallZoneId.SouthLoadingHub:

@@ -3035,7 +3035,7 @@ static class EvadeTests
             "EvadeMallCapture must release fallback NavMesh before reopen, enable URP post-processing, report per-shot luminance, warn without auto-turning cameras, report flood-fill components + partialEnd, and render green/red UInt32 per-floor NavMesh overlays");
 
         // 9. Content passes (procedural surfaces, composite prop kit, Atrium/Concourses + Retail + Leisure/Auto + Courts/Nature/Service)
-        Assert(EvadeMallLayout.LayoutVersion >= 13, $"LayoutVersion must be >= 13 after Pass 4 courts/nature/service/retail-fix pass, got {EvadeMallLayout.LayoutVersion}");
+        Assert(EvadeMallLayout.LayoutVersion >= 14, $"LayoutVersion must be >= 14 after final polish pass, got {EvadeMallLayout.LayoutVersion}");
         string[] contentFiles =
         {
             Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.SurfaceKit.cs"),

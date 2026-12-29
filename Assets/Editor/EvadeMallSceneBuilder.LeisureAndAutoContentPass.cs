@@ -13,6 +13,7 @@ public static partial class EvadeMallSceneBuilder
     private const string TexMoviePosterCPath = EvadeMallLayout.MaterialsFolderPath + "/Tex_MoviePosterC.png";
     private const string TexArcadeScreenPath = EvadeMallLayout.MaterialsFolderPath + "/Tex_ArcadeScreen.png";
     private const string TexBowlingScorePath = EvadeMallLayout.MaterialsFolderPath + "/Tex_BowlingScore.png";
+    private const string TexCinemaScreenPath = EvadeMallLayout.MaterialsFolderPath + "/Tex_CinemaProjectedFrame.png";
 
     public struct Pass3PlacementStats
     {
@@ -56,6 +57,7 @@ public static partial class EvadeMallSceneBuilder
         public Material PosterB;
         public Material PosterC;
         public Material ConcessionMenu;
+        public Material CinemaProjectedScreen;
 
         public Material ArcadeScreenGlow;
         public Material[] ArcadeBodyColors;
@@ -145,7 +147,11 @@ public static partial class EvadeMallSceneBuilder
         Texture2D posterCTex = GenerateOrLoadProceduralTexture(TexMoviePosterCPath, 256, BuildMoviePosterCPixels);
         Texture2D arcadeTex = GenerateOrLoadProceduralTexture(TexArcadeScreenPath, 256, BuildArcadeScreenPixels);
         Texture2D bowlingTex = GenerateOrLoadProceduralTexture(TexBowlingScorePath, 256, BuildBowlingScorePixels);
+        Texture2D cinemaScreenTex = GenerateOrLoadProceduralTexture(TexCinemaScreenPath, 256, BuildCinemaProjectedFramePixels);
         Texture2D menuTex = AssetDatabase.LoadAssetAtPath<Texture2D>(TexFoodMenuPath);
+
+        Material cinemaProjected = CreateOrLoadMaterial("P3_CinemaProjectedScreen", Color.white, 0.18f, 0f, new Color(0.86f, 0.84f, 0.80f));
+        AssignTextureToMaterial(cinemaProjected, cinemaScreenTex);
 
         Material posterA = CreateOrLoadMaterial("P3_MoviePosterA", Color.white, 0.25f, 0f, new Color(0.55f, 0.58f, 0.65f));
         AssignTextureToMaterial(posterA, posterATex);
@@ -177,6 +183,7 @@ public static partial class EvadeMallSceneBuilder
             PosterB = posterB,
             PosterC = posterC,
             ConcessionMenu = concessionMenu,
+            CinemaProjectedScreen = cinemaProjected,
 
             ArcadeScreenGlow = arcadeScreen,
             ArcadeBodyColors = new[]
@@ -274,10 +281,12 @@ public static partial class EvadeMallSceneBuilder
             EvadeMallRect th = EvadeMallLayout.CinemaTheaters[t];
             float cz = th.CenterZ;
 
-            // Pleated velvet stage curtains + dark screen bezel framing the glowing screen on X=95.3
+            // Pleated velvet stage curtains + dark screen bezel + projected widescreen movie image on X=95.14
             float halfScreenZ = (th.SizeZ - 4.5f) * 0.5f;
             CreateVisualBox($"P3_CinemaValance_T{t + 1}", propsParent, new Vector3(95.0f, 12.55f, cz), new Vector3(0.55f, 0.70f, th.SizeZ - 2.6f), m.VelvetCurtain);
             CreateVisualBox($"P3_CinemaProscenium_T{t + 1}", propsParent, new Vector3(94.6f, 0.32f, cz), new Vector3(1.2f, 0.64f, th.SizeZ - 4.2f), palette.DarkTrim);
+            CreateVisualBox($"P3_CinemaScreenFrame_T{t + 1}", propsParent, new Vector3(95.16f, 9.65f, cz), new Vector3(0.18f, 5.75f, th.SizeZ - 4.1f), palette.DarkTrim);
+            CreateVisualBox($"P3_CinemaScreenImage_T{t + 1}", propsParent, new Vector3(95.08f, 9.65f, cz), new Vector3(0.08f, 5.35f, th.SizeZ - 4.5f), m.CinemaProjectedScreen);
             for (int side = -1; side <= 1; side += 2)
             {
                 float curtZ = cz + side * (halfScreenZ + 0.75f);
@@ -286,6 +295,20 @@ public static partial class EvadeMallSceneBuilder
                     float pz = curtZ + side * (pleat * 0.36f - 0.36f);
                     CreateVisualBox($"P3_CinemaCurtain_T{t + 1}_{(side > 0 ? "N" : "S")}_{pleat}", propsParent, new Vector3(95.02f, 6.8f, pz), new Vector3(0.42f, 11.4f, 0.28f), m.VelvetCurtain);
                 }
+
+                // Side-wall acoustic pilasters, brass dado trim rail & warm emissive sconces (zero extra real-time lights)
+                float wallZ = (side > 0 ? th.MaxZ : th.MinZ) - side * 0.38f;
+                for (int pil = 0; pil < 5; pil++)
+                {
+                    float px = 57.5f + pil * 8.2f;
+                    float slopeY = Mathf.Lerp(7.0f, 0.0f, Mathf.Clamp01((px - 52f) / (86f - 52f)));
+                    float pilH = 13.4f - slopeY;
+                    CreateVisualBox($"P3_CinemaPilaster_T{t + 1}_{(side > 0 ? "N" : "S")}_{pil}", propsParent, new Vector3(px, slopeY + pilH * 0.5f, wallZ), new Vector3(0.48f, pilH, 0.24f), m.VelvetCurtain);
+                    CreateVisualBox($"P3_CinemaSconceBack_T{t + 1}_{(side > 0 ? "N" : "S")}_{pil}", propsParent, new Vector3(px, slopeY + 3.25f, wallZ - side * 0.14f), new Vector3(0.30f, 0.68f, 0.12f), m.BrassTrim);
+                    CreateVisualBox($"P3_CinemaSconceGlow_T{t + 1}_{(side > 0 ? "N" : "S")}_{pil}", propsParent, new Vector3(px, slopeY + 3.35f, wallZ - side * 0.20f), new Vector3(0.20f, 0.42f, 0.10f), palette.EmergencyAmberEmissive);
+                }
+
+                CreateVisualBox($"P3_CinemaDadoRail_T{t + 1}_{(side > 0 ? "N" : "S")}", propsParent, new Vector3(74.0f, 8.2f, wallZ), new Vector3(38.0f, 0.24f, 0.16f), m.BrassTrim);
             }
 
             // 8 stepped rows along the 11.63-deg ramp slope (x = 55.6 .. 82.2)
@@ -519,14 +542,15 @@ public static partial class EvadeMallSceneBuilder
         PlaceArcadeWallRowAlongZ(geomParent, propsParent, "WestWallN", -38.0f, -22.5f, -94.85f, 90f, ref cabSeed, m, palette, ref stats);
         PlaceArcadeWallRowAlongZ(geomParent, propsParent, "WestWallS", -68.5f, -54.0f, -94.85f, 90f, ref cabSeed, m, palette, ref stats);
 
-        // C. Additional Mid-Floor Double-Sided Arcade Banks in Open Bays (~4.5m chase lanes, clear of ramps & camera (-49,-33))
+        // C. Mid-Floor Double-Sided Arcade Banks with Overhead Neon Arch Headers (sub-areas around the play tower, >= 4.2m chase loops!)
         EvadeMallRect[] extraBanks =
         {
             new EvadeMallRect(-77.5f, -71.5f, -25.0f, -22.6f),
             new EvadeMallRect(-58.5f, -52.5f, -25.0f, -22.6f),
             new EvadeMallRect(-81.5f, -75.5f, -57.2f, -54.8f),
-            new EvadeMallRect(-54.5f, -48.5f, -57.2f, -54.8f),
-            new EvadeMallRect(-81.5f, -75.5f, -37.2f, -34.8f),
+            new EvadeMallRect(-54.5f, -47.5f, -57.2f, -54.8f),
+            new EvadeMallRect(-82.5f, -75.5f, -38.0f, -35.6f),
+            new EvadeMallRect(-54.5f, -47.5f, -38.0f, -35.6f),
         };
         for (int eb = 0; eb < extraBanks.Length; eb++)
         {
@@ -552,15 +576,88 @@ public static partial class EvadeMallSceneBuilder
                     stats.ArcadeUprightCabinets++;
                 }
             }
+
+            // Overhead neon arch gantry header framing the cabinet bank as a distinct arcade sub-aisle
+            Material archMat = m.ArcadeMarqueeColors[eb % m.ArcadeMarqueeColors.Length];
+            CreateVisualBox($"P3_ArcExtraArchPostL_{eb}", propsParent, new Vector3(bank.MinX + 0.14f, 1.55f, bank.CenterZ), new Vector3(0.18f, 3.1f, 0.22f), palette.DarkTrim);
+            CreateVisualBox($"P3_ArcExtraArchPostR_{eb}", propsParent, new Vector3(bank.MaxX - 0.14f, 1.55f, bank.CenterZ), new Vector3(0.18f, 3.1f, 0.22f), palette.DarkTrim);
+            CreateVisualBox($"P3_ArcExtraArchBeam_{eb}", propsParent, new Vector3(bank.CenterX, 3.02f, bank.CenterZ), new Vector3(bank.SizeX, 0.34f, 0.32f), archMat);
         }
 
-        // D. Specialty Arcade Machines: Glass Claw Cranes, Air Hockey Tables & Twin Racing Cockpits
+        // C2. Four North-South Inner Arcade Alley Banks (creating glowing sub-aisles >= 4.4m wide along East & West floors!)
+        EvadeMallRect[] extraBanksZ =
+        {
+            new EvadeMallRect(-41.5f, -39.1f, -39.5f, -33.5f),
+            new EvadeMallRect(-41.5f, -39.1f, -59.5f, -53.5f),
+            new EvadeMallRect(-88.9f, -86.5f, -39.5f, -33.5f),
+            new EvadeMallRect(-88.9f, -86.5f, -59.5f, -53.5f),
+        };
+        for (int eb = 0; eb < extraBanksZ.Length; eb++)
+        {
+            EvadeMallRect bank = extraBanksZ[eb];
+            if (!IsPass3SpotClear(bank.CenterX, bank.CenterZ, 0, 2.2f, 2.5f))
+            {
+                continue;
+            }
+
+            CreateInvisibleNavBlocker($"P3_ArcExtraZCol_{eb}", geomParent, new Vector3(bank.CenterX, 1.05f, bank.CenterZ), new Vector3(bank.SizeX, 2.1f, bank.SizeZ));
+            CreateInvisibleBlocker($"P3_ArcExtraZClip_{eb}", geomParent, new Vector3(bank.CenterX, 4.25f, bank.CenterZ), new Vector3(bank.SizeX, 4.3f, bank.SizeZ));
+
+            int cabsPerSide = Mathf.Max(4, Mathf.FloorToInt(bank.SizeZ / 0.96f));
+            float stepZ = bank.SizeZ / cabsPerSide;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float cx = bank.CenterX + side * (bank.SizeX * 0.25f);
+                float facingYaw = side > 0 ? 90f : -90f;
+                for (int c = 0; c < cabsPerSide; c++)
+                {
+                    float cz = bank.MinZ + (c + 0.5f) * stepZ;
+                    BuildUprightArcadeCabinet(propsParent, $"P3_ArcExtraZ_{eb}_{side}_{c}", new Vector3(cx, 0f, cz), facingYaw, cabSeed++, m, palette);
+                    stats.ArcadeUprightCabinets++;
+                }
+            }
+
+            Material archMat = m.ArcadeMarqueeColors[(eb + 2) % m.ArcadeMarqueeColors.Length];
+            CreateVisualBox($"P3_ArcExtraZBeam_{eb}", propsParent, new Vector3(bank.CenterX, 2.75f, bank.CenterZ), new Vector3(0.32f, 0.30f, bank.SizeZ), archMat);
+        }
+
+        // C3. Two Ticket & Prize Redemption Counters (NE Plaza & SE Plaza, snug 1:1 colliders!)
+        Vector3[] prizeCenters =
+        {
+            new Vector3(-53.5f, 0f, -30.5f),
+            new Vector3(-53.5f, 0f, -62.5f),
+        };
+        for (int pk = 0; pk < prizeCenters.Length; pk++)
+        {
+            Vector3 pp = prizeCenters[pk];
+            if (!IsPass3SpotClear(pp.x, pp.z, 0, 2.2f, 2.6f))
+            {
+                continue;
+            }
+
+            string tag = $"P3_ArcPrize_{pk}";
+            CreateInvisibleNavBlocker(tag + "_Col", geomParent, pp + new Vector3(0f, 0.90f, 0f), new Vector3(4.8f, 1.80f, 2.1f));
+            CreateVisualBox(tag + "_Base", propsParent, pp + new Vector3(0f, 0.52f, 0f), new Vector3(4.7f, 1.04f, 2.0f), m.ArcadeBodyColors[pk % m.ArcadeBodyColors.Length]);
+            CreateVisualBox(tag + "_Top", propsParent, pp + new Vector3(0f, 1.08f, 0f), new Vector3(4.85f, 0.10f, 2.12f), palette.BrushedSteel);
+            CreateVisualBox(tag + "_Glass", propsParent, pp + new Vector3(0f, 1.48f, 0f), new Vector3(4.55f, 0.72f, 1.75f), palette.RailingGlass);
+            CreateVisualBox(tag + "_PostL", propsParent, pp + new Vector3(-2.15f, 1.65f, 0f), new Vector3(0.16f, 3.30f, 0.16f), palette.DarkTrim);
+            CreateVisualBox(tag + "_PostR", propsParent, pp + new Vector3(2.15f, 1.65f, 0f), new Vector3(0.16f, 3.30f, 0.16f), palette.DarkTrim);
+            CreateVisualBox(tag + "_Canopy", propsParent, pp + new Vector3(0f, 3.18f, 0f), new Vector3(4.95f, 0.42f, 2.20f), pk == 0 ? palette.PlayDeckCyan : palette.PlayDeckMagenta);
+            for (int pr = 0; pr < 6; pr++)
+            {
+                float px = pp.x - 1.75f + pr * 0.70f;
+                CreateVisualFoliagePuff($"{tag}_Plush_{pr}", propsParent, new Vector3(px, 1.32f, pp.z), new Vector3(0.42f, 0.38f, 0.42f), m.BallPitColors[(pk + pr) % m.BallPitColors.Length]);
+            }
+
+            stats.ArcadeSpecialtyMachines++;
+        }
+
+        // D. Specialty Arcade Machines: Glass Claw Cranes & Air Hockey Tables (placed clear of new banks & Shot 08!)
         Vector3[] clawPositions =
         {
-            new Vector3(-54.0f, 0f, -36.0f),
             new Vector3(-76.0f, 0f, -66.5f),
-            new Vector3(-54.0f, 0f, -66.5f),
-            new Vector3(-42.5f, 0f, -37.5f),
+            new Vector3(-53.5f, 0f, -68.2f),
+            new Vector3(-76.0f, 0f, -30.5f),
         };
         for (int i = 0; i < clawPositions.Length; i++)
         {
@@ -589,13 +686,13 @@ public static partial class EvadeMallSceneBuilder
             }
         }
 
-        // Air-Hockey Tables + Twin Racing Cockpits
+        // Air-Hockey Tables tucked into open bay pockets (clear of inner banks)
         Vector3[] airHockeyPos =
         {
-            new Vector3(-86.5f, 0f, -37.0f),
-            new Vector3(-86.5f, 0f, -55.0f),
-            new Vector3(-42.5f, 0f, -55.5f),
+            new Vector3(-76.0f, 0f, -19.8f),
+            new Vector3(-54.0f, 0f, -19.8f),
             new Vector3(-65.0f, 0f, -20.5f),
+            new Vector3(-65.0f, 0f, -68.0f),
         };
         for (int i = 0; i < airHockeyPos.Length; i++)
         {
@@ -871,16 +968,16 @@ public static partial class EvadeMallSceneBuilder
                     }
                     else if (kind == 1)
                     {
-                        // Freestanding A-frame rope climbing net + foam crash mat
-                        CreateInvisibleNavBlocker(cName + "_Col", geomParent, new Vector3(gx, fy + 0.95f, gz), new Vector3(2.8f, 1.9f, 1.6f));
-                        CreateVisualBox(cName + "_Mat", propsParent, new Vector3(gx, fy + 0.08f, gz), new Vector3(3.4f, 0.16f, 2.4f), m.FoamPastels[(iz + f) % m.FoamPastels.Length]);
+                        // Freestanding A-frame rope climbing net + foam crash mat (snug 1:1 collider)
+                        CreateInvisibleNavBlocker(cName + "_Col", geomParent, new Vector3(gx, fy + 0.96f, gz), new Vector3(2.65f, 1.92f, 0.50f));
+                        CreateVisualBox(cName + "_Mat", propsParent, new Vector3(gx, fy + 0.08f, gz), new Vector3(3.2f, 0.16f, 2.2f), m.FoamPastels[(iz + f) % m.FoamPastels.Length]);
                         BuildClimbingNetPanel(propsParent, cName + "_Net", new Vector3(gx, fy + 1.05f, gz), 2.5f, 1.85f, 0f, (f % 2 == 0) ? m.RopeNetOrange : m.RopeNetTeal, m.SlideYellow, ref stats);
                         stats.KidsSoftPlayClusters++;
                     }
                     else if (kind == 2)
                     {
-                        // Stepped soft-play foam pyramid + vinyl rollers
-                        CreateInvisibleNavBlocker(cName + "_Col", geomParent, new Vector3(gx, fy + 0.60f, gz), new Vector3(3.4f, 1.20f, 2.2f));
+                        // Stepped soft-play foam pyramid + vinyl rollers (snug 1:1 collider)
+                        CreateInvisibleNavBlocker(cName + "_Col", geomParent, new Vector3(gx, fy + 0.62f, gz), new Vector3(2.95f, 1.24f, 1.82f));
                         CreateVisualBox(cName + "_Step1", propsParent, new Vector3(gx - 0.9f, fy + 0.24f, gz), new Vector3(1.1f, 0.48f, 1.8f), m.FoamPastels[0]);
                         CreateVisualBox(cName + "_Step2", propsParent, new Vector3(gx, fy + 0.48f, gz), new Vector3(1.1f, 0.96f, 1.8f), m.FoamPastels[2]);
                         CreateVisualBox(cName + "_Step3", propsParent, new Vector3(gx + 0.9f, fy + 0.34f, gz), new Vector3(1.1f, 0.68f, 1.8f), m.FoamPastels[3]);
@@ -889,8 +986,8 @@ public static partial class EvadeMallSceneBuilder
                     }
                     else
                     {
-                        // Parent seating bench + colorful cubby shoe rack + mushroom stools
-                        CreateInvisibleNavBlocker(cName + "_Col", geomParent, new Vector3(gx, fy + 0.48f, gz), new Vector3(3.2f, 0.96f, 1.4f));
+                        // Parent seating bench + mushroom stools (snug 1:1 collider covering bench + stools)
+                        CreateInvisibleNavBlocker(cName + "_Col", geomParent, new Vector3(gx, fy + 0.32f, gz + 0.32f), new Vector3(2.82f, 0.64f, 1.48f));
                         CreateVisualBox(cName + "_Bench", propsParent, new Vector3(gx, fy + 0.24f, gz), new Vector3(2.8f, 0.48f, 0.78f), m.SlideSky);
                         CreateVisualBox(cName + "_Cush", propsParent, new Vector3(gx, fy + 0.52f, gz), new Vector3(2.72f, 0.14f, 0.74f), m.FoamPastels[2]);
                         CreateVisualCylinder(cName + "_StoolA", propsParent, new Vector3(gx - 1.0f, fy + 0.22f, gz + 0.85f), new Vector3(0.46f, 0.22f, 0.46f), m.SlideCoral);
@@ -899,6 +996,73 @@ public static partial class EvadeMallSceneBuilder
                     }
                 }
             }
+
+            // G. Dedicated visible soft-play sub-clusters across the former KidsPlayBalconyBlocks footprints (-147,-41 & -147,-139)
+            //    Each visible foam castle/arch has its own snug 1:1 collider (replacing the removed 10x1.1x6 ghost blockers!)
+            Vector3[] balconySoftSpots =
+            {
+                new Vector3(-144.2f, fy, -41.0f),
+                new Vector3(-144.2f, fy, -139.0f),
+                new Vector3(-156.5f, fy, -48.0f),
+                new Vector3(-156.5f, fy, -132.0f),
+            };
+            for (int bs = 0; bs < balconySoftSpots.Length; bs++)
+            {
+                Vector3 bp = balconySoftSpots[bs];
+                if (!IsPass3SpotClear(bp.x, bp.z, f, 2.2f, 2.6f))
+                {
+                    continue;
+                }
+
+                string bTag = $"P3_KidsBalcCastle_F{f}_{bs}";
+                CreateInvisibleNavBlocker(bTag + "_Col", geomParent, bp + new Vector3(0f, 0.68f, 0f), new Vector3(3.6f, 1.36f, 2.4f));
+                CreateVisualBox(bTag + "_BaseMat", propsParent, bp + new Vector3(0f, 0.14f, 0f), new Vector3(3.6f, 0.28f, 2.4f), m.FoamPastels[(bs + f) % m.FoamPastels.Length]);
+                CreateVisualBox(bTag + "_BlockL", propsParent, bp + new Vector3(-1.15f, 0.68f, 0f), new Vector3(1.1f, 1.08f, 2.1f), m.SlideYellow);
+                CreateVisualBox(bTag + "_BlockR", propsParent, bp + new Vector3(1.15f, 0.56f, 0f), new Vector3(1.1f, 0.84f, 2.1f), m.SlideCoral);
+                CreateVisualBox(bTag + "_Bridge", propsParent, bp + new Vector3(0f, 1.16f, 0f), new Vector3(2.8f, 0.24f, 1.4f), m.SlideSky);
+                CreateVisualRotatedCylinder(bTag + "_Roll", propsParent, bp + new Vector3(0f, 0.56f, 0f), new Vector3(0.54f, 0.96f, 0.54f), Quaternion.Euler(90f, 0f, 0f), m.SlideLime);
+                stats.KidsSoftPlayClusters++;
+            }
+        }
+
+        // H. Ground-Floor Soft-Play Clusters Framing the Central Play Tower (fills empty foreground/sides in Shot 18!)
+        Vector3[] towerSideClusters =
+        {
+            new Vector3(-145.5f, 0f, -79.5f),
+            new Vector3(-145.5f, 0f, -100.5f),
+            new Vector3(-182.5f, 0f, -79.5f),
+            new Vector3(-182.5f, 0f, -100.5f),
+            new Vector3(-135.5f, 0f, -83.5f),
+            new Vector3(-135.5f, 0f, -96.5f),
+        };
+        for (int tc = 0; tc < towerSideClusters.Length; tc++)
+        {
+            Vector3 tp = towerSideClusters[tc];
+            if (!IsPass3SpotClear(tp.x, tp.z, 0, 2.2f, 2.8f))
+            {
+                continue;
+            }
+
+            string tTag = $"P3_KidsTowerSoft_{tc}";
+            if (tc % 2 == 0)
+            {
+                // Stepped foam climbing wedge & arch
+                CreateInvisibleNavBlocker(tTag + "_Col", geomParent, tp + new Vector3(0f, 0.62f, 0f), new Vector3(3.2f, 1.24f, 2.0f));
+                CreateVisualBox(tTag + "_Pad", propsParent, tp + new Vector3(0f, 0.14f, 0f), new Vector3(3.2f, 0.28f, 2.0f), m.FoamPastels[tc % m.FoamPastels.Length]);
+                CreateVisualBox(tTag + "_PillarA", propsParent, tp + new Vector3(-1.05f, 0.62f, 0f), new Vector3(0.92f, 0.96f, 1.75f), m.SlideYellow);
+                CreateVisualBox(tTag + "_PillarB", propsParent, tp + new Vector3(1.05f, 0.52f, 0f), new Vector3(0.92f, 0.76f, 1.75f), m.SlideCoral);
+                CreateVisualBox(tTag + "_ArchTop", propsParent, tp + new Vector3(0f, 1.10f, 0f), new Vector3(2.90f, 0.24f, 1.45f), m.SlideSky);
+            }
+            else
+            {
+                // Soft caterpillar tunnel + foam balance cubes
+                CreateInvisibleNavBlocker(tTag + "_Col", geomParent, tp + new Vector3(0f, 0.68f, 0f), new Vector3(3.2f, 1.36f, 1.55f));
+                BuildSegmentedCrawlTube(propsParent, tTag + "_Tube", tp + new Vector3(-1.45f, 0.70f, 0f), tp + new Vector3(1.45f, 0.70f, 0f), 1.32f, m.SlideLime, m.SlideYellow, ref stats);
+                CreateVisualBox(tTag + "_CradleL", propsParent, tp + new Vector3(-1.0f, 0.22f, 0f), new Vector3(0.45f, 0.44f, 1.50f), m.SlideCoral);
+                CreateVisualBox(tTag + "_CradleR", propsParent, tp + new Vector3(1.0f, 0.22f, 0f), new Vector3(0.45f, 0.44f, 1.50f), m.SlideCoral);
+            }
+
+            stats.KidsSoftPlayClusters++;
         }
     }
 
@@ -1256,6 +1420,81 @@ public static partial class EvadeMallSceneBuilder
                 CreateVisualBox($"P3_PoolFelt_F{f}_{pt}", propsParent, pp + new Vector3(0f, 0.90f, 0f), new Vector3(2.38f, 0.04f, 1.24f), m.BilliardFeltGreen);
                 stats.BowlingBallRacksAndLounge++;
             }
+
+            // E. Retro Bowler Snack Bar & Neon Diner Lounge along North wall between Z=-104 doors (-92 and -36),
+            //    Shoe-Rental Canopy Upgrade, Trophy Case & Low Lounge Half-Wall Dividers (all >= 4.5m chase loops!)
+            Vector3 snackPos = new Vector3(-64.0f, fy, -108.0f);
+            if (IsPass3SpotClear(snackPos.x, snackPos.z, f, 2.6f, 2.8f))
+            {
+                string sTag = $"P3_BowlSnackBar_F{f}";
+                CreateInvisibleNavBlocker(sTag + "_Col", geomParent, snackPos + new Vector3(0f, 0.58f, -0.35f), new Vector3(13.6f, 1.16f, 2.45f));
+                CreateVisualBox(sTag + "_Body", propsParent, snackPos + new Vector3(0f, 0.55f, 0f), new Vector3(13.5f, 1.10f, 1.55f), m.BowlingBoothBurgundy);
+                CreateVisualBox(sTag + "_Top", propsParent, snackPos + new Vector3(0f, 1.14f, 0f), new Vector3(13.7f, 0.10f, 1.72f), m.BowlingMaple);
+                CreateVisualBox(sTag + "_NeonTrim", propsParent, snackPos + new Vector3(0f, 0.92f, -0.80f), new Vector3(13.4f, 0.12f, 0.08f), f % 2 == 0 ? m.BowlingFasciaCyan : m.BowlingFasciaCoral);
+                // Soda fountain + popcorn warmer + nacho case on snack bar
+                CreateVisualBox(sTag + "_Soda", propsParent, snackPos + new Vector3(-3.8f, 1.62f, 0.15f), new Vector3(1.15f, 0.94f, 0.78f), palette.BrushedSteel);
+                CreateVisualBox(sTag + "_Popcorn", propsParent, snackPos + new Vector3(0.0f, 1.66f, 0.15f), new Vector3(1.10f, 1.02f, 0.84f), palette.RailingGlass);
+                CreateVisualFoliagePuff(sTag + "_PopFill", propsParent, snackPos + new Vector3(0.0f, 1.44f, 0.15f), new Vector3(0.75f, 0.48f, 0.60f), m.PopcornGold);
+                CreateVisualBox(sTag + "_Nacho", propsParent, snackPos + new Vector3(3.8f, 1.54f, 0.15f), new Vector3(1.30f, 0.78f, 0.78f), palette.RailingGlass);
+                // 7 chrome-and-burgundy diner bar stools tucked along front edge of snack counter
+                for (int st = 0; st < 7; st++)
+                {
+                    float stx = snackPos.x - 5.4f + st * 1.8f;
+                    CreateVisualCylinder($"{sTag}_StoolPost_{st}", propsParent, new Vector3(stx, fy + 0.34f, snackPos.z - 1.25f), new Vector3(0.10f, 0.34f, 0.10f), palette.BrushedSteel);
+                    CreateVisualCylinder($"{sTag}_StoolTop_{st}", propsParent, new Vector3(stx, fy + 0.72f, snackPos.z - 1.25f), new Vector3(0.46f, 0.08f, 0.46f), m.BowlingBoothBurgundy);
+                }
+
+                AddSuspendedDoubleSidedSign(propsParent, signParent, $"{sTag}_Sign", "STRIKE SNACK BAR", new Vector3(snackPos.x, fy + 3.95f, snackPos.z - 0.5f), fy + 7.0f, 0f, 8.2f, 1.05f, m.BowlingFasciaCoral, palette.SignBackingDark, palette.DarkTrim, signFont);
+                stats.BowlingBallRacksAndLounge++;
+            }
+
+            // Shoe-Rental Canopy & Counter Display Upgrade over existing Bowling_ShoeCounter_F* (-114..-102, Z=-113)
+            CreateVisualBox($"P3_BowlShoePostL_F{f}", propsParent, new Vector3(-113.4f, fy + 2.4f, -113.0f), new Vector3(0.18f, 2.5f, 0.18f), palette.BrushedSteel);
+            CreateVisualBox($"P3_BowlShoePostR_F{f}", propsParent, new Vector3(-102.6f, fy + 2.4f, -113.0f), new Vector3(0.18f, 2.5f, 0.18f), palette.BrushedSteel);
+            CreateVisualBox($"P3_BowlShoeCanopy_F{f}", propsParent, new Vector3(-108.0f, fy + 3.68f, -113.0f), new Vector3(11.6f, 0.42f, 2.4f), m.BowlingFasciaCyan);
+            for (int sb = 0; sb < 5; sb++)
+            {
+                CreateVisualFoliagePuff($"P3_BowlProBall_F{f}_{sb}", propsParent, new Vector3(-111.5f + sb * 1.75f, fy + 1.38f, -113.0f), new Vector3(0.32f, 0.32f, 0.32f), m.BallPitColors[(sb + f) % m.BallPitColors.Length]);
+            }
+
+            // Low Neon Lounge Half-Wall Dividers separating bowler approaches from snack concourse (with >= 4.5m openings)
+            Vector3[] dividerSpots =
+            {
+                new Vector3(-105.0f, fy, -123.5f),
+                new Vector3(-39.0f, fy, -121.0f),
+            };
+            for (int dv = 0; dv < dividerSpots.Length; dv++)
+            {
+                Vector3 dp = dividerSpots[dv];
+                if (!IsPass3SpotClear(dp.x, dp.z, f, 2.4f, 2.8f))
+                {
+                    continue;
+                }
+
+                string dTag = $"P3_BowlDivider_F{f}_{dv}";
+                CreateInvisibleNavBlocker(dTag + "_Col", geomParent, dp + new Vector3(0f, 0.56f, 0f), new Vector3(9.4f, 1.12f, 0.52f));
+                CreateVisualBox(dTag + "_Wall", propsParent, dp + new Vector3(0f, 0.52f, 0f), new Vector3(9.3f, 1.04f, 0.46f), m.BowlingBoothBurgundy);
+                CreateVisualBox(dTag + "_Cap", propsParent, dp + new Vector3(0f, 1.08f, 0f), new Vector3(9.45f, 0.10f, 0.54f), m.BowlingMaple);
+                CreateVisualBox(dTag + "_Neon", propsParent, dp + new Vector3(0f, 0.84f, -0.25f), new Vector3(9.1f, 0.10f, 0.06f), m.BowlingFasciaCyan);
+                stats.BowlingBallRacksAndLounge++;
+            }
+
+            // Extra center-approach bowler seating pods clear of ramps (skip ramp X-span [-83..-59] on F0/F1 and [-51..-27] on F1/F2)
+            float[] extraApproachXs = { -100f, -89f, -40f, -33f };
+            for (int ea = 0; ea < extraApproachXs.Length; ea++)
+            {
+                float sx = extraApproachXs[ea];
+                if (f >= 1 && sx > -52f && sx < -27f)
+                {
+                    continue;
+                }
+
+                if (IsPass3SpotClear(sx, -131.0f, f, 2.3f, 3.2f))
+                {
+                    BuildBowlerSeatingGroup(geomParent, propsParent, $"P3_BowlExtraSeat_F{f}_{ea}", new Vector3(sx, fy, -131.0f), 0f, m, palette);
+                    stats.BowlingSeatingGroups++;
+                }
+            }
         }
     }
 
@@ -1319,27 +1558,74 @@ public static partial class EvadeMallSceneBuilder
         BuildUpgradedGarageCarArray(propsParent, EvadeMallLayout.GarageParkedCarsDeck2A, EvadeMallLayout.UpperFloorY, "D2A_Base", 90f, ref colorIdx, m, palette, ref stats);
         BuildUpgradedGarageCarArray(propsParent, EvadeMallLayout.GarageParkedCarsDeck2B, EvadeMallLayout.GarageTopDeckY, "D2B_Base", -90f, ref colorIdx, m, palette, ref stats);
 
-        // B. Populate additional stalls (~40-45% total stall occupancy across all 4 decks, leaving empty stalls between cars
-        //    and keeping the >= 7m central drive aisles, spiral ramps, Food Court portal Z=-46, spawns & camera 09 wide open!)
-        float[] d1aExtraZs = { -68.4f, -62.0f, -38.8f, -26.0f, -22.8f };
-        float[] d1bExtraZs = { -68.4f, -65.2f, -52.4f, -30.0f, -23.6f };
-        float[] d2aExtraZs = { -70.0f, -58.8f, -52.4f, -36.4f, -26.8f };
-        float[] d2bExtraZs = { -68.4f, -62.0f, -40.4f, -36.4f, -23.6f };
+        // B. Populate dense marked outer parking rows (~75% occupancy) aligned cleanly inside 3.2m stalls
+        //    (lines at -70.7 + k*3.2 => stall centers at -69.1, -65.9, -62.7, -59.5, -56.3, -53.1, -39.5, -36.3, -33.1, -29.9, -26.7, -23.5)
+        float[] d1aExtraZs = { -69.1f, -65.9f, -62.7f, -59.5f, -39.5f, -36.3f, -29.1f, -25.9f, -22.7f };
+        float[] d1bExtraZs = { -69.1f, -65.9f, -62.7f, -52.7f, -49.5f, -39.5f, -32.3f, -29.1f, -22.7f };
+        float[] d2aExtraZs = { -69.1f, -62.7f, -59.5f, -56.3f, -52.7f, -39.5f, -36.3f, -29.1f, -25.9f };
+        float[] d2bExtraZs = { -69.1f, -65.9f, -62.7f, -56.3f, -39.5f, -36.3f, -32.3f, -25.9f, -22.7f };
 
         PlaceExtraGarageStallCars(geomParent, propsParent, "D1A", 38.7f, EvadeMallLayout.GroundFloorY, 6.2f, 90f, d1aExtraZs, ref colorIdx, m, palette, ref stats);
         PlaceExtraGarageStallCars(geomParent, propsParent, "D1B", 92.0f, EvadeMallLayout.MidSubLevelY, 6.2f, -90f, d1bExtraZs, ref colorIdx, m, palette, ref stats);
         PlaceExtraGarageStallCars(geomParent, propsParent, "D2A", 38.7f, EvadeMallLayout.UpperFloorY, 8.8f, 90f, d2aExtraZs, ref colorIdx, m, palette, ref stats);
         PlaceExtraGarageStallCars(geomParent, propsParent, "D2B", 92.0f, EvadeMallLayout.GarageTopDeckY, 5.5f, -90f, d2bExtraZs, ref colorIdx, m, palette, ref stats);
 
-        // C. Garage Infrastructure: Flush Speed Bumps, Pay-on-Foot Kiosks, Safety Cones & Corner Bollards
+        // B2. Second Parallel Inner Parking Row + Low Concrete Bay Divider Walls + Hazard Columns
+        //     (X=53.8 on West decks 1A/2A, X=76.2 on East decks 1B/2B — keeps central drive aisle X:41.2..51.2 = 10.0m wide & ramp mouths >= 5m clear!)
+        float[] innerBayCarZs = { -65.9f, -54.0f, -50.8f, -41.2f, -38.0f, -26.8f };
+        PlaceExtraGarageStallCars(geomParent, propsParent, "D1A_In", 53.8f, EvadeMallLayout.GroundFloorY, 6.2f, -90f, innerBayCarZs, ref colorIdx, m, palette, ref stats);
+        PlaceExtraGarageStallCars(geomParent, propsParent, "D1B_In", 76.2f, EvadeMallLayout.MidSubLevelY, 6.2f, 90f, innerBayCarZs, ref colorIdx, m, palette, ref stats);
+        PlaceExtraGarageStallCars(geomParent, propsParent, "D2A_In", 53.8f, EvadeMallLayout.UpperFloorY, 8.8f, -90f, innerBayCarZs, ref colorIdx, m, palette, ref stats);
+        PlaceExtraGarageStallCars(geomParent, propsParent, "D2B_In", 76.2f, EvadeMallLayout.GarageTopDeckY, 5.5f, 90f, innerBayCarZs, ref colorIdx, m, palette, ref stats);
+
+        // C. Garage Infrastructure: Inner Stall Markings, Low Concrete Bay Divider Walls, Bay Columns, Speed Bumps, Kiosks & Cones
         float[] deckYs = { EvadeMallLayout.GroundFloorY, EvadeMallLayout.MidSubLevelY, EvadeMallLayout.UpperFloorY, EvadeMallLayout.GarageTopDeckY };
         float[] aisleXs = { 46.5f, 83.5f, 46.5f, 83.5f };
         float[] bumpZs = { -35f, -57f };
+        float[] dividerBayZs = { -39.6f, -52.4f };
 
         for (int d = 0; d < deckYs.Length; d++)
         {
             float dy = deckYs[d];
             float ax = aisleXs[d];
+            bool westDeck = (d % 2 == 0);
+            float innerX = westDeck ? 53.8f : 76.2f;
+            float divX = westDeck ? 56.65f : 73.35f;
+            float colX = westDeck ? 51.2f : 78.8f;
+
+            // Painted white stall lines & yellow wheel stops for the inner parking bays
+            for (int ib = 0; ib < innerBayCarZs.Length; ib++)
+            {
+                float iz = innerBayCarZs[ib];
+                CreateVisualBox($"P3_GarInLineA_{d}_{ib}", propsParent, new Vector3(innerX, dy + 0.02f, iz - 1.55f), new Vector3(5.0f, 0.015f, 0.14f), palette.WhiteLinePaint);
+                CreateVisualBox($"P3_GarInLineB_{d}_{ib}", propsParent, new Vector3(innerX, dy + 0.02f, iz + 1.55f), new Vector3(5.0f, 0.015f, 0.14f), palette.WhiteLinePaint);
+                CreateVisualBox($"P3_GarInStop_{d}_{ib}", propsParent, new Vector3(westDeck ? 55.9f : 74.1f, dy + 0.08f, iz), new Vector3(0.22f, 0.14f, 2.0f), palette.GarageYellowStripe);
+            }
+
+            // Low concrete bay divider walls framing the inner car bays (snug 1:1 colliders, clear of ramp throats!)
+            for (int dv = 0; dv < dividerBayZs.Length; dv++)
+            {
+                float dz = dividerBayZs[dv];
+                string wTag = $"P3_GarDivWall_{d}_{dv}";
+                CreateInvisibleNavBlocker(wTag + "_Col", geomParent, new Vector3(divX, dy + 0.52f, dz), new Vector3(0.46f, 1.04f, 7.2f));
+                CreateVisualBox(wTag + "_Body", propsParent, new Vector3(divX, dy + 0.48f, dz), new Vector3(0.42f, 0.96f, 7.15f), palette.PillarConcrete);
+                CreateVisualBox(wTag + "_Cap", propsParent, new Vector3(divX, dy + 1.00f, dz), new Vector3(0.48f, 0.08f, 7.20f), palette.GarageYellowStripe);
+                stats.ParkingGarageInfrastructure++;
+            }
+
+            // Intermediate hazard-striped concrete columns framing the inner parking bays
+            float[] bayColZs = { -35.6f, -56.4f };
+            float deckH = (d == 2) ? 8.8f : ((d == 3) ? 5.8f : 6.4f);
+            for (int bc = 0; bc < bayColZs.Length; bc++)
+            {
+                float bz = bayColZs[bc];
+                string cTag = $"P3_GarBayCol_{d}_{bc}";
+                CreateInvisibleNavBlocker(cTag + "_Col", geomParent, new Vector3(colX, dy + deckH * 0.5f, bz), new Vector3(0.76f, deckH, 0.76f));
+                CreateVisualBox(cTag + "_Shaft", propsParent, new Vector3(colX, dy + deckH * 0.5f, bz), new Vector3(0.74f, deckH, 0.74f), palette.PillarConcrete);
+                CreateVisualBox(cTag + "_RedBand", propsParent, new Vector3(colX, dy + 0.55f, bz), new Vector3(0.80f, 0.92f, 0.80f), palette.VendorRedTrim);
+                CreateVisualBox(cTag + "_YelBand", propsParent, new Vector3(colX, dy + 1.18f, bz), new Vector3(0.82f, 0.34f, 0.82f), palette.GarageYellowStripe);
+                stats.ParkingGarageInfrastructure++;
+            }
 
             // Flush visual yellow/dark speed bumps across drive aisles (zero snag!)
             for (int b = 0; b < bumpZs.Length; b++)
@@ -1506,11 +1792,11 @@ public static partial class EvadeMallSceneBuilder
                     stats.AutoCenterToolChests++;
                 }
 
-                // Blue 55-gallon oil drum + red air compressor beside West side of bay
+                // Blue 55-gallon oil drum + red oil drum on spill pallet beside West side of bay (snug 1:1 collider!)
                 float equipX = 134.2f;
                 if (IsPass3SpotClear(equipX, bay.CenterZ, f, 2.0f, 2.2f))
                 {
-                    CreateInvisibleNavBlocker($"P3_AutoEquipCol_F{f}_{i}", geomParent, new Vector3(equipX, fy + 0.65f, bay.CenterZ), new Vector3(1.5f, 1.3f, 2.2f));
+                    CreateInvisibleNavBlocker($"P3_AutoEquipCol_F{f}_{i}", geomParent, new Vector3(equipX, fy + 0.50f, bay.CenterZ), new Vector3(1.12f, 1.00f, 1.88f));
                     CreateVisualCylinder($"P3_OilDrumA_F{f}_{i}", propsParent, new Vector3(equipX, fy + 0.48f, bay.CenterZ - 0.48f), new Vector3(0.62f, 0.48f, 0.62f), m.OilDrumBlue);
                     CreateVisualCylinder($"P3_OilDrumB_F{f}_{i}", propsParent, new Vector3(equipX, fy + 0.48f, bay.CenterZ + 0.48f), new Vector3(0.62f, 0.48f, 0.62f), m.ToolChestRed);
                     CreateVisualBox($"P3_OilPallet_F{f}_{i}", propsParent, new Vector3(equipX, fy + 0.06f, bay.CenterZ), new Vector3(1.10f, 0.12f, 1.85f), palette.GarageYellowStripe);
@@ -1518,13 +1804,114 @@ public static partial class EvadeMallSceneBuilder
                 }
             }
 
-            // B. Replace the 2 solid AutoCenterTireIslands per floor with Open Vertical Steel Tire Racks stacked with tires!
+            // A2. Second Parallel Row of 3 Red Two-Post Hydraulic Lift Bays along X=162.5 (Z=-76, -96, -112)
+            //     Creates an 8.5m central service-bay alley + 5.5m East tire-shop alley (clear of spawn 164,-126 & North door!)
+            float[] eastLiftZs = { -76.0f, -96.0f, -112.0f };
+            for (int el = 0; el < eastLiftZs.Length; el++)
+            {
+                float ez = eastLiftZs[el];
+                const float ex = 162.5f;
+                if (!IsPass3SpotClear(ex, ez, f, 2.8f, 3.0f))
+                {
+                    continue;
+                }
+
+                string eTag = $"P3_AutoLiftEast_F{f}_{el}";
+                bool raised = ((el + f) % 2 == 1);
+                float liftY = raised ? 0.42f : 0.0f;
+
+                // Epoxy bay floor pad + yellow stripes
+                CreateVisualBox(eTag + "_Pad", propsParent, new Vector3(ex, fy + 0.02f, ez), new Vector3(8.6f, 0.03f, 4.8f), palette.ServiceFloor);
+                CreateVisualBox(eTag + "_StripeN", propsParent, new Vector3(ex, fy + 0.03f, ez + 2.35f), new Vector3(8.4f, 0.03f, 0.22f), palette.GarageYellowStripe);
+                CreateVisualBox(eTag + "_StripeS", propsParent, new Vector3(ex, fy + 0.03f, ez - 2.35f), new Vector3(8.4f, 0.03f, 0.22f), palette.GarageYellowStripe);
+
+                // Two-post red hydraulic lift uprights + overhead crossbar + swing arms
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    CreateVisualBox($"{eTag}_Post_{side}", propsParent, new Vector3(ex, fy + 2.3f, ez + side * 1.85f), new Vector3(0.45f, 4.6f, 0.45f), m.ToolChestRed);
+                    CreateVisualBox($"{eTag}_ArmF_{side}", propsParent, new Vector3(ex - 1.15f, fy + liftY + 0.16f, ez + side * 1.15f), new Vector3(0.24f, 0.14f, 1.35f), m.ToolChestRed);
+                    CreateVisualBox($"{eTag}_ArmR_{side}", propsParent, new Vector3(ex + 1.15f, fy + liftY + 0.16f, ez + side * 1.15f), new Vector3(0.24f, 0.14f, 1.35f), m.ToolChestRed);
+                }
+
+                CreateVisualBox(eTag + "_Crossbar", propsParent, new Vector3(ex, fy + 4.55f, ez), new Vector3(0.38f, 0.32f, 4.1f), m.ToolChestRed);
+
+                // Snug car collider matching exact 4.85m x 2.10m car body
+                CreateInvisibleNavBlocker(eTag + "_Col", geomParent, new Vector3(ex, fy + 0.82f, ez), new Vector3(4.90f, 1.64f, 2.12f));
+                BuildLowPolyCarVisuals(
+                    propsParent,
+                    eTag + "_Car",
+                    new Vector3(ex, fy + liftY, ez),
+                    yawDegrees: -90f,
+                    length: 4.85f,
+                    width: 2.10f,
+                    isSuv: (el + f) % 3 == 1,
+                    paintMat: m.CarPaintColors[carColor % m.CarPaintColors.Length],
+                    m: m,
+                    palette: palette);
+                carColor++;
+                stats.AutoCenterLiftCars++;
+            }
+
+            // A3. Low Yellow-Striped Service-Bay Divider Half-Walls + Mechanic Workbenches between West Lift Bays
+            float[] bayDivZs = { -86.0f, -106.0f, -126.0f };
+            for (int bd = 0; bd < bayDivZs.Length; bd++)
+            {
+                Vector3 bp = new Vector3(146.0f, fy, bayDivZs[bd]);
+                if (!IsPass3SpotClear(bp.x, bp.z, f, 2.2f, 2.6f))
+                {
+                    continue;
+                }
+
+                string dTag = $"P3_AutoBayDiv_F{f}_{bd}";
+                CreateInvisibleNavBlocker(dTag + "_Col", geomParent, bp + new Vector3(0f, 0.56f, 0f), new Vector3(4.8f, 1.12f, 0.96f));
+                CreateVisualBox(dTag + "_Wall", propsParent, bp + new Vector3(0f, 0.52f, 0f), new Vector3(4.75f, 1.04f, 0.88f), m.RackSteelBlue);
+                CreateVisualBox(dTag + "_Top", propsParent, bp + new Vector3(0f, 1.08f, 0f), new Vector3(4.85f, 0.10f, 0.96f), m.BowlingMaple);
+                CreateVisualBox(dTag + "_Stripe", propsParent, bp + new Vector3(0f, 0.14f, 0f), new Vector3(4.80f, 0.18f, 0.92f), palette.GarageYellowStripe);
+                CreateVisualBox(dTag + "_Vise", propsParent, bp + new Vector3(-1.8f, 1.24f, 0f), new Vector3(0.34f, 0.24f, 0.36f), m.ToolChestRed);
+                CreateVisualBox(dTag + "_Chest", propsParent, bp + new Vector3(1.5f, 1.38f, 0f), new Vector3(1.15f, 0.50f, 0.58f), m.ToolChestRed);
+                stats.AutoCenterShopEquipment++;
+            }
+
+            // A4. Service-Floor Parts & Diagnostics Counter Sub-Area (X=172.5, Z=-97, facing main service bay!)
+            Vector3 partsCounterPos = new Vector3(172.5f, fy, -97.0f);
+            if (IsPass3SpotClear(partsCounterPos.x, partsCounterPos.z, f, 2.2f, 2.6f))
+            {
+                string pcTag = $"P3_AutoPartsCounter_F{f}";
+                CreateInvisibleNavBlocker(pcTag + "_Col", geomParent, partsCounterPos + new Vector3(0f, 0.60f, 0f), new Vector3(1.95f, 1.20f, 7.2f));
+                CreateVisualBox(pcTag + "_Body", propsParent, partsCounterPos + new Vector3(0f, 0.54f, 0f), new Vector3(1.85f, 1.08f, 7.1f), m.RackSteelBlue);
+                CreateVisualBox(pcTag + "_Top", propsParent, partsCounterPos + new Vector3(0f, 1.12f, 0f), new Vector3(2.00f, 0.10f, 7.25f), palette.BrushedSteel);
+                CreateVisualBox(pcTag + "_Stripe", propsParent, partsCounterPos + new Vector3(-0.94f, 0.86f, 0f), new Vector3(0.08f, 0.16f, 7.0f), palette.GarageYellowStripe);
+                CreateVisualBox(pcTag + "_PostN", propsParent, partsCounterPos + new Vector3(0f, 2.35f, 3.25f), new Vector3(0.16f, 2.4f, 0.16f), m.ToolChestRed);
+                CreateVisualBox(pcTag + "_PostS", propsParent, partsCounterPos + new Vector3(0f, 2.35f, -3.25f), new Vector3(0.16f, 2.4f, 0.16f), m.ToolChestRed);
+                CreateVisualBox(pcTag + "_Canopy", propsParent, partsCounterPos + new Vector3(0f, 3.55f, 0f), new Vector3(1.65f, 0.44f, 7.25f), m.ToolChestRed);
+                // Countertop diagnostic monitors & oil-jug stacks
+                CreateVisualBox(pcTag + "_MonA", propsParent, partsCounterPos + new Vector3(0f, 1.42f, -1.6f), new Vector3(0.16f, 0.48f, 0.64f), palette.DarkTrim);
+                CreateVisualBox(pcTag + "_ScrA", propsParent, partsCounterPos + new Vector3(-0.10f, 1.42f, -1.6f), new Vector3(0.04f, 0.38f, 0.54f), palette.PlayDeckCyan);
+                CreateVisualBox(pcTag + "_MonB", propsParent, partsCounterPos + new Vector3(0f, 1.42f, 1.6f), new Vector3(0.16f, 0.48f, 0.64f), palette.DarkTrim);
+                CreateVisualBox(pcTag + "_ScrB", propsParent, partsCounterPos + new Vector3(-0.10f, 1.42f, 1.6f), new Vector3(0.04f, 0.38f, 0.54f), palette.PlayDeckCyan);
+                CreateVisualBox(pcTag + "_OilBox", propsParent, partsCounterPos + new Vector3(0f, 1.42f, 0f), new Vector3(0.75f, 0.50f, 1.25f), m.OilDrumBlue);
+                stats.AutoCenterShopEquipment++;
+            }
+
+            // A5. Overhead Industrial Steel Ceiling Trusses spanning the service floor (breaks up flat grey ceiling in Shot 24!)
+            float[] trussZs = { -76f, -96f, -116f, -136f };
+            for (int tr = 0; tr < trussZs.Length; tr++)
+            {
+                CreateVisualBox($"P3_AutoCeilingTruss_F{f}_{tr}", propsParent, new Vector3(156.0f, fy + 6.42f, trussZs[tr]), new Vector3(48.0f, 0.38f, 0.34f), palette.DarkTrim);
+            }
+
+            // B. Replace the 2 AutoCenterTireIslands per floor with Open Vertical Steel Tire Racks — ONE SNUG COLLIDER PER RACK!
+            //    Pushed slightly outward (MinX+0.65 / MaxX-0.65) so the 3.74m gap between twin racks is cleanly walkable!
             for (int i = 0; i < EvadeMallLayout.AutoCenterTireIslands.Length; i++)
             {
                 EvadeMallRect ti = EvadeMallLayout.AutoCenterTireIslands[i];
-                // Twin parallel open tire racks inside each island footprint (collider already exists!)
-                BuildOpenTireRackVisuals(propsParent, $"P3_TireIslandRackW_F{f}_{i}", new Vector3(ti.MinX + 1.15f, fy, ti.CenterZ), ti.SizeZ - 0.4f, alongZ: true, m, ref stats);
-                BuildOpenTireRackVisuals(propsParent, $"P3_TireIslandRackE_F{f}_{i}", new Vector3(ti.MaxX - 1.15f, fy, ti.CenterZ), ti.SizeZ - 0.4f, alongZ: true, m, ref stats);
+                float rackLen = ti.SizeZ - 0.4f;
+                Vector3 posW = new Vector3(ti.MinX + 0.65f, fy, ti.CenterZ);
+                Vector3 posE = new Vector3(ti.MaxX - 0.65f, fy, ti.CenterZ);
+                CreateInvisibleNavBlocker($"P3_TireIslandRackW_F{f}_{i}_Col", geomParent, posW + new Vector3(0f, 1.18f, 0f), new Vector3(0.96f, 2.36f, rackLen + 0.08f));
+                BuildOpenTireRackVisuals(propsParent, $"P3_TireIslandRackW_F{f}_{i}", posW, rackLen, alongZ: true, m, ref stats);
+                CreateInvisibleNavBlocker($"P3_TireIslandRackE_F{f}_{i}_Col", geomParent, posE + new Vector3(0f, 1.18f, 0f), new Vector3(0.96f, 2.36f, rackLen + 0.08f));
+                BuildOpenTireRackVisuals(propsParent, $"P3_TireIslandRackE_F{f}_{i}", posE, rackLen, alongZ: true, m, ref stats);
             }
 
             // C. Additional Systematic Open Tire Racks + Mechanics' Workbenches + Tool Chests along walls & service bays
@@ -1534,6 +1921,8 @@ public static partial class EvadeMallSceneBuilder
                 new Vector3(198.2f, fy, -116f),
                 new Vector3(198.2f, fy, -136f),
                 new Vector3(198.2f, fy, -101f),
+                new Vector3(186.5f, fy, -118f),
+                new Vector3(186.5f, fy, -144f),
             };
             for (int r = 0; r < wallTireRacksAlongZ.Length; r++)
             {
@@ -1543,7 +1932,7 @@ public static partial class EvadeMallSceneBuilder
                     continue;
                 }
 
-                CreateInvisibleNavBlocker($"P3_WallTireColZ_F{f}_{r}", geomParent, rp + new Vector3(0f, 1.2f, 0f), new Vector3(1.1f, 2.4f, 6.4f));
+                CreateInvisibleNavBlocker($"P3_WallTireZ_F{f}_{r}_Col", geomParent, rp + new Vector3(0f, 1.18f, 0f), new Vector3(0.96f, 2.36f, 6.28f));
                 BuildOpenTireRackVisuals(propsParent, $"P3_WallTireZ_F{f}_{r}", rp, 6.2f, alongZ: true, m, ref stats);
             }
 
@@ -1566,16 +1955,16 @@ public static partial class EvadeMallSceneBuilder
                     continue;
                 }
 
-                CreateInvisibleNavBlocker($"P3_WallTireColX_F{f}_{r}", geomParent, rp + new Vector3(0f, 1.2f, 0f), new Vector3(6.4f, 2.4f, 1.1f));
+                CreateInvisibleNavBlocker($"P3_WallTireX_F{f}_{r}_Col", geomParent, rp + new Vector3(0f, 1.18f, 0f), new Vector3(6.28f, 2.36f, 0.96f));
                 BuildOpenTireRackVisuals(propsParent, $"P3_WallTireX_F{f}_{r}", rp, 6.2f, alongZ: false, m, ref stats);
             }
 
-            // D. Parked Customer / Service Cars in a Portion of Apron Stalls (wide >= 6m central drive spine X: 154..169 clear!)
+            // D. Parked Customer / Service Cars in Apron Stalls (placed clear of new East lift bay row at X=162.5!)
             Vector3[] apronCars =
             {
-                new Vector3(163.5f, fy, -106.0f),
-                new Vector3(163.5f, fy, -86.0f),
-                new Vector3(186.0f, fy, -118.0f),
+                new Vector3(162.5f, fy, -138.0f),
+                new Vector3(162.5f, fy, -66.5f),
+                new Vector3(192.5f, fy, -124.0f),
                 new Vector3(145.5f, fy, -144.5f),
             };
             float[] apronYaws = { 0f, 180f, -90f, 90f };
@@ -1725,7 +2114,9 @@ public static partial class EvadeMallSceneBuilder
         MallPalette palette)
     {
         Quaternion rot = Quaternion.Euler(0f, yawDegrees, 0f);
-        CreateInvisibleNavBlocker(name + "_Col", geomParent, floorPos + new Vector3(0f, 0.68f, 0f), new Vector3(1.35f, 1.36f, 0.75f));
+        bool alongZ = Mathf.Abs(Mathf.Sin(yawDegrees * Mathf.Deg2Rad)) > 0.5f;
+        Vector3 colSz = alongZ ? new Vector3(0.74f, 1.36f, 1.34f) : new Vector3(1.34f, 1.36f, 0.74f);
+        CreateInvisibleNavBlocker(name + "_Col", geomParent, floorPos + new Vector3(0f, 0.68f, 0f), colSz);
 
         // Red steel cabinet body + top chest + black rubber work mat
         CreateVisualRotatedBox(name + "_Lower", propsParent, floorPos + rot * new Vector3(0f, 0.50f, 0f), new Vector3(1.25f, 0.84f, 0.66f), rot, m.ToolChestRed);
@@ -1877,12 +2268,12 @@ public static partial class EvadeMallSceneBuilder
     // =========================================================================
     private static readonly Vector3[] Pass3CameraKeepouts =
     {
-        new Vector3(54.5f, 7.0f, 46.0f),   // 07 Cinema
-        new Vector3(-49f, 0.0f, -33f),     // 08 Arcade
-        new Vector3(46f, 0.0f, -30f),      // 09 Garage
-        new Vector3(-142f, 0.0f, -66f),    // 18 KidsPlay
-        new Vector3(-92f, 0.0f, -120f),    // 22 Bowling
-        new Vector3(164f, 0.0f, -126f),    // 24 AutoCenter
+        new Vector3(54.5f, 7.0f, 46.0f),     // 07 Cinema
+        new Vector3(-44.0f, 0.0f, -32.5f),   // 08 Arcade
+        new Vector3(48.8f, 0.0f, -29.5f),    // 09 Garage
+        new Vector3(-142.0f, 0.0f, -66.0f),  // 18 KidsPlay
+        new Vector3(-111.0f, 0.0f, -130.5f), // 22 Bowling
+        new Vector3(154.0f, 0.0f, -131.0f),  // 24 AutoCenter
     };
 
     private static bool IsPass3SpotClear(float x, float z, int floorIndex, float spawnMargin, float camMargin)
@@ -2187,6 +2578,92 @@ public static partial class EvadeMallSceneBuilder
                 {
                     // Bottom status ticker
                     col = new Color(0.12f, 0.24f, 0.48f);
+                }
+
+                pixels[y * size + x] = col;
+            }
+        }
+
+        return pixels;
+    }
+
+    private static Color32[] BuildCinemaProjectedFramePixels(int size)
+    {
+        // Widescreen retro-cinema projected sunset skyline frame with letterbox bars & soft projector vignette
+        Color32[] pixels = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            float v = y / (float)size;
+            for (int x = 0; x < size; x++)
+            {
+                float u = x / (float)size;
+                Color col;
+
+                // Subtle widescreen letterbox bars top & bottom
+                if (v < 0.09f || v > 0.91f)
+                {
+                    col = new Color(0.05f, 0.05f, 0.07f);
+                }
+                else
+                {
+                    float skyT = Mathf.Clamp01((v - 0.34f) / 0.57f);
+                    // Sunset gradient: deep violet-indigo zenith -> warm coral-amber horizon
+                    col = Color.Lerp(new Color(0.96f, 0.54f, 0.30f), new Color(0.14f, 0.16f, 0.38f), skyT);
+
+                    // Glowing sunset disc near center-horizon
+                    float sdx = (u - 0.50f) * 1.45f;
+                    float sdy = v - 0.44f;
+                    float sr = Mathf.Sqrt(sdx * sdx + sdy * sdy);
+                    if (sr < 0.19f)
+                    {
+                        float sunGlow = Mathf.Clamp01(1f - sr / 0.19f);
+                        col = Color.Lerp(col, new Color(1.00f, 0.92f, 0.62f), 0.72f + 0.28f * sunGlow);
+                    }
+                    else if (sr < 0.34f)
+                    {
+                        float halo = Mathf.Clamp01(1f - (sr - 0.19f) / 0.15f);
+                        col = Color.Lerp(col, new Color(1.00f, 0.70f, 0.40f), halo * 0.45f);
+                    }
+
+                    // Distant mountain ridge silhouette
+                    float mtnH = 0.33f + 0.09f * Mathf.Sin(u * 9.5f) + 0.05f * Mathf.Cos(u * 21.0f);
+                    if (v < mtnH && v >= 0.26f)
+                    {
+                        col = new Color(0.16f, 0.12f, 0.26f);
+                    }
+
+                    // Retro skyline buildings + lit windows along the horizon
+                    int bldIdx = Mathf.FloorToInt(u * 18f);
+                    float bldH = 0.28f + 0.14f * Hash2D(bldIdx, 3, 919);
+                    float bu = (u * 18f) % 1f;
+                    if (v < bldH && v >= 0.24f && bu > 0.10f && bu < 0.90f)
+                    {
+                        col = new Color(0.08f, 0.08f, 0.15f);
+                        int wx = Mathf.FloorToInt(bu * 6f);
+                        int wy = Mathf.FloorToInt(v * 40f);
+                        if (Hash2D(bldIdx * 7 + wx, wy, 409) > 0.72f)
+                        {
+                            col = new Color(0.98f, 0.86f, 0.48f);
+                        }
+                    }
+
+                    // Reflective twilight water foreground with shimmering sun path
+                    if (v < 0.26f)
+                    {
+                        float wt = Mathf.Clamp01((v - 0.09f) / 0.17f);
+                        col = Color.Lerp(new Color(0.07f, 0.09f, 0.20f), new Color(0.28f, 0.20f, 0.34f), wt);
+                        float reflWidth = 0.04f + 0.12f * wt;
+                        if (Mathf.Abs(u - 0.50f) < reflWidth && ((y / 3) % 2 == 0))
+                        {
+                            col = Color.Lerp(col, new Color(1.00f, 0.78f, 0.42f), 0.70f);
+                        }
+                    }
+
+                    // Soft film-projector corner vignette
+                    float vdx = (u - 0.5f) * 1.4f;
+                    float vdy = (v - 0.5f) * 1.4f;
+                    float vig = Mathf.Clamp01(1f - (vdx * vdx + vdy * vdy) * 0.45f);
+                    col = new Color(col.r * vig, col.g * vig, col.b * vig, 1f);
                 }
 
                 pixels[y * size + x] = col;

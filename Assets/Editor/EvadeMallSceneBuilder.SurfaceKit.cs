@@ -391,7 +391,8 @@ public static partial class EvadeMallSceneBuilder
                 || mainTex.name.IndexOf("FoodMenu", StringComparison.OrdinalIgnoreCase) >= 0
                 || mainTex.name.IndexOf("MoviePoster", StringComparison.OrdinalIgnoreCase) >= 0
                 || mainTex.name.IndexOf("ArcadeScreen", StringComparison.OrdinalIgnoreCase) >= 0
-                || mainTex.name.IndexOf("BowlingScore", StringComparison.OrdinalIgnoreCase) >= 0)
+                || mainTex.name.IndexOf("BowlingScore", StringComparison.OrdinalIgnoreCase) >= 0
+                || mainTex.name.IndexOf("CinemaProjected", StringComparison.OrdinalIgnoreCase) >= 0)
             {
                 continue;
             }

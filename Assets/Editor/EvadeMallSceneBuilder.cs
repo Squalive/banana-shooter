@@ -1104,10 +1104,11 @@ public static partial class EvadeMallSceneBuilder
             CreateVisualBox($"GarageBeam_{d}", props.transform, new Vector3(dx, ceilingUnderY, -46f), new Vector3(0.65f, 0.42f, 58f), palette.PillarConcrete);
             CreateVisualBox($"GarageFluorStrip_{d}", props.transform, new Vector3(dx, ceilingUnderY - 0.24f, -46f), new Vector3(0.24f, 0.08f, 48f), palette.LightFixtureEmissive);
 
-            // Painted white parking stalls (~2.7m wide x 5.2m deep) & yellow concrete wheel stops along outer wall
+            // Painted white parking stalls (~3.2m wide x 5.2m deep) & yellow concrete wheel stops along outer wall
+            // Aligned so base parked cars (-32.3, -54.3) sit centered between lines rather than straddling a line
             float stallX = (d % 2 == 0) ? 38.8f : 92.0f;
             float stopX = (d % 2 == 0) ? 36.2f : 94.6f;
-            for (float sz = -70f; sz <= -22f; sz += 3.2f)
+            for (float sz = -70.7f; sz <= -21.5f; sz += 3.2f)
             {
                 if (Mathf.Abs(sz - (-46f)) < 5.5f)
                 {
@@ -1493,9 +1494,9 @@ public static partial class EvadeMallSceneBuilder
         AddFixtureLight("Light_CinemaLobby_GF_S", lightsParent, new Vector3(46f, 5.4f, 30f), new Color(1.0f, 0.80f, 0.58f), 11f, 58f, palette.EmergencyAmberEmissive, dynamicLights);
         AddFixtureLight("Light_CinemaLobby_GF_N", lightsParent, new Vector3(46f, 5.4f, 60f), new Color(1.0f, 0.80f, 0.58f), 11f, 58f, palette.EmergencyAmberEmissive, dynamicLights);
         AddFixtureLight("Light_CinemaLobby_UF", lightsParent, new Vector3(46f, 12.6f, 46f), new Color(1.0f, 0.80f, 0.58f), 11f, 60f, palette.EmergencyAmberEmissive, dynamicLights);
-        AddPointLight("Light_CinemaScreen_T1", lightsParent, new Vector3(82f, 7.6f, 24.5f), new Color(0.72f, 0.84f, 1.0f), 12f, 56f, dynamicLights);
-        AddPointLight("Light_CinemaScreen_T2", lightsParent, new Vector3(82f, 7.6f, 46.0f), new Color(0.80f, 0.72f, 1.0f), 12f, 56f, dynamicLights);
-        AddPointLight("Light_CinemaScreen_T3", lightsParent, new Vector3(82f, 7.6f, 67.5f), new Color(0.68f, 0.90f, 0.98f), 12f, 56f, dynamicLights);
+        AddPointLight("Light_CinemaScreen_T1", lightsParent, new Vector3(80f, 7.8f, 24.5f), new Color(0.78f, 0.88f, 1.0f), 20f, 66f, dynamicLights);
+        AddPointLight("Light_CinemaScreen_T2", lightsParent, new Vector3(80f, 7.8f, 46.0f), new Color(0.86f, 0.80f, 1.0f), 20f, 66f, dynamicLights);
+        AddPointLight("Light_CinemaScreen_T3", lightsParent, new Vector3(80f, 7.8f, 67.5f), new Color(0.76f, 0.92f, 1.0f), 20f, 66f, dynamicLights);
 
         // Arcade & Kids Play Zone (readable violet/cyan fill on both levels)
         AddFixtureLight("Light_Arcade_0", lightsParent, new Vector3(-76f, 13.0f, -34f), new Color(0.84f, 0.70f, 1.0f), 12f, 62f, palette.GrapplePodEmissive, dynamicLights);

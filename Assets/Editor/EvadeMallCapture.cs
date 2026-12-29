@@ -446,9 +446,10 @@ public static class EvadeMallCapture
             new ShotSpec("06_Core_DepartmentStore", new Vector3(-65f, gEye, 27.5f), new Vector3(-56f, 2.2f, 56f)),
             // Inside Theater 2 rear entry looking down red stadium seating rows toward the glowing screen & EXIT sign
             new ShotSpec("07_Core_Cinema", new Vector3(54.5f, 8.2f, 46.0f), new Vector3(95.0f, 5.2f, 46.0f)),
-            // Open NE arcade floor clear of ArcadeBank_03, framing central multi-level play tower & flanking cabinets
-            new ShotSpec("08_Core_ArcadePlayZone", new Vector3(-49f, gEye, -33f), new Vector3(-65f, 3.2f, -46f)),
-            new ShotSpec("09_Core_ParkingGarage", new Vector3(46f, gEye, -30f), new Vector3(46f, 2.2f, -64f)),
+            // Mid-arcade aisle framing glowing cabinet banks, prize kiosk & central climbable play tower
+            new ShotSpec("08_Core_ArcadePlayZone", new Vector3(-44.0f, gEye, -32.5f), new Vector3(-63.0f, 2.4f, -43.5f)),
+            // Diagonal drive-aisle sweep framing dense outer & inner parked car rows, columns, low dividers & uncropped signage
+            new ShotSpec("09_Core_ParkingGarage", new Vector3(48.8f, gEye, -29.5f), new Vector3(43.0f, 2.0f, -55.0f)),
             new ShotSpec("10_Core_BackOfHouse", new Vector3(-102f, gEye, -18f), new Vector3(-102f, 2.2f, 34f)),
 
             // ---- 14 Expansion Zones (eye-level, hand-placed to frame storefronts, landmarks, and lanes) ----
@@ -470,10 +471,11 @@ public static class EvadeMallCapture
             new ShotSpec("20_Exp_NordicWarehouse", new Vector3(-164f, gEye, 84f), new Vector3(-164f, 2.8f, 134f)),
             // Clear diagonal across Botanical Plaza dry pond, mossy planters, iron columns & 3-story skylight
             new ShotSpec("21_Exp_BotanicalPlaza", new Vector3(36f, gEye, 112f), new Vector3(68f, 4.2f, 129f)),
-            // Diagonal sweep framing both West and newly filled Center bowling lanes, scoring screens & bowler seating
-            new ShotSpec("22_Exp_BowlingAlley", new Vector3(-92f, gEye, -120f), new Vector3(-64f, 2.2f, -143f)),
+            // Bowler approach promenade framing maple lanes, glowing pins, ball racks, scoring screens & seating without ramp obstruction
+            new ShotSpec("22_Exp_BowlingAlley", new Vector3(-111.0f, gEye, -130.5f), new Vector3(-62.0f, 2.2f, -141.5f)),
             new ShotSpec("23_Exp_SouthLoadingHub", new Vector3(64f, gEye, -114f), new Vector3(64f, 2.2f, -146f)),
-            new ShotSpec("24_Exp_AutoCenter", new Vector3(164f, gEye, -126f), new Vector3(146f, 2.2f, -100f)),
+            // Main service-bay aisle framing twin rows of red hydraulic lifts, cars, tool chests, workbenches, tire rows & parts counter
+            new ShotSpec("24_Exp_AutoCenter", new Vector3(154.0f, gEye, -131.0f), new Vector3(159.5f, 2.1f, -92.0f)),
 
             // ---- 6 Elevated Overview Shots of the 3-Story Courts & Atrium ----
             new ShotSpec("25_Overview_CentralAtrium", new Vector3(-22f, 12.2f, 18f), new Vector3(6f, 1.5f, -10f), false, OverviewFovDegrees),
