@@ -127,8 +127,13 @@ namespace Evade
             string sceneName,
             Func<Texture2D> textureFactory)
         {
-            if (nameToMap.ContainsKey(sceneName))
+            if (nameToMap.TryGetValue(sceneName, out Map.Map existing) && existing != null)
             {
+                if (existing.texture == null)
+                {
+                    existing.texture = textureFactory();
+                }
+
                 return;
             }
 
@@ -141,7 +146,7 @@ namespace Evade
             mallMap.name = sceneName;
             mallMap.external = Map.MapExternal.None;
             mallMap.texture = textureFactory();
-            mallMap.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            mallMap.hideFlags = HideFlags.HideAndDontSave;
 
             maps.Add(mallMap);
             nameToMap[sceneName] = mallMap;
@@ -221,7 +226,7 @@ namespace Evade
 
             tex.SetPixels(pixels);
             tex.Apply(false, true);
-            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            tex.hideFlags = HideFlags.HideAndDontSave;
             _cachedMegaMallPreview = tex;
             return _cachedMegaMallPreview;
         }
@@ -320,7 +325,7 @@ namespace Evade
 
             tex.SetPixels(pixels);
             tex.Apply(false, true);
-            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            tex.hideFlags = HideFlags.HideAndDontSave;
             _cachedMallPreview = tex;
             return _cachedMallPreview;
         }

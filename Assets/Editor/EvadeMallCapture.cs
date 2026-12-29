@@ -115,10 +115,7 @@ public static class EvadeMallCapture
 
             // 3. Configure temporary URP-compatible capture camera matching in-game post-processing
             camGo = CreateCaptureCamera(out Camera cam);
-
-            rt = new RenderTexture(ShotWidth, ShotHeight, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-            rt.Create();
-            readback = new Texture2D(ShotWidth, ShotHeight, TextureFormat.RGB24, false);
+            EnsureCaptureTargets(ref rt, ref readback);
             cam.targetTexture = rt;
 
             // Warmup render so URP shader variants, post-processing, RT state, and shadows initialize cleanly
@@ -255,6 +252,7 @@ public static class EvadeMallCapture
             int classicNavTris = GetActiveNavMeshTriangleCount();
 
             camGo = CreateCaptureCamera(out cam);
+            EnsureCaptureTargets(ref rt, ref readback);
             cam.targetTexture = rt;
             Physics.SyncTransforms();
 
@@ -349,6 +347,34 @@ public static class EvadeMallCapture
             }
 
             ShaderUtil.allowAsyncCompilation = previousAsyncShaders;
+        }
+    }
+
+    private static void EnsureCaptureTargets(ref RenderTexture rt, ref Texture2D readback)
+    {
+        if (rt == null)
+        {
+            rt = new RenderTexture(ShotWidth, ShotHeight, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            rt.hideFlags = HideFlags.HideAndDontSave;
+            rt.Create();
+        }
+        else
+        {
+            rt.hideFlags = HideFlags.HideAndDontSave;
+            if (!rt.IsCreated())
+            {
+                rt.Create();
+            }
+        }
+
+        if (readback == null)
+        {
+            readback = new Texture2D(ShotWidth, ShotHeight, TextureFormat.RGB24, false);
+            readback.hideFlags = HideFlags.HideAndDontSave;
+        }
+        else
+        {
+            readback.hideFlags = HideFlags.HideAndDontSave;
         }
     }
 
