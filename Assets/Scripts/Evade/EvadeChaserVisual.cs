@@ -41,6 +41,10 @@ namespace Evade
         private GameObject _debugPillRoot;
         private float _visibilityAlpha = 1f;
         private float _knockbackFlashTimer;
+        private bool _isReplaySuppressed;
+        private bool _audioIntentionallyStopped;
+
+        public bool IsReplaySuppressed => _isReplaySuppressed;
 
         public void Initialize(ushort chaserId, byte variantIndex, Vector3 initialPosition, float visibilityAlpha)
         {
@@ -150,9 +154,40 @@ namespace Evade
             ApplyEffectiveVisibility();
         }
 
+        /// <summary>
+        /// Suppresses visuals and mutes chaser AudioSources during killcam replay without
+        /// deactivating the GameObject (which would stop native-looping AudioSources permanently).
+        /// </summary>
+        public void SetReplaySuppressed(bool suppressed)
+        {
+            if (_isReplaySuppressed == suppressed)
+            {
+                return;
+            }
+
+            _isReplaySuppressed = suppressed;
+            ApplyEffectiveVisibility();
+            ApplyAudioSuppression();
+            UpdateDebugServerPill();
+        }
+
+        private void ApplyAudioSuppression()
+        {
+            if (_audioSource != null)
+            {
+                _audioSource.mute = _isReplaySuppressed;
+            }
+
+            if (_boostAudioSource != null)
+            {
+                _boostAudioSource.mute = _isReplaySuppressed;
+            }
+        }
+
         private void ApplyEffectiveVisibility()
         {
             float effectiveAlpha = _knockbackFlashTimer > 0f ? Mathf.Max(_visibilityAlpha, 0.85f) : _visibilityAlpha;
+            bool visible = !_isReplaySuppressed && effectiveAlpha > 0.01f;
             Color tint = _knockbackFlashTimer > 0f
                 ? new Color(1f, 0.55f, 0.45f, effectiveAlpha)
                 : new Color(1f, 1f, 1f, effectiveAlpha);
@@ -160,12 +195,12 @@ namespace Evade
             if (_spriteRenderer != null)
             {
                 _spriteRenderer.color = tint;
-                _spriteRenderer.enabled = effectiveAlpha > 0.01f;
+                _spriteRenderer.enabled = visible;
             }
 
             if (_flickerLight != null)
             {
-                _flickerLight.enabled = effectiveAlpha > 0.01f;
+                _flickerLight.enabled = visible;
             }
         }
 
@@ -195,25 +230,39 @@ namespace Evade
                 _flickerLight.intensity = Mathf.Max(0.25f, baseIntensity * pulse);
             }
 
-            if (!_useNativeAudioLoop && _audioSource != null && !_audioSource.isPlaying)
+            if (!_audioIntentionallyStopped && _audioSource != null)
             {
-                if (_audioClips != null && _audioClips.Length > 1)
+                if (_useNativeAudioLoop)
                 {
-                    // Multi-variant audio (e.g. 08_hunter__01..07): immediately chain another random clip
-                    // (never repeating the same clip twice in a row) so the nextbot keeps making constant noise.
-                    AudioClip nextClip = PickNextAudioClip();
-                    if (nextClip != null)
-                    {
-                        PlaySyncedAudioClip(nextClip);
-                    }
-                }
-                else if (_audioSource.clip != null)
-                {
-                    _shortClipReplayTimer -= Time.deltaTime;
-                    if (_shortClipReplayTimer <= 0f)
+                    // Safety net: if a native-loop chaser's sources ever stopped while active with a clip,
+                    // restart both in phase sync.
+                    bool mainStopped = _audioSource.clip != null && !_audioSource.isPlaying;
+                    bool boostStopped = _boostAudioSource != null && _boostAudioSource.clip != null && !_boostAudioSource.isPlaying;
+                    if (mainStopped || boostStopped)
                     {
                         PlaySyncedAudioClip(_audioSource.clip);
-                        _shortClipReplayTimer = EvadeAssetPairing.GetShortClipRepeatGap(CurrentState == EvadeChaserState.Chase);
+                    }
+                }
+                else if (!_audioSource.isPlaying)
+                {
+                    if (_audioClips != null && _audioClips.Length > 1)
+                    {
+                        // Multi-variant audio (e.g. 08_hunter__01..07): immediately chain another random clip
+                        // (never repeating the same clip twice in a row) so the nextbot keeps making constant noise.
+                        AudioClip nextClip = PickNextAudioClip();
+                        if (nextClip != null)
+                        {
+                            PlaySyncedAudioClip(nextClip);
+                        }
+                    }
+                    else if (_audioSource.clip != null)
+                    {
+                        _shortClipReplayTimer -= Time.deltaTime;
+                        if (_shortClipReplayTimer <= 0f)
+                        {
+                            PlaySyncedAudioClip(_audioSource.clip);
+                            _shortClipReplayTimer = EvadeAssetPairing.GetShortClipRepeatGap(CurrentState == EvadeChaserState.Chase);
+                        }
                     }
                 }
             }
@@ -245,6 +294,7 @@ namespace Evade
 
         private void OnDestroy()
         {
+            _audioIntentionallyStopped = true;
             if (_audioSource != null)
             {
                 _audioSource.Stop();
@@ -272,7 +322,7 @@ namespace Evade
 
         private void UpdateDebugServerPill()
         {
-            if (!DrawServerHitboxPill)
+            if (!DrawServerHitboxPill || _isReplaySuppressed)
             {
                 if (_debugPillRoot != null && _debugPillRoot.activeSelf)
                 {
@@ -447,6 +497,7 @@ namespace Evade
             _audioSource = CreateConfiguredChaserAudioSource(initialClip, rolloffCurve, volume: 1.0f, spread: 90f);
             // Stacked phase-aligned 3D boost source punches cleanly above Unity's 1.0 single-source cap while still obeying SFX volume.
             _boostAudioSource = CreateConfiguredChaserAudioSource(initialClip, rolloffCurve, volume: 0.85f, spread: 110f);
+            ApplyAudioSuppression();
 
             if (initialClip != null)
             {

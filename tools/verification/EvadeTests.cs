@@ -2327,6 +2327,22 @@ static class EvadeTests
             "EvadeKillcamPlayer must reuse base killcam look & feel and killer label");
         Assert(consoleSrc.Contains("evade_killcam") && modeSrc.Contains("EvadeKillcamPlayer") && modeSrc.Contains("EnterSpectateNowAfterKillcam"),
             "console toggle evade_killcam and EvadeMode killcam lifecycle hooks must be wired");
+
+        // 9. Audio preservation regression check: killcam must suppress live chasers via mute/renderer toggle,
+        // never deactivate their GameObjects (which permanently stops native-looping AudioSources on revive).
+        string visualSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Evade", "EvadeChaserVisual.cs"));
+        Assert(!playerSrc.Contains("visual.gameObject.SetActive(")
+            && playerSrc.Contains("SetReplaySuppressed(true)")
+            && playerSrc.Contains("SetReplaySuppressed(false)"),
+            "EvadeKillcamPlayer must use SetReplaySuppressed instead of deactivating live chaser GameObjects");
+        Assert(visualSrc.Contains("public void SetReplaySuppressed(")
+            && visualSrc.Contains("_audioSource.mute = _isReplaySuppressed")
+            && visualSrc.Contains("_boostAudioSource.mute = _isReplaySuppressed")
+            && visualSrc.Contains("!_isReplaySuppressed && effectiveAlpha > 0.01f")
+            && visualSrc.Contains("!DrawServerHitboxPill || _isReplaySuppressed")
+            && visualSrc.Contains("if (_useNativeAudioLoop)")
+            && visualSrc.Contains("PlaySyncedAudioClip(_audioSource.clip)"),
+            "EvadeChaserVisual must mute/hide via SetReplaySuppressed and include native-loop synced restart safety net");
     }
 
     internal static void Assert(bool condition, string message)

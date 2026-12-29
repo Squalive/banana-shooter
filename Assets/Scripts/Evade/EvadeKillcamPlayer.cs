@@ -225,6 +225,19 @@ namespace Evade
             HandleToggleHotkey();
 #endif
 
+            if (!Controller.Enabled && Controller.IsPlaying)
+            {
+                bool wasFinal = Controller.IsFinalDownReplay;
+                Controller.CancelImmediately();
+                EndReplayVisuals();
+                if (wasFinal)
+                {
+                    OnSpectateRequestedAfterReplay?.Invoke();
+                }
+
+                return;
+            }
+
             Controller.Tick(
                 deltaTime,
                 isStillDowned,
@@ -382,7 +395,8 @@ namespace Evade
             _killerTexture = EvadeAssetLibrary.GetChaserTexture(variantIndex, out string rawAssetName);
             _killerDisplayName = EvadeKillcamMath.FormatNextbotDisplayName(rawAssetName, variantIndex);
 
-            // Hide live chasers during the historical replay so the victim never sees duplicate bots.
+            // Suppress live chaser visuals & mute their AudioSources without deactivating their GameObjects
+            // (deactivating would stop native-looping AudioSources permanently after revive).
             _hiddenLiveChasers.Clear();
             if (liveChasers != null)
             {
@@ -390,9 +404,9 @@ namespace Evade
                 while (enumerator.MoveNext())
                 {
                     EvadeChaserVisual visual = enumerator.Current.Value;
-                    if (visual != null && visual.gameObject.activeSelf)
+                    if (visual != null)
                     {
-                        visual.gameObject.SetActive(false);
+                        visual.SetReplaySuppressed(true);
                         _hiddenLiveChasers.Add(visual);
                     }
                 }
@@ -458,6 +472,11 @@ namespace Evade
             if (_replayAudioSource == null)
             {
                 _replayAudioSource = gameObject.AddComponent<AudioSource>();
+                if (Audio.AudioManager.Instance != null && Audio.AudioManager.Instance.soundEffect != null)
+                {
+                    _replayAudioSource.outputAudioMixerGroup = Audio.AudioManager.Instance.soundEffect;
+                }
+
                 _replayAudioSource.playOnAwake = false;
                 _replayAudioSource.loop = true;
                 _replayAudioSource.spatialBlend = 0f;
@@ -493,7 +512,7 @@ namespace Evade
                 EvadeChaserVisual visual = _hiddenLiveChasers[i];
                 if (visual != null)
                 {
-                    visual.gameObject.SetActive(true);
+                    visual.SetReplaySuppressed(false);
                 }
             }
 
