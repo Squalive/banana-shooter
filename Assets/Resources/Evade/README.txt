@@ -27,7 +27,7 @@ Replace or add files in these folders inside Assets/Resources/Evade/ without edi
        * Every time the nextbot plays or finishes a clip, it randomly picks another variant clip
          without repeating the same clip twice in a row, keeping both the main and stacked boost
          3D AudioSources synchronized for continuous sound.
-   - Included nextbots (11 total):
+   - Included nextbots (13 total):
        * 01_whistle.png          <-> 01_whistle.mp3              (Josh Hutcherson Whistle)
        * 02_saul.png             <-> 02_saul.mp3                 (Saul Goodman)
        * 03_yippee.png           <-> 03_yippee.mp3               (TBH Creature / Yippee, transparent RGBA)
@@ -39,6 +39,8 @@ Replace or add files in these folders inside Assets/Resources/Evade/ without edi
        * 09_hagrid.png           <-> 09_hagrid.mp3               (Pixelated PS2 Hagrid, point-filtered)
        * 10_verity.png           <-> 10_verity.mp3               (Verity)
        * 11_jynxi.png            <-> 11_jynxi.mp3                (Jynxi)
-   - Adding more nextbots later: drop matching pairs like 12_mybot.png + 12_mybot.mp3 (or __NN image/audio
+       * 12_katyperry.png        <-> 12_katyperry.mp3            (Katy Perry)
+       * 13_caramelldansen.png   <-> 13_caramelldansen.mp3       (Caramelldansen)
+   - Adding more nextbots later: drop matching pairs like 14_mybot.png + 14_mybot.mp3 (or __NN image/audio
      variants) into the two folders. If an extra image has no matching audio yet, Evade falls back to any
      unclaimed clip in Audio/ (or a procedural 3D loop if Audio/ is empty).
