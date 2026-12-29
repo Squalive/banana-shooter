@@ -173,50 +173,7 @@ public static partial class EvadeMallSceneBuilder
                 }
             }
 
-            // Protruding shuttered & glazed storefront facades with projecting awnings on BOTH inner and outer walls
-            BuildRingStorefrontFacades(props.transform, $"{wingName}_InnerStore_F{f}", alongX, innerWallCoord, innerWallDir, innerFacadeCenters, fy, f, palette, b2);
-            BuildRingStorefrontFacades(props.transform, $"{wingName}_OuterStore_F{f}", alongX, outerWallCoord, outerWallDir, outerFacadeCenters, fy, f + 1, palette, b2);
-        }
-    }
-
-    private static void BuildRingStorefrontFacades(
-        Transform propsParent,
-        string prefix,
-        bool alongX,
-        float wallCoord,
-        float intoConcourseSign,
-        float[] centers,
-        float floorY,
-        int paritySeed,
-        MallPalette palette,
-        WingsBatch2Palette b2)
-    {
-        const float storeWidth = 14.0f;
-        float awningCoord = wallCoord + intoConcourseSign * 0.34f;
-        float pilasterCoord = wallCoord + intoConcourseSign * 0.14f;
-
-        for (int s = 0; s < centers.Length; s++)
-        {
-            float c = centers[s];
-            bool shuttered = (s + paritySeed) % 2 == 0;
-            Material paneMat = shuttered ? palette.StoreGrateMetal : b2.RingStoreGlass;
-            Material bandMat = (s + paritySeed) % 2 == 0 ? b2.RingAwningTeal : b2.RingAwningCoral;
-
-            Vector3 panePos = alongX ? new Vector3(c, floorY + 2.15f, wallCoord) : new Vector3(wallCoord, floorY + 2.15f, c);
-            Vector3 paneScale = alongX ? new Vector3(storeWidth, 4.1f, 0.32f) : new Vector3(0.32f, 4.1f, storeWidth);
-            Vector3 bandPos = alongX ? new Vector3(c, floorY + 4.75f, awningCoord) : new Vector3(awningCoord, floorY + 4.75f, c);
-            Vector3 bandScale = alongX ? new Vector3(storeWidth + 1.0f, 1.05f, 0.85f) : new Vector3(0.85f, 1.05f, storeWidth + 1.0f);
-
-            CreateVisualBox($"{prefix}_{s}_Pane", propsParent, panePos, paneScale, paneMat);
-            CreateVisualBox($"{prefix}_{s}_Header", propsParent, bandPos, bandScale, bandMat);
-
-            for (int side = -1; side <= 1; side += 2)
-            {
-                float pc = c + side * (storeWidth * 0.5f + 0.25f);
-                Vector3 pilPos = alongX ? new Vector3(pc, floorY + 2.55f, pilasterCoord) : new Vector3(pilasterCoord, floorY + 2.55f, pc);
-                Vector3 pilScale = alongX ? new Vector3(0.55f, 5.1f, 0.45f) : new Vector3(0.45f, 5.1f, 0.55f);
-                CreateVisualBox($"{prefix}_{s}_Pil{(side > 0 ? "B" : "A")}", propsParent, pilPos, pilScale, palette.BrushedSteel);
-            }
+            // Ring Concourse storefront bays (with mullions, awnings, and store signs) are built in BuildConcourseAndAtriumContentPass.
         }
     }
 

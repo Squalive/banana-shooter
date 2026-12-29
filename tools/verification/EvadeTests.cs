@@ -3028,6 +3028,26 @@ static class EvadeTests
             && captureSrc.Contains("36_NavMesh_Floor2_Third")
             && captureSrc.Contains("IndexFormat.UInt32"),
             "EvadeMallCapture must release fallback NavMesh before reopen, enable URP post-processing, report per-shot luminance, warn without auto-turning cameras, and render UInt32 per-floor NavMesh overlays");
+
+        // 9. Content pass (procedural surfaces, composite prop kit, Atrium + Core & Ring concourse dressing)
+        Assert(EvadeMallLayout.LayoutVersion >= 9, $"LayoutVersion must be >= 9 after concourse content pass, got {EvadeMallLayout.LayoutVersion}");
+        string[] contentFiles =
+        {
+            Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.SurfaceKit.cs"),
+            Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.PropKit.cs"),
+            Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.ConcourseDressing.cs"),
+        };
+        for (int i = 0; i < contentFiles.Length; i++)
+        {
+            Assert(File.Exists(contentFiles[i]) && File.Exists(contentFiles[i] + ".meta"),
+                $"Content pass file and .meta must exist: {contentFiles[i]}");
+        }
+
+        Assert(mainBuilderSrc.Contains("ApplyProceduralSurfaceTextures(palette);")
+            && mainBuilderSrc.Contains("BuildConcourseAndAtriumContentPass(")
+            && mainBuilderSrc.Contains("ApplyWorldSpaceBoxUVs(geometryRoot.transform);")
+            && mainBuilderSrc.Contains("ApplyWorldSpaceBoxUVs(propsRoot.transform);"),
+            "EvadeMallSceneBuilder must invoke procedural surface textures, Atrium/concourse content pass, and world-space box UVs");
     }
 
     internal static void Assert(bool condition, string message)

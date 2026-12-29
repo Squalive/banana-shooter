@@ -197,6 +197,10 @@ public static partial class EvadeMallSceneBuilder
         BuildWingsBatch1Zones(geometryRoot.transform, propsRoot.transform, palette);
         BuildWingsBatch2Zones(geometryRoot.transform, propsRoot.transform, palette);
 
+        // 6c. Procedural surface textures + Atrium, Core Concourse, and Ring Concourse content pass
+        ApplyProceduralSurfaceTextures(palette);
+        BuildConcourseAndAtriumContentPass(geometryRoot.transform, propsRoot.transform, signageRoot.transform, palette, signFont);
+
         // 7. Overhead steel trusses & Layer-10 grapple pods across tall vaulted spaces (core + expansion courts)
         BuildOverheadGrappleRig(grappleRoot.transform, palette);
         BuildExpansionGrapplePods(grappleRoot.transform, palette);
@@ -214,6 +218,10 @@ public static partial class EvadeMallSceneBuilder
         CombineVisualMeshesByMaterial(geometryRoot.transform);
         CombineVisualMeshesByMaterial(propsRoot.transform);
         CombineVisualMeshesByMaterial(lightsRoot.transform);
+
+        // 10b. Project world-meter UVs onto textured architectural surfaces & merged visual batches
+        ApplyWorldSpaceBoxUVs(geometryRoot.transform);
+        ApplyWorldSpaceBoxUVs(propsRoot.transform);
 
         // 11. 32 Player spawns, 28 Chaser spawns, and 4 KOTH hill anchors
         BuildSpawnPoints(spawnsRoot.transform, mapBound, chaserSpawnPoints);

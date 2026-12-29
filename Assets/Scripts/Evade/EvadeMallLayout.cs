@@ -332,7 +332,7 @@ namespace Evade
     /// </summary>
     public static partial class EvadeMallLayout
     {
-        public const int LayoutVersion = 8;
+        public const int LayoutVersion = 9;
         public const string LayoutVersionMarkerPrefix = "EvadeMall_LayoutVersion_";
 
         public static string GetLayoutVersionMarker(int version = LayoutVersion)
