@@ -1789,6 +1789,152 @@ static class EvadeTests
             "EvadeOverlayUI must render screen-clamped NEXTBOTS waypoint");
     }
 
+    public static void RunFix4HitboxVisualLagTests(DirectoryInfo repoRoot)
+    {
+        const float chaseSpeed = EvadeChaserBrain.BaseChaseSpeed; // 15.8 m/s
+        const float broadcastInterval = 0.06f;
+        const float clientDt = 1f / 60f;
+        const float oldLerpSpeed = 16f;
+
+        // 1. Measure BEFORE steady-state rendered-vs-server gap (old exponential Lerp(dt * 16) on host & 100ms RTT client)
+        double avgGapBeforeHost = MeasureLegacyLerpLag(chaseSpeed, broadcastInterval, clientDt, oldLerpSpeed, oneWayLatency: 0f, out float peakBeforeHost);
+        double avgGapBefore100Ms = MeasureLegacyLerpLag(chaseSpeed, broadcastInterval, clientDt, oldLerpSpeed, oneWayLatency: 0.05f, out float peakBefore100Ms);
+        Assert(avgGapBeforeHost > 0.9f, $"expected legacy host lag > 0.9m, got {avgGapBeforeHost:F3}m");
+
+        // 2. Measure AFTER steady-state rendered-vs-server gap using quantized velocity + EvadeChaserClientPredictor
+        double avgGapAfterHost = MeasurePredictedLag(chaseSpeed, broadcastInterval, clientDt, oneWayLatency: 0f, out float peakAfterHost);
+        double avgGapAfter100Ms = MeasurePredictedLag(chaseSpeed, broadcastInterval, clientDt, oneWayLatency: 0.05f, out float peakAfter100Ms);
+        System.Console.WriteLine(
+            $"  [Fix 4] Host lag BEFORE: avg={avgGapBeforeHost:F3}m (peak={peakBeforeHost:F3}m) -> AFTER: avg={avgGapAfterHost:F3}m (peak={peakAfterHost:F3}m); " +
+            $"100ms-RTT BEFORE: avg={avgGapBefore100Ms:F3}m -> AFTER: avg={avgGapAfter100Ms:F3}m (peak={peakAfter100Ms:F3}m)");
+
+        Assert(avgGapAfterHost < 0.25 && peakAfterHost < 0.25f,
+            $"host steady-state lag must stay well under 0.25m, got avg={avgGapAfterHost:F3}m, peak={peakAfterHost:F3}m");
+        Assert(avgGapAfter100Ms < 0.25 && peakAfter100Ms < 0.25f,
+            $"100ms-RTT steady-state lag must stay under 0.25m, got avg={avgGapAfter100Ms:F3}m, peak={peakAfter100Ms:F3}m");
+
+        // 3. Quantized velocity & motion flag packing round-trip
+        short qvx = EvadeChaserSyncMath.QuantizeVelocityComponent(15.83f);
+        short qvy = EvadeChaserSyncMath.QuantizeVelocityComponent(-11.85f);
+        Assert(Math.Abs(EvadeChaserSyncMath.DequantizeVelocityComponent(qvx) - 15.83f) <= 0.01f
+            && Math.Abs(EvadeChaserSyncMath.DequantizeVelocityComponent(qvy) - (-11.85f)) <= 0.01f,
+            "quantized velocity round-trip precision must be <= 0.01 m/s");
+        byte packedClimb = EvadeChaserSyncMath.PackStateAndFlags(EvadeChaserState.Chase, isClimbing: true, isDropping: false);
+        EvadeChaserSyncMath.UnpackStateAndFlags(packedClimb, out EvadeChaserState uState, out bool uClimb, out bool uDrop);
+        Assert(uState == EvadeChaserState.Chase && uClimb && !uDrop, "packed climb flag round-trip failed");
+        byte packedDrop = EvadeChaserSyncMath.PackStateAndFlags(EvadeChaserState.Chase, isClimbing: false, isDropping: true);
+        EvadeChaserSyncMath.UnpackStateAndFlags(packedDrop, out EvadeChaserState dState, out bool dClimb, out bool dDrop);
+        Assert(dState == EvadeChaserState.Chase && !dClimb && dDrop, "packed drop flag round-trip failed");
+
+        // 4. Climb & Drop extrapolation + MaxExtrapolationSeconds (0.15s) clamp during packet loss
+        var climbPred = new EvadeChaserClientPredictor();
+        climbPred.Reset(0f, 0f, 0f);
+        climbPred.ApplySnapshot(0f, 2.0f, 0f, 3.0f, 11.85f, 0f, EvadeChaserState.Chase, isClimbing: true, isDropping: false, oneWayLatencySeconds: 0f);
+        climbPred.Step(0.10f, out _, out float climbY, out _);
+        Assert(climbY > 2.8f, $"climb extrapolation must rise vertically during snapshot gap, got Y={climbY:F2}");
+
+        var dropPred = new EvadeChaserClientPredictor();
+        dropPred.Reset(0f, 10f, 0f);
+        dropPred.ApplySnapshot(0f, 10f, 0f, 12f, -2f, 0f, EvadeChaserState.Chase, isClimbing: false, isDropping: true, oneWayLatencySeconds: 0f);
+        dropPred.Step(0.10f, out float dropX, out float dropY, out _);
+        // Expected ballistic Y at t=0.10s: 10 + (-2)*0.1 - 0.5*28*0.01 = 9.66m
+        Assert(dropX > 1.0f && dropY < 9.75f && dropY > 9.5f,
+            $"drop extrapolation must follow gravity arc (~9.66m), got ({dropX:F2}, {dropY:F2})");
+
+        // Packet loss clamp: after 1.0s with no snapshots, lead clamps at MaxExtrapolationSeconds (0.15s)
+        var clampPred = new EvadeChaserClientPredictor();
+        clampPred.Reset(0f, 0f, 0f);
+        clampPred.ApplySnapshot(0f, 0f, 0f, chaseSpeed, 0f, 0f, EvadeChaserState.Chase, false, false, 0f);
+        clampPred.Step(1.0f, out float clampedX, out _, out _);
+        float expectedMaxX = chaseSpeed * EvadeChaserClientPredictor.MaxExtrapolationSeconds;
+        Assert(Math.Abs(clampedX - expectedMaxX) < 0.05f,
+            $"extrapolation must clamp at {EvadeChaserClientPredictor.MaxExtrapolationSeconds}s ({expectedMaxX:F2}m), got {clampedX:F2}m");
+
+        // 5. Runner-favoring remote contact radius (0.85m remote vs 1.05m host)
+        Assert(Math.Abs(EvadeChaserBrain.GetEffectiveContactRadius(isRemoteClient: false) - 1.05f) < 0.001f
+            && Math.Abs(EvadeChaserBrain.GetEffectiveContactRadius(isRemoteClient: true) - 0.85f) < 0.001f,
+            "effective contact radius must be 1.05m for host and 0.85m for remote clients");
+        Assert(EvadeChaserBrain.IsWithinContactBounds(0f, 0f, 0f, 0.95f, 1.50f, 0f, EvadeChaserBrain.GetEffectiveContactRadius(false)),
+            "0.95m horizontal contact must hit host (1.05m radius)");
+        Assert(!EvadeChaserBrain.IsWithinContactBounds(0f, 0f, 0f, 0.95f, 1.50f, 0f, EvadeChaserBrain.GetEffectiveContactRadius(true)),
+            "0.95m horizontal contact must favor remote runner (0.85m radius)");
+        Assert(EvadeChaserBrain.IsWithinContactBounds(0f, 0f, 0f, 0.80f, 1.50f, 0f, EvadeChaserBrain.GetEffectiveContactRadius(true)),
+            "0.80m horizontal contact must still hit remote client");
+
+        // 6. Console toggle & debug pill source audit
+        string consoleSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Console", "DeveloperConsole.cs"));
+        string visualSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Evade", "EvadeChaserVisual.cs"));
+        Assert(consoleSrc.Contains("evade_hitbox") && visualSrc.Contains("DrawServerHitboxPill") && visualSrc.Contains("BuildDebugServerPill"),
+            "console toggle evade_hitbox and client debug server pill must be wired");
+    }
+
+    private static double MeasureLegacyLerpLag(float speed, float broadcastInterval, float clientDt, float lerpSpeed, float oneWayLatency, out float peakGap)
+    {
+        float snapX = 0f;
+        float renderedX = 0f;
+        float nextBroadcast = 0f;
+        double sumGap = 0.0;
+        int samples = 0;
+        peakGap = 0f;
+
+        for (float t = 0f; t <= 4.0f; t += clientDt)
+        {
+            float serverX = speed * t;
+            if (t >= nextBroadcast + oneWayLatency)
+            {
+                float snapTime = Math.Max(0f, nextBroadcast);
+                snapX = speed * snapTime;
+                nextBroadcast += broadcastInterval;
+            }
+
+            renderedX = renderedX + (snapX - renderedX) * Math.Min(1f, clientDt * lerpSpeed);
+            if (t >= 1.5f)
+            {
+                float gap = Math.Abs(serverX - renderedX);
+                sumGap += gap;
+                samples++;
+                if (gap > peakGap) peakGap = gap;
+            }
+        }
+
+        return sumGap / samples;
+    }
+
+    private static double MeasurePredictedLag(float speed, float broadcastInterval, float clientDt, float oneWayLatency, out float peakGap)
+    {
+        var predictor = new EvadeChaserClientPredictor();
+        predictor.Reset(0f, 0f, 0f);
+        float nextBroadcast = 0f;
+        double sumGap = 0.0;
+        int samples = 0;
+        peakGap = 0f;
+
+        for (float t = 0f; t <= 4.0f; t += clientDt)
+        {
+            float serverX = speed * t;
+            if (t >= nextBroadcast + oneWayLatency)
+            {
+                float snapTime = Math.Max(0f, nextBroadcast);
+                float snapX = speed * snapTime;
+                short qvx = EvadeChaserSyncMath.QuantizeVelocityComponent(speed);
+                float dvx = EvadeChaserSyncMath.DequantizeVelocityComponent(qvx);
+                predictor.ApplySnapshot(snapX, 0f, 0f, dvx, 0f, 0f, EvadeChaserState.Chase, false, false, oneWayLatency);
+                nextBroadcast += broadcastInterval;
+            }
+
+            predictor.Step(clientDt, out float renderX, out _, out _);
+            if (t >= 1.5f)
+            {
+                float gap = Math.Abs(serverX - renderX);
+                sumGap += gap;
+                samples++;
+                if (gap > peakGap) peakGap = gap;
+            }
+        }
+
+        return sumGap / samples;
+    }
+
     internal static void Assert(bool condition, string message)
     {
         if (!condition)

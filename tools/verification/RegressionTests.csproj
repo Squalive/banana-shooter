@@ -40,5 +40,6 @@
     <Compile Include="../../Assets/Scripts/Evade/EvadeKnockbackSystem.cs" Link="Production/EvadeKnockbackSystem.cs" />
     <Compile Include="../../Assets/Scripts/Evade/EvadeMallLayout.cs" Link="Production/EvadeMallLayout.cs" />
     <Compile Include="../../Assets/Scripts/Evade/EvadePlayerPoseMath.cs" Link="Production/EvadePlayerPoseMath.cs" />
+    <Compile Include="../../Assets/Scripts/Evade/EvadeChaserSyncMath.cs" Link="Production/EvadeChaserSyncMath.cs" />
   </ItemGroup>
 </Project>

@@ -41,6 +41,11 @@ namespace Console
 
         public void ProcessCommand(string commandInput, string[] args)
         {
+            if (TryProcessEvadeBuiltInCommand(commandInput, args))
+            {
+                return;
+            }
+
             bool processed = false;
             foreach (var command in commands)
             {
@@ -61,6 +66,37 @@ namespace Console
             }
             if (!processed)
                 DeveloperConsoleUI.Instance.AddMessageToConsole("<color=yellow>Console : Command not found</color>");
+        }
+
+        private static bool TryProcessEvadeBuiltInCommand(string commandInput, string[] args)
+        {
+            if (commandInput.Equals("evade_hitbox", StringComparison.OrdinalIgnoreCase))
+            {
+                bool nextState = !Evade.EvadeChaserVisual.DrawServerHitboxPill;
+                if (args != null && args.Length > 0 && !string.IsNullOrEmpty(args[0]))
+                {
+                    string arg = args[0].Trim();
+                    if (arg == "1" || arg.Equals("true", StringComparison.OrdinalIgnoreCase) || arg.Equals("on", StringComparison.OrdinalIgnoreCase))
+                    {
+                        nextState = true;
+                    }
+                    else if (arg == "0" || arg.Equals("false", StringComparison.OrdinalIgnoreCase) || arg.Equals("off", StringComparison.OrdinalIgnoreCase))
+                    {
+                        nextState = false;
+                    }
+                }
+
+                Evade.EvadeChaserVisual.DrawServerHitboxPill = nextState;
+                if (DeveloperConsoleUI.Instance != null)
+                {
+                    DeveloperConsoleUI.Instance.AddMessageToConsole("<b>></b> " + commandInput + " " + string.Join(' ', args));
+                    DeveloperConsoleUI.Instance.AddMessageToConsole($"Evade server hitbox pill debug draw: {(nextState ? "ON" : "OFF")}");
+                }
+
+                return true;
+            }
+
+            return false;
         }
     }
 }

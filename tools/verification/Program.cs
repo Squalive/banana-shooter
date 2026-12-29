@@ -303,6 +303,10 @@ partial class Program
             EvadeTests.RunFix3HeadStartAndSpawnSpotTests(root);
             return Task.CompletedTask;
         });
+        await Test("Evade fix 4: chaser visual lag measurement, velocity extrapolation, and runner-favoring contact", () => {
+            EvadeTests.RunFix4HitboxVisualLagTests(root);
+            return Task.CompletedTask;
+        });
     }
     static async Task Test(string name, Func<Task> test)
     {

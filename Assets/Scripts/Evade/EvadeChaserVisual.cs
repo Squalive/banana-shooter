@@ -15,13 +15,17 @@ namespace Evade
         private const float BillboardSize = 4.5f;
         private const float BillboardHeightOffset = 2.45f;
         private const float SpritePixelsPerUnit = 100f;
-        private const float PositionLerpSpeed = 16f;
-        private const float TeleportSnapDistance = 10f;
+
+        /// <summary>
+        /// Console toggle (evade_hitbox) that draws the true server contact pill on clients.
+        /// </summary>
+        public static bool DrawServerHitboxPill;
 
         public ushort ChaserId { get; private set; }
         public byte VariantIndex { get; private set; }
         public EvadeChaserState CurrentState { get; private set; } = EvadeChaserState.Wander;
 
+        private readonly EvadeChaserClientPredictor _predictor = new EvadeChaserClientPredictor();
         private Transform _billboardTransform;
         private SpriteRenderer _spriteRenderer;
         private Sprite _runtimeSprite;
@@ -33,7 +37,8 @@ namespace Evade
         private float _shortClipReplayTimer;
         private Light _flickerLight;
         private float _flickerSeed;
-        private Vector3 _targetPosition;
+        private Vector3 _lastServerPosition;
+        private GameObject _debugPillRoot;
         private float _visibilityAlpha = 1f;
         private float _knockbackFlashTimer;
 
@@ -41,7 +46,8 @@ namespace Evade
         {
             ChaserId = chaserId;
             VariantIndex = variantIndex;
-            _targetPosition = initialPosition;
+            _lastServerPosition = initialPosition;
+            _predictor.Reset(initialPosition.x, initialPosition.y, initialPosition.z);
             _visibilityAlpha = Mathf.Clamp01(visibilityAlpha);
             _flickerSeed = (chaserId * 1.73f) + (variantIndex * 3.11f);
             transform.position = initialPosition;
@@ -79,13 +85,30 @@ namespace Evade
 
         public void ApplyNetworkState(Vector3 serverPosition, EvadeChaserState state)
         {
-            CurrentState = state;
-            if ((serverPosition - transform.position).sqrMagnitude > TeleportSnapDistance * TeleportSnapDistance)
-            {
-                transform.position = serverPosition;
-            }
+            ApplyNetworkState(serverPosition, Vector3.zero, state, isClimbing: false, isDropping: false, oneWayLatencySeconds: 0f);
+        }
 
-            _targetPosition = serverPosition;
+        public void ApplyNetworkState(
+            Vector3 serverPosition,
+            Vector3 serverVelocity,
+            EvadeChaserState state,
+            bool isClimbing,
+            bool isDropping,
+            float oneWayLatencySeconds)
+        {
+            CurrentState = state;
+            _lastServerPosition = serverPosition;
+            _predictor.ApplySnapshot(
+                serverPosition.x,
+                serverPosition.y,
+                serverPosition.z,
+                serverVelocity.x,
+                serverVelocity.y,
+                serverVelocity.z,
+                state,
+                isClimbing,
+                isDropping,
+                oneWayLatencySeconds);
 
             if (_audioSource != null)
             {
@@ -148,7 +171,10 @@ namespace Evade
 
         private void Update()
         {
-            transform.position = Vector3.Lerp(transform.position, _targetPosition, Mathf.Clamp01(Time.deltaTime * PositionLerpSpeed));
+            _predictor.Step(Time.deltaTime, out float renderX, out float renderY, out float renderZ);
+            transform.position = new Vector3(renderX, renderY, renderZ);
+            UpdateDebugServerPill();
+
             if (_knockbackFlashTimer > 0f)
             {
                 _knockbackFlashTimer -= Time.deltaTime;
@@ -235,6 +261,104 @@ namespace Evade
             {
                 Destroy(_runtimeSprite);
                 _runtimeSprite = null;
+            }
+
+            if (_debugPillRoot != null)
+            {
+                Destroy(_debugPillRoot);
+                _debugPillRoot = null;
+            }
+        }
+
+        private void UpdateDebugServerPill()
+        {
+            if (!DrawServerHitboxPill)
+            {
+                if (_debugPillRoot != null && _debugPillRoot.activeSelf)
+                {
+                    _debugPillRoot.SetActive(false);
+                }
+
+                return;
+            }
+
+            if (_debugPillRoot == null)
+            {
+                BuildDebugServerPill();
+            }
+
+            if (_debugPillRoot != null)
+            {
+                if (!_debugPillRoot.activeSelf)
+                {
+                    _debugPillRoot.SetActive(true);
+                }
+
+                _debugPillRoot.transform.position = _lastServerPosition;
+            }
+        }
+
+        private void BuildDebugServerPill()
+        {
+            _debugPillRoot = new GameObject($"EvadeServerPill_{ChaserId}");
+            _debugPillRoot.transform.position = _lastServerPosition;
+
+            Material lineMat = _spriteRenderer != null ? _spriteRenderer.sharedMaterial : null;
+            float radius = EvadeChaserBrain.ContactDownRadius;
+            float minY = -EvadeChaserBrain.ContactDownMaxBelowY;
+            float maxY = EvadeChaserBrain.ContactDownMaxAboveY;
+
+            AddDebugPillRing(_debugPillRoot.transform, "RingBottom", minY, radius, lineMat, new Color(0.15f, 1f, 0.35f, 0.9f));
+            AddDebugPillRing(_debugPillRoot.transform, "RingFloor", 0f, radius, lineMat, new Color(1f, 0.92f, 0.15f, 0.95f));
+            AddDebugPillRing(_debugPillRoot.transform, "RingTop", maxY, radius, lineMat, new Color(0.15f, 1f, 0.35f, 0.9f));
+
+            for (int i = 0; i < 4; i++)
+            {
+                float angle = i * Mathf.PI * 0.5f;
+                float cx = Mathf.Cos(angle) * radius;
+                float cz = Mathf.Sin(angle) * radius;
+                GameObject strutGo = new GameObject($"Strut_{i}");
+                strutGo.transform.SetParent(_debugPillRoot.transform, false);
+                LineRenderer lr = strutGo.AddComponent<LineRenderer>();
+                lr.useWorldSpace = false;
+                lr.loop = false;
+                lr.positionCount = 2;
+                lr.startWidth = 0.045f;
+                lr.endWidth = 0.045f;
+                if (lineMat != null)
+                {
+                    lr.sharedMaterial = lineMat;
+                }
+
+                lr.startColor = new Color(0.15f, 1f, 0.35f, 0.85f);
+                lr.endColor = new Color(0.15f, 1f, 0.35f, 0.85f);
+                lr.SetPosition(0, new Vector3(cx, minY, cz));
+                lr.SetPosition(1, new Vector3(cx, maxY, cz));
+            }
+        }
+
+        private static void AddDebugPillRing(Transform parent, string name, float localY, float radius, Material mat, Color color)
+        {
+            const int segments = 24;
+            GameObject ringGo = new GameObject(name);
+            ringGo.transform.SetParent(parent, false);
+            LineRenderer lr = ringGo.AddComponent<LineRenderer>();
+            lr.useWorldSpace = false;
+            lr.loop = true;
+            lr.positionCount = segments;
+            lr.startWidth = 0.05f;
+            lr.endWidth = 0.05f;
+            if (mat != null)
+            {
+                lr.sharedMaterial = mat;
+            }
+
+            lr.startColor = color;
+            lr.endColor = color;
+            for (int i = 0; i < segments; i++)
+            {
+                float a = (Mathf.PI * 2f * i) / segments;
+                lr.SetPosition(i, new Vector3(Mathf.Cos(a) * radius, localY, Mathf.Sin(a) * radius));
             }
         }
 

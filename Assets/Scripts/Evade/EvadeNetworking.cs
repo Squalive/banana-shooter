@@ -95,9 +95,13 @@ namespace Evade
                     continue;
                 }
 
+                Vector3 vel = chaser.CurrentVelocity;
                 msg.AddUShort(chaser.ChaserId);
                 msg.AddVector3(chaser.transform.position);
-                msg.AddByte((byte)chaser.Brain.State);
+                msg.AddShort(EvadeChaserSyncMath.QuantizeVelocityComponent(vel.x));
+                msg.AddShort(EvadeChaserSyncMath.QuantizeVelocityComponent(vel.y));
+                msg.AddShort(EvadeChaserSyncMath.QuantizeVelocityComponent(vel.z));
+                msg.AddByte(EvadeChaserSyncMath.PackStateAndFlags(chaser.Brain.State, chaser.IsClimbing, chaser.IsDropping));
                 written++;
             }
 

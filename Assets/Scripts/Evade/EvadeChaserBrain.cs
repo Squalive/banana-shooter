@@ -59,6 +59,7 @@ namespace Evade
         /// +1.05 m, while jumping cleanly over the chaser rises above +2.6 m).
         /// </summary>
         public const float ContactDownRadius = 1.05f;
+        public const float RemoteContactDownRadius = 0.85f;
         public const float ContactDownMaxAboveY = 2.6f;
         public const float ContactDownMaxBelowY = 1.2f;
 
@@ -84,6 +85,11 @@ namespace Evade
         public const float DropMinDurationSeconds = 0.20f;
         public const float DropCooldownSeconds = 0.45f;
 
+        public static float GetEffectiveContactRadius(bool isRemoteClient)
+        {
+            return isRemoteClient ? RemoteContactDownRadius : ContactDownRadius;
+        }
+
         public static bool IsWithinContactBounds(
             float chaserX,
             float chaserY,
@@ -92,8 +98,24 @@ namespace Evade
             float playerY,
             float playerZ)
         {
+            return IsWithinContactBounds(
+                chaserX, chaserY, chaserZ,
+                playerX, playerY, playerZ,
+                ContactDownRadius);
+        }
+
+        public static bool IsWithinContactBounds(
+            float chaserX,
+            float chaserY,
+            float chaserZ,
+            float playerX,
+            float playerY,
+            float playerZ,
+            float contactRadius)
+        {
             if (float.IsNaN(chaserX) || float.IsNaN(chaserY) || float.IsNaN(chaserZ)
-                || float.IsNaN(playerX) || float.IsNaN(playerY) || float.IsNaN(playerZ))
+                || float.IsNaN(playerX) || float.IsNaN(playerY) || float.IsNaN(playerZ)
+                || float.IsNaN(contactRadius) || float.IsInfinity(contactRadius) || contactRadius <= 0f)
             {
                 return false;
             }
@@ -102,7 +124,7 @@ namespace Evade
             float dy = playerY - chaserY;
             float dz = playerZ - chaserZ;
             float horizontalSq = dx * dx + dz * dz;
-            if (horizontalSq > ContactDownRadius * ContactDownRadius)
+            if (horizontalSq > contactRadius * contactRadius)
             {
                 return false;
             }

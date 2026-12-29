@@ -519,14 +519,30 @@ namespace Evade
                 case EvadeSyncOpcode.ChaserPositions:
                     {
                         byte count = message.GetByte();
+                        float oneWayLatency = EstimateClientOneWayLatencySeconds();
                         for (int i = 0; i < count; i++)
                         {
                             ushort chaserId = message.GetUShort();
                             Vector3 pos = message.GetVector3();
-                            EvadeChaserState state = (EvadeChaserState)message.GetByte();
+                            float vx = EvadeChaserSyncMath.DequantizeVelocityComponent(message.GetShort());
+                            float vy = EvadeChaserSyncMath.DequantizeVelocityComponent(message.GetShort());
+                            float vz = EvadeChaserSyncMath.DequantizeVelocityComponent(message.GetShort());
+                            byte packedFlags = message.GetByte();
+                            EvadeChaserSyncMath.UnpackStateAndFlags(
+                                packedFlags,
+                                out EvadeChaserState state,
+                                out bool isClimbing,
+                                out bool isDropping);
+
                             if (_clientChasers.TryGetValue(chaserId, out EvadeChaserVisual visual) && visual != null)
                             {
-                                visual.ApplyNetworkState(pos, state);
+                                visual.ApplyNetworkState(
+                                    pos,
+                                    new Vector3(vx, vy, vz),
+                                    state,
+                                    isClimbing,
+                                    isDropping,
+                                    oneWayLatency);
                             }
                         }
                     }
@@ -1131,7 +1147,13 @@ namespace Evade
                     continue;
                 }
 
-                if (!chaser.IsTouchingPosition(player.PlayerTransform.position))
+                bool isHostLocalPlayer = NetworkManager.Instance != null
+                    && NetworkManager.Instance.Client != null
+                    && NetworkManager.Instance.Client.IsConnected
+                    && NetworkManager.Instance.Client.Id == kv.Key;
+                float effectiveRadius = EvadeChaserBrain.GetEffectiveContactRadius(isRemoteClient: !isHostLocalPlayer);
+
+                if (!chaser.IsTouchingPosition(player.PlayerTransform.position, effectiveRadius))
                 {
                     continue;
                 }
@@ -1178,6 +1200,32 @@ namespace Evade
             }
 
             return _downedSystem.IsStanding(playerId);
+        }
+
+        private float EstimateClientOneWayLatencySeconds()
+        {
+            if (IsAuthoritativeServer)
+            {
+                return 0f;
+            }
+
+            if (NetworkManager.Instance == null || NetworkManager.Instance.Client == null || !NetworkManager.Instance.Client.IsConnected)
+            {
+                return 0f;
+            }
+
+            float smoothRttMs = NetworkManager.Instance.Client.SmoothRTT;
+            if (smoothRttMs <= 0f)
+            {
+                smoothRttMs = NetworkManager.Instance.Client.RTT;
+            }
+
+            if (smoothRttMs <= 0f)
+            {
+                return 0f;
+            }
+
+            return Mathf.Clamp(smoothRttMs * 0.0005f, 0f, EvadeChaserClientPredictor.MaxExtrapolationSeconds);
         }
 
         private void ClearServerChasers(bool broadcastDespawn)

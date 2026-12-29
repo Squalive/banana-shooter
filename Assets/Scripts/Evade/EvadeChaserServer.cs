@@ -31,6 +31,7 @@ namespace Evade
         public bool UsingNavMesh => _useNavMesh;
         public bool IsClimbing => _isClimbing;
         public bool IsDropping => _isDropping;
+        public Vector3 CurrentVelocity { get; private set; }
         public EvadeChaserBrain Brain { get; } = new EvadeChaserBrain();
 
         private NavMeshAgent _agent;
@@ -156,6 +157,32 @@ namespace Evade
         }
 
         public void TickServer(float deltaTime, bool chasingAllowed, System.Func<ushort, bool> canTargetPlayer)
+        {
+            Vector3 startTickPos = transform.position;
+            TickServerInternal(deltaTime, chasingAllowed, canTargetPlayer);
+            if (!chasingAllowed || Brain.StaggerRemaining > 0f || deltaTime <= 0.0001f)
+            {
+                CurrentVelocity = Vector3.zero;
+                return;
+            }
+
+            Vector3 vel;
+            if (!IsInVerticalAction && _useNavMesh && _agent != null && _agent.enabled && _agent.isOnNavMesh)
+            {
+                vel = _agent.velocity;
+            }
+            else
+            {
+                vel = (transform.position - startTickPos) / deltaTime;
+            }
+
+            CurrentVelocity = new Vector3(
+                Mathf.Clamp(vel.x, -64f, 64f),
+                Mathf.Clamp(vel.y, -64f, 64f),
+                Mathf.Clamp(vel.z, -64f, 64f));
+        }
+
+        private void TickServerInternal(float deltaTime, bool chasingAllowed, System.Func<ushort, bool> canTargetPlayer)
         {
             if (_climbCooldown > 0f)
             {
@@ -388,10 +415,16 @@ namespace Evade
 
         public bool IsTouchingPosition(Vector3 playerPosition)
         {
+            return IsTouchingPosition(playerPosition, EvadeChaserBrain.ContactDownRadius);
+        }
+
+        public bool IsTouchingPosition(Vector3 playerPosition, float contactRadius)
+        {
             Vector3 pos = transform.position;
             return EvadeChaserBrain.IsWithinContactBounds(
                 pos.x, pos.y, pos.z,
-                playerPosition.x, playerPosition.y, playerPosition.z);
+                playerPosition.x, playerPosition.y, playerPosition.z,
+                contactRadius);
         }
 
         private void AbortVerticalAction(bool reattachNavMesh)
