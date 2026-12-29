@@ -50,7 +50,7 @@ namespace Evade
         public float DownedElapsedSeconds => Controller.DownedElapsedSeconds;
 
         private readonly EvadeKillcamClip _clip = new EvadeKillcamClip();
-        private readonly List<EvadeChaserVisual> _hiddenLiveChasers = new List<EvadeChaserVisual>(16);
+        private readonly List<EvadeChaserVisual> _hiddenLiveChasers = new List<EvadeChaserVisual>(32);
 
         private GameObject _replayActorRoot;
         private SpriteRenderer _replaySpriteRenderer;

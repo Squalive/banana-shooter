@@ -56,6 +56,7 @@ namespace Evade
         private readonly List<EvadeChaserCandidate> _candidates = new List<EvadeChaserCandidate>(16);
         private Vector3 _wanderDestination;
         private bool _hasWanderDestination;
+        private float _wanderCommitTimer;
         private Vector3 _lastProgressPos;
         private float _stuckTimer;
         private float _destinationTimer;
@@ -482,7 +483,20 @@ namespace Evade
                     }
                     else
                     {
-                        if (requestNewWanderPoint || !_hasWanderDestination)
+                        _wanderCommitTimer += deltaTime;
+                        bool keepLongRangeWanderPath = IsLargeMap()
+                            && _hasWanderDestination
+                            && _useNavMesh
+                            && _agent != null
+                            && _agent.enabled
+                            && _agent.isOnNavMesh
+                            && !_agent.pathPending
+                            && _agent.hasPath
+                            && _agent.pathStatus == NavMeshPathStatus.PathComplete
+                            && _agent.remainingDistance > 8f
+                            && _wanderCommitTimer < 22f;
+
+                        if ((requestNewWanderPoint && !keepLongRangeWanderPath) || !_hasWanderDestination)
                         {
                             PickNewWanderDestination();
                         }
@@ -1305,22 +1319,57 @@ namespace Evade
             }
         }
 
+        private static bool IsLargeMap()
+        {
+            return MapBound.Instance != null
+                && (MapBound.Instance.size.x >= 240f || MapBound.Instance.size.z >= 240f);
+        }
+
         private void PickNewWanderDestination()
         {
             _hasWanderDestination = false;
+            _wanderCommitTimer = 0f;
+
+            bool largeMap = IsLargeMap();
+            float landmarkChance = largeMap ? 0.85f : 0.6f;
 
             if (MapBound.Instance != null && MapBound.Instance.spawnPos != null && MapBound.Instance.spawnPos.Count > 0)
             {
-                // Often pick a random map spawn landmark so chasers roam across the whole map.
-                if (Random.value < 0.6f)
+                // Often pick a random map spawn landmark so chasers disperse across the whole map.
+                if (Random.value < landmarkChance)
                 {
-                    int idx = Random.Range(0, MapBound.Instance.spawnPos.Count);
-                    Transform anchor = MapBound.Instance.spawnPos[idx];
-                    if (anchor != null)
+                    int spawnCount = MapBound.Instance.spawnPos.Count;
+                    int rolls = largeMap ? 4 : 1;
+                    Transform bestAnchor = null;
+                    float bestDistSq = -1f;
+                    const float desiredLargeMinDistSq = 60f * 60f;
+
+                    for (int r = 0; r < rolls; r++)
+                    {
+                        Transform candidate = MapBound.Instance.spawnPos[Random.Range(0, spawnCount)];
+                        if (candidate == null)
+                        {
+                            continue;
+                        }
+
+                        float distSq = (candidate.position - transform.position).sqrMagnitude;
+                        if (distSq > bestDistSq)
+                        {
+                            bestDistSq = distSq;
+                            bestAnchor = candidate;
+                        }
+
+                        if (!largeMap || distSq >= desiredLargeMinDistSq)
+                        {
+                            break;
+                        }
+                    }
+
+                    if (bestAnchor != null)
                     {
                         if (_useNavMesh && _agent != null && _agent.enabled && _agent.isOnNavMesh)
                         {
-                            if (NavMesh.SamplePosition(anchor.position, out NavMeshHit spawnHit, 6f, NavMesh.AllAreas))
+                            if (NavMesh.SamplePosition(bestAnchor.position, out NavMeshHit spawnHit, 6f, NavMesh.AllAreas))
                             {
                                 _wanderDestination = spawnHit.position;
                                 _hasWanderDestination = true;
@@ -1330,7 +1379,7 @@ namespace Evade
                         }
                         else
                         {
-                            _wanderDestination = ProjectToGround(anchor.position);
+                            _wanderDestination = ProjectToGround(bestAnchor.position);
                             _hasWanderDestination = true;
                             return;
                         }
@@ -1338,11 +1387,12 @@ namespace Evade
                 }
             }
 
+            float localProbeRadius = largeMap ? 55f : 24f;
             if (_useNavMesh && _agent != null && _agent.enabled && _agent.isOnNavMesh)
             {
                 for (int attempt = 0; attempt < 8; attempt++)
                 {
-                    Vector3 randomOffset = Random.insideUnitSphere * 24f;
+                    Vector3 randomOffset = Random.insideUnitSphere * localProbeRadius;
                     randomOffset.y = 0f;
                     Vector3 probe = transform.position + randomOffset;
                     if (NavMesh.SamplePosition(probe, out NavMeshHit hit, 8f, NavMesh.AllAreas))
@@ -1356,7 +1406,7 @@ namespace Evade
             }
             else
             {
-                Vector3 randomOffset = Random.insideUnitSphere * 20f;
+                Vector3 randomOffset = Random.insideUnitSphere * (largeMap ? 45f : 20f);
                 randomOffset.y = 0f;
                 _wanderDestination = ProjectToGround(transform.position + randomOffset);
                 _hasWanderDestination = true;

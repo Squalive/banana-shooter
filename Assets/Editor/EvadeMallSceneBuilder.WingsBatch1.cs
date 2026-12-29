@@ -324,12 +324,15 @@ public static partial class EvadeMallSceneBuilder
                     palette.GarageYellowStripe);
             }
 
-            // Recessed visual roll-up service bay doors flush on South exterior wall (Z = -149.6)
-            float[] bayDoorXs = { 142f, 158f, 174f, 188f };
-            for (int d = 0; d < bayDoorXs.Length; d++)
+            // Recessed visual roll-up service bay doors flush on South exterior wall (ground floor only)
+            if (f == 0)
             {
-                CreateVisualBox($"Auto_BayDoor_F{f}_{d:00}", props.transform, new Vector3(bayDoorXs[d], fy + 2.4f, -149.55f), new Vector3(5.6f, 4.6f, 0.3f), palette.LoadingDockDoor);
-                CreateVisualBox($"Auto_BayStripe_F{f}_{d:00}", props.transform, new Vector3(bayDoorXs[d], fy + 4.85f, -149.45f), new Vector3(6.0f, 0.32f, 0.36f), palette.GarageYellowStripe);
+                float[] bayDoorXs = { 142f, 158f, 174f, 188f };
+                for (int d = 0; d < bayDoorXs.Length; d++)
+                {
+                    CreateVisualBox($"Auto_BayDoor_F{f}_{d:00}", props.transform, new Vector3(bayDoorXs[d], fy + 2.4f, -149.55f), new Vector3(5.6f, 4.6f, 0.3f), palette.LoadingDockDoor);
+                    CreateVisualBox($"Auto_BayStripe_F{f}_{d:00}", props.transform, new Vector3(bayDoorXs[d], fy + 4.85f, -149.45f), new Vector3(6.0f, 0.32f, 0.36f), palette.GarageYellowStripe);
+                }
             }
         }
     }

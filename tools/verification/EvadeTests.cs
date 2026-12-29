@@ -1349,13 +1349,13 @@ static class EvadeTests
             && EvadeMallLayout.NavAgentRadius >= 0.7f,
             "EvadeMall 3-floor clearances and NavMesh agent radius must cleanly fit nextbots");
 
-        // Large-map chaser count scales to 5-7 while preserving 4-6 on standard maps
-        Assert(EvadeChaserBrain.MinLargeMapChaserCount == 5 && EvadeChaserBrain.MaxLargeMapChaserCount == 7,
-            "large mega-mall normal chaser range must be 5-7");
+        // Large-map chaser count scales to 12-16 while preserving 4-6 on standard maps
+        Assert(EvadeChaserBrain.MinLargeMapChaserCount == 12 && EvadeChaserBrain.MaxLargeMapChaserCount == 16,
+            "large mega-mall normal chaser range must be 12-16");
         for (int roll = 0; roll < 12; roll++)
         {
             int largeCount = EvadeChaserBrain.ChooseNormalChaserCount(8, roll, isLargeMap: true);
-            Assert(largeCount >= 5 && largeCount <= 7, $"large map chaser count {largeCount} out of 5..7 range");
+            Assert(largeCount >= 12 && largeCount <= 16, $"large map chaser count {largeCount} out of 12..16 range");
         }
 
         // All distinct themed zones exist, do not overlap each other, and exactly partition the 216x176 interior
@@ -2824,6 +2824,182 @@ static class EvadeTests
             && visualSrc.Contains("if (_useNativeAudioLoop)")
             && visualSrc.Contains("PlaySyncedAudioClip(_audioSource.clip)"),
             "EvadeChaserVisual must mute/hide via SetReplaySuppressed and include native-loop synced restart safety net");
+    }
+
+    public static void RunMassiveMallMilestone5Tests(DirectoryInfo repoRoot)
+    {
+        // 1. Total spawns: ~60 player spawns (32 core + 28 expansion) and ~45 chaser spawns (28 core + 17 expansion)
+        int totalPlayerSpawns = EvadeMallLayout.PlayerSpawns.Length + EvadeMallLayout.ExpansionPlayerSpawns.Length;
+        int totalChaserSpawns = EvadeMallLayout.ChaserSpawns.Length + EvadeMallLayout.ExpansionChaserSpawns.Length;
+        Assert(totalPlayerSpawns == 60, $"expected 60 total player spawns, got {totalPlayerSpawns}");
+        Assert(totalChaserSpawns == 45, $"expected 45 total chaser spawns, got {totalChaserSpawns}");
+
+        // Every expansion zone (all 14) has at least 1 spawn and all 3 floors are well populated
+        var coveredExpZones = new HashSet<EvadeMallZoneId>();
+        var playerFloorCounts = new int[3];
+        var chaserFloorCounts = new int[3];
+        foreach (EvadeMallSpawnDef sp in EvadeMallLayout.ExpansionPlayerSpawns)
+        {
+            coveredExpZones.Add(sp.ZoneId);
+            playerFloorCounts[sp.FloorIndex]++;
+        }
+
+        foreach (EvadeMallSpawnDef sp in EvadeMallLayout.ExpansionChaserSpawns)
+        {
+            coveredExpZones.Add(sp.ZoneId);
+            chaserFloorCounts[sp.FloorIndex]++;
+        }
+
+        Assert(coveredExpZones.Count == 14,
+            $"all 14 expansion zones must be covered by spawns, got {coveredExpZones.Count}");
+        for (int f = 0; f < 3; f++)
+        {
+            Assert(playerFloorCounts[f] >= 8 && chaserFloorCounts[f] >= 5,
+                $"floor {f} spawn distribution too thin: players={playerFloorCounts[f]}, chasers={chaserFloorCounts[f]}");
+        }
+
+        // All 105 spawns (60 player + 45 chaser) are unique and separated by >= 3.0m on the same floor
+        var allSpawns = EvadeMallLayout.PlayerSpawns
+            .Concat(EvadeMallLayout.ExpansionPlayerSpawns)
+            .Concat(EvadeMallLayout.ChaserSpawns)
+            .Concat(EvadeMallLayout.ExpansionChaserSpawns)
+            .ToArray();
+        for (int i = 0; i < allSpawns.Length; i++)
+        {
+            for (int j = i + 1; j < allSpawns.Length; j++)
+            {
+                if (Math.Abs(allSpawns[i].Y - allSpawns[j].Y) > 2.5f)
+                {
+                    continue;
+                }
+
+                float dx = allSpawns[i].X - allSpawns[j].X;
+                float dz = allSpawns[i].Z - allSpawns[j].Z;
+                float dist = (float)Math.Sqrt(dx * dx + dz * dz);
+                Assert(dist >= 3.0f,
+                    $"spawns {allSpawns[i].Name} and {allSpawns[j].Name} too close ({dist:F2}m < 3.0m)");
+            }
+        }
+
+        // 2. Map-aware normal chaser count: 12..16 scaling with player count on massive mall, 4..6 elsewhere
+        int lowPMin = 99, lowPMax = 0, highPMin = 99, highPMax = 0;
+        for (int roll = 0; roll < 16; roll++)
+        {
+            int smallMapCount = EvadeChaserBrain.ChooseNormalChaserCount(8, roll, isLargeMap: false);
+            Assert(smallMapCount >= 4 && smallMapCount <= 6,
+                $"standard map chaser count must stay 4..6, got {smallMapCount}");
+
+            int lowCount = EvadeChaserBrain.ChooseNormalChaserCount(1, roll, isLargeMap: true);
+            int midCount = EvadeChaserBrain.ChooseNormalChaserCount(4, roll, isLargeMap: true);
+            int highCount = EvadeChaserBrain.ChooseNormalChaserCount(8, roll, isLargeMap: true);
+            Assert(lowCount >= 12 && lowCount <= 16 && midCount >= 12 && midCount <= 16 && highCount >= 12 && highCount <= 16,
+                $"large map chaser counts must remain in 12..16, got low={lowCount}, mid={midCount}, high={highCount}");
+            if (lowCount < lowPMin) lowPMin = lowCount;
+            if (lowCount > lowPMax) lowPMax = lowCount;
+            if (highCount < highPMin) highPMin = highCount;
+            if (highCount > highPMax) highPMax = highCount;
+        }
+
+        Assert(lowPMin == 12 && highPMax == 16 && highPMin > lowPMax,
+            $"large map chaser count must scale with player count: 1p=[{lowPMin}..{lowPMax}], 8p=[{highPMin}..{highPMax}]");
+
+        // 3. MaxTrackedChasers = 32 & ChaserPositions network payload stays well under Riptide limit
+        Assert(EvadeKillcamRingBuffer.MaxTrackedChasers == 32,
+            $"MaxTrackedChasers must be 32, got {EvadeKillcamRingBuffer.MaxTrackedChasers}");
+        var bigRing = new EvadeKillcamRingBuffer();
+        int slot = bigRing.BeginFrame(1.0, 0f, 0f, 0f, 0f, 1f, forceRecord: true);
+        for (int i = 0; i < 32; i++)
+        {
+            bigRing.AddChaserToFrame(slot, (ushort)(i + 1), (byte)(i % 4), 10f + i, 0f, 0f, 0f, 0f, 1f);
+        }
+
+        bigRing.AddChaserToFrame(slot, 100, 0, 1.0f, 0f, 0f, 0f, 0f, 1f); // 33rd ignored cleanly without overflow
+        Assert(bigRing.FrameCount == 1, "ring buffer must accept 32 chasers without throwing");
+
+        EvadeSpecialRoundConfig extraBots = EvadeSpecialRounds.GetConfig(EvadeSpecialRoundType.ExtraBots);
+        int maxExtraBotsTotal = EvadeChaserBrain.MaxLargeMapChaserCount + extraBots.ExtraChaserCount;
+        Assert(maxExtraBotsTotal == 19 && maxExtraBotsTotal <= EvadeKillcamRingBuffer.MaxTrackedChasers,
+            $"max ExtraBots count on massive mall should be 19 <= 32, got {maxExtraBotsTotal}");
+        int payloadAtMaxExtraBots = EvadeChaserSyncMath.ComputeChaserPositionsPayloadBytes(maxExtraBotsTotal);
+        int payloadAt32 = EvadeChaserSyncMath.ComputeChaserPositionsPayloadBytes(32);
+        int payloadAtChunkCap = EvadeChaserSyncMath.ComputeChaserPositionsPayloadBytes(EvadeChaserSyncMath.MaxChasersPerPositionPacket);
+        Assert(payloadAtMaxExtraBots <= EvadeChaserSyncMath.RiptideDefaultMaxPayloadBytes
+            && payloadAt32 <= EvadeChaserSyncMath.RiptideDefaultMaxPayloadBytes
+            && payloadAtChunkCap <= EvadeChaserSyncMath.RiptideDefaultMaxPayloadBytes,
+            $"ChaserPositions payload must fit Riptide 1225B limit (19->{payloadAtMaxExtraBots}B, 32->{payloadAt32}B, cap->{payloadAtChunkCap}B)");
+
+        // 4. Large-map single-spawn-spot selection & untouched tuned chase/hitbox/sight/drop constants
+        var candidates = new List<EvadeSpawnCandidate>
+        {
+            new EvadeSpawnCandidate(0f, 0f, 0f, 15f),     // too close
+            new EvadeSpawnCandidate(60f, 0f, 0f, 60f),    // ideal band
+            new EvadeSpawnCandidate(110f, 0f, 0f, 110f),  // ideal band
+            new EvadeSpawnCandidate(320f, 0f, 0f, 320f),  // very far corner
+        };
+        var picked = new HashSet<int>();
+        for (int roll = 0; roll < 8; roll++)
+        {
+            int idx = EvadeRoundLogic.SelectLargeMapChaserSpawnIndex(candidates, roll, out bool metPref, out bool metHard);
+            Assert(metPref && metHard && (idx == 1 || idx == 2),
+                $"large-map spawn picker must choose fair [35..140m] band, got idx={idx}");
+            picked.Add(idx);
+        }
+
+        Assert(picked.Count == 2, "large-map spawn picker should vary across valid [35..140m] spawns");
+
+        Assert(Math.Abs(EvadeChaserBrain.BaseChaseSpeed - 15.8f) < 0.001f
+            && Math.Abs(EvadeChaserBrain.BaseWanderSpeed - 9.5f) < 0.001f
+            && Math.Abs(EvadeChaserBrain.SightRange - 40f) < 0.001f
+            && Math.Abs(EvadeChaserBrain.LoseTargetRange - 55f) < 0.001f
+            && Math.Abs(EvadeChaserBrain.ContactDownRadius - 1.05f) < 0.001f
+            && Math.Abs(EvadeChaserBrain.DropGravity - 28.0f) < 0.001f,
+            "tuned speed, hitbox, sight, and drop values must remain untouched");
+
+        // 5. LayoutVersion stale-scene auto-regeneration logic
+        Assert(EvadeMallLayout.LayoutVersion >= 6, $"LayoutVersion must be >= 6, got {EvadeMallLayout.LayoutVersion}");
+        string staleYaml = $"m_Name: EvadeMall_LayoutVersion_{EvadeMallLayout.LayoutVersion - 1}\n";
+        string prefixCollisionYaml = $"m_Name: EvadeMall_LayoutVersion_{EvadeMallLayout.LayoutVersion}0\n";
+        string currentYaml = $"m_Name: EvadeMall_LayoutVersion_{EvadeMallLayout.LayoutVersion}\n";
+        Assert(!EvadeMallLayout.IsSceneVersionCurrent(staleYaml), "stale LayoutVersion must trigger rebuild");
+        Assert(!EvadeMallLayout.IsSceneVersionCurrent(prefixCollisionYaml), "prefix digit collision must not falsely pass version check");
+        Assert(EvadeMallLayout.IsSceneVersionCurrent(currentYaml), "matching LayoutVersion must pass version check");
+
+        // 6. Ground-floor-only trailer bay doors in AutoCenter and SouthLoadingHub
+        string b1Src = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.WingsBatch1.cs"));
+        string b2Src = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.WingsBatch2.cs"));
+        int autoBayIdx = b1Src.IndexOf("Auto_BayDoor_", StringComparison.Ordinal);
+        int southDockIdx = b2Src.IndexOf("SouthHub_DockDoor_", StringComparison.Ordinal);
+        Assert(autoBayIdx > 0 && b1Src.Substring(Math.Max(0, autoBayIdx - 280), 280).Contains("if (f == 0)"),
+            "AutoCenter bay doors must be limited to ground floor (f == 0)");
+        Assert(southDockIdx > 0 && b2Src.Substring(Math.Max(0, southDockIdx - 280), 280).Contains("if (f == 0)"),
+            "SouthLoadingHub trailer dock doors must be limited to ground floor (f == 0)");
+
+        // 7. Editor-only screenshot & diagnostics tool (Assets/Editor/EvadeMallCapture.cs + .meta)
+        string capturePath = Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallCapture.cs");
+        Assert(File.Exists(capturePath) && File.Exists(capturePath + ".meta"),
+            "Assets/Editor/EvadeMallCapture.cs and its .meta must exist");
+        string captureSrc = File.ReadAllText(capturePath);
+        Assert(captureSrc.Contains("#if UNITY_EDITOR")
+            && captureSrc.Contains("public static class EvadeMallCapture")
+            && captureSrc.Contains("public static void Capture()")
+            && captureSrc.Contains("ShaderUtil.allowAsyncCompilation = false;")
+            && captureSrc.Contains("EvadeMallSceneBuilder.BuildAndBakeScene();")
+            && captureSrc.Contains("EditorSceneManager.OpenScene(")
+            && captureSrc.Contains("Builds/MallShots")
+            && captureSrc.Contains("1280")
+            && captureSrc.Contains("720")
+            && captureSrc.Contains("EncodeToJPG(")
+            && captureSrc.Contains("report.txt")
+            && captureSrc.Contains("LastNavMeshBakeSeconds")
+            && captureSrc.Contains("NavMesh.SamplePosition(")
+            && captureSrc.Contains("NavMesh.CalculatePath(")
+            && captureSrc.Contains("NavMeshPathStatus.PathComplete"),
+            "EvadeMallCapture must implement batchmode URP capture, warmup, async-shader guard, scene rebuild, and NavMesh spawn report");
+        Assert(!captureSrc.Contains("FindFirstObjectByType") && !captureSrc.Contains("FindObjectsByType"),
+            "EvadeMallCapture must use Unity 2021.3 APIs (FindObjectsOfType, not Unity 2022/6 FindObjectsByType)");
+        int shotSpecCount = Regex.Matches(captureSrc, @"new ShotSpec\(").Count;
+        Assert(shotSpecCount >= 30 && shotSpecCount <= 40,
+            $"EvadeMallCapture must define 30-40 shots, got {shotSpecCount}");
     }
 
     internal static void Assert(bool condition, string message)

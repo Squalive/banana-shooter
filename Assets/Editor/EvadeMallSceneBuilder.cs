@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using Evade;
 using Manager;
@@ -14,6 +15,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
+using Debug = UnityEngine.Debug;
 
 /// <summary>
 /// Procedural Unity Editor scene builder for the 4x expanded pure-indoor Evade map:
@@ -26,6 +28,8 @@ using UnityEngine.SceneManagement;
 /// </summary>
 public static partial class EvadeMallSceneBuilder
 {
+    public static double LastNavMeshBakeSeconds { get; private set; }
+
     private const int LayerDefault = 0;
     private const int LayerGround = 3;
     private const int LayerGrapple = 10;
@@ -204,7 +208,10 @@ public static partial class EvadeMallSceneBuilder
         // 13. Save scene, configure & bake NavMesh for 0.7m nextbot agents, then re-save
         EditorSceneManager.SaveScene(scene, EvadeMallLayout.SceneAssetPath);
         ConfigureSceneNavMeshSettings();
+        Stopwatch navWatch = Stopwatch.StartNew();
         NavMeshBuilder.BuildNavMesh();
+        navWatch.Stop();
+        LastNavMeshBakeSeconds = navWatch.Elapsed.TotalSeconds;
         EditorSceneManager.SaveScene(scene, EvadeMallLayout.SceneAssetPath);
 
         // 14. Register EvadeMall in EditorBuildSettings if not already present
@@ -212,16 +219,15 @@ public static partial class EvadeMallSceneBuilder
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
-        Debug.Log($"[EvadeMallSceneBuilder] Built and baked 4x Abandoned Mega-Mall ({EvadeMallLayout.TotalWidthX:0}m x {EvadeMallLayout.TotalDepthZ:0}m) at {EvadeMallLayout.SceneAssetPath}");
+        Debug.Log($"[EvadeMallSceneBuilder] Built and baked Abandoned Mega-Mall ({EvadeMallLayout.TotalWidthX:0}m x {EvadeMallLayout.TotalDepthZ:0}m, v{EvadeMallLayout.LayoutVersion}, NavMesh {LastNavMeshBakeSeconds:F2}s) at {EvadeMallLayout.SceneAssetPath}");
     }
 
     public static void EnsureSceneBuiltAndRegistered(bool forceRebuild = false)
     {
         string fullScenePath = Path.GetFullPath(EvadeMallLayout.SceneAssetPath);
         string fullNavMeshPath = Path.GetFullPath("Assets/Scenes/EvadeMall/NavMesh.asset");
-        string expectedVersionMarker = $"EvadeMall_LayoutVersion_{EvadeMallLayout.LayoutVersion}";
         bool isStaleVersion = File.Exists(fullScenePath)
-            && !File.ReadAllText(fullScenePath).Contains(expectedVersionMarker);
+            && !EvadeMallLayout.IsSceneVersionCurrent(File.ReadAllText(fullScenePath), EvadeMallLayout.LayoutVersion);
         if (forceRebuild || isStaleVersion || !File.Exists(fullScenePath) || !File.Exists(fullNavMeshPath))
         {
             BuildAndBakeScene();
@@ -1537,11 +1543,47 @@ public static partial class EvadeMallSceneBuilder
         AddPointLight(name, parent, pos, color, intensity, range, dynamicLights);
     }
 
+    private readonly struct VisualBatchKey : IEquatable<VisualBatchKey>
+    {
+        public readonly Material Material;
+        public readonly int CellX;
+        public readonly int CellZ;
+
+        public VisualBatchKey(Material material, int cellX, int cellZ)
+        {
+            Material = material;
+            CellX = cellX;
+            CellZ = cellZ;
+        }
+
+        public bool Equals(VisualBatchKey other)
+        {
+            return ReferenceEquals(Material, other.Material) && CellX == other.CellX && CellZ == other.CellZ;
+        }
+
+        public override bool Equals(object obj)
+        {
+            return obj is VisualBatchKey other && Equals(other);
+        }
+
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                int h = Material != null ? Material.GetHashCode() : 0;
+                h = (h * 397) ^ CellX;
+                h = (h * 397) ^ CellZ;
+                return h;
+            }
+        }
+    }
+
     private static void CombineVisualMeshesByMaterial(Transform root)
     {
+        const float SpatialChunkMeters = 64f;
         MeshFilter[] filters = root.GetComponentsInChildren<MeshFilter>(includeInactive: false);
-        Dictionary<Material, List<CombineInstance>> groups = new Dictionary<Material, List<CombineInstance>>();
-        List<GameObject> toRemove = new List<GameObject>();
+        Dictionary<VisualBatchKey, List<CombineInstance>> groups = new Dictionary<VisualBatchKey, List<CombineInstance>>();
+        List<(GameObject Go, VisualBatchKey Key)> toRemove = new List<(GameObject, VisualBatchKey)>();
 
         for (int i = 0; i < filters.Length; i++)
         {
@@ -1563,11 +1605,14 @@ public static partial class EvadeMallSceneBuilder
                 continue;
             }
 
-            Material mat = mr.sharedMaterial;
-            if (!groups.TryGetValue(mat, out List<CombineInstance> list))
+            Vector3 worldPos = mf.transform.position;
+            int cellX = Mathf.FloorToInt(worldPos.x / SpatialChunkMeters);
+            int cellZ = Mathf.FloorToInt(worldPos.z / SpatialChunkMeters);
+            VisualBatchKey key = new VisualBatchKey(mr.sharedMaterial, cellX, cellZ);
+            if (!groups.TryGetValue(key, out List<CombineInstance> list))
             {
                 list = new List<CombineInstance>();
-                groups[mat] = list;
+                groups[key] = list;
             }
 
             CombineInstance ci = new CombineInstance
@@ -1576,7 +1621,7 @@ public static partial class EvadeMallSceneBuilder
                 transform = root.worldToLocalMatrix * mf.transform.localToWorldMatrix,
             };
             list.Add(ci);
-            toRemove.Add(mf.gameObject);
+            toRemove.Add((mf.gameObject, key));
         }
 
         if (groups.Count == 0)
@@ -1588,7 +1633,7 @@ public static partial class EvadeMallSceneBuilder
         batchRoot.transform.SetParent(root, false);
 
         int batchIndex = 0;
-        foreach (KeyValuePair<Material, List<CombineInstance>> kvp in groups)
+        foreach (KeyValuePair<VisualBatchKey, List<CombineInstance>> kvp in groups)
         {
             if (kvp.Value.Count < 2)
             {
@@ -1597,7 +1642,7 @@ public static partial class EvadeMallSceneBuilder
 
             Mesh combined = new Mesh
             {
-                name = $"VisualBatch_{kvp.Key.name}_{batchIndex++}",
+                name = $"VisualBatch_{kvp.Key.Material.name}_{kvp.Key.CellX}_{kvp.Key.CellZ}_{batchIndex++}",
                 indexFormat = IndexFormat.UInt32,
             };
             combined.CombineMeshes(kvp.Value.ToArray(), mergeSubMeshes: true, useMatrices: true);
@@ -1609,21 +1654,20 @@ public static partial class EvadeMallSceneBuilder
             MeshFilter mf = go.AddComponent<MeshFilter>();
             mf.sharedMesh = combined;
             MeshRenderer mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = kvp.Key;
+            mr.sharedMaterial = kvp.Key.Material;
             GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccludeeStatic);
         }
 
         // Destroy original individual visual primitives that were merged into multi-mesh batches
         for (int i = 0; i < toRemove.Count; i++)
         {
-            GameObject go = toRemove[i];
+            GameObject go = toRemove[i].Go;
             if (go == null)
             {
                 continue;
             }
 
-            MeshRenderer mr = go.GetComponent<MeshRenderer>();
-            if (mr != null && mr.sharedMaterial != null && groups.TryGetValue(mr.sharedMaterial, out List<CombineInstance> list) && list.Count >= 2 && go.transform.childCount == 0)
+            if (groups.TryGetValue(toRemove[i].Key, out List<CombineInstance> list) && list.Count >= 2 && go.transform.childCount == 0)
             {
                 UnityEngine.Object.DestroyImmediate(go);
             }

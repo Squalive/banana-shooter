@@ -12,6 +12,27 @@ namespace Evade
         public const float VelocityQuantScale = 100f;
         public const float MaxQuantizableVelocity = 327.67f;
 
+        /// <summary>
+        /// Wire layout for <c>EvadeSyncOpcode.ChaserPositions</c>:
+        /// 2-byte message ID + 1-byte opcode + 1-byte count + 21 bytes per chaser
+        /// (2B ChaserId + 12B Vector3 position + 6B quantized velocity + 1B flags).
+        /// Riptide default <c>Message.MaxPayloadSize</c> is 1225 bytes.
+        /// </summary>
+        public const int ChaserPositionsHeaderBytes = 4;
+        public const int ChaserPositionEntryBytes = 21;
+        public const int RiptideDefaultMaxPayloadBytes = 1225;
+        public const int MaxChasersPerPositionPacket = 48;
+
+        public static int ComputeChaserPositionsPayloadBytes(int chaserCount)
+        {
+            if (chaserCount <= 0)
+            {
+                return ChaserPositionsHeaderBytes;
+            }
+
+            return ChaserPositionsHeaderBytes + (chaserCount * ChaserPositionEntryBytes);
+        }
+
         private const byte StateMask = 0x03;
         private const byte ClimbingFlag = 0x04;
         private const byte DroppingFlag = 0x08;

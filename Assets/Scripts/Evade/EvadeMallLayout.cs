@@ -332,7 +332,43 @@ namespace Evade
     /// </summary>
     public static partial class EvadeMallLayout
     {
-        public const int LayoutVersion = 5;
+        public const int LayoutVersion = 6;
+        public const string LayoutVersionMarkerPrefix = "EvadeMall_LayoutVersion_";
+
+        public static string GetLayoutVersionMarker(int version = LayoutVersion)
+        {
+            return LayoutVersionMarkerPrefix + version;
+        }
+
+        public static bool IsSceneVersionCurrent(string sceneYamlText, int expectedVersion = LayoutVersion)
+        {
+            if (string.IsNullOrEmpty(sceneYamlText))
+            {
+                return false;
+            }
+
+            string marker = GetLayoutVersionMarker(expectedVersion);
+            int searchFrom = 0;
+            while (searchFrom < sceneYamlText.Length)
+            {
+                int idx = sceneYamlText.IndexOf(marker, searchFrom, StringComparison.Ordinal);
+                if (idx < 0)
+                {
+                    return false;
+                }
+
+                int end = idx + marker.Length;
+                bool trailingDigit = end < sceneYamlText.Length && char.IsDigit(sceneYamlText[end]);
+                if (!trailingDigit)
+                {
+                    return true;
+                }
+
+                searchFrom = end;
+            }
+
+            return false;
+        }
         public const string SceneName = "EvadeMall";
         public const string DisplayName = "Abandoned Mall";
         public const string SceneAssetPath = "Assets/Scenes/EvadeMall.unity";

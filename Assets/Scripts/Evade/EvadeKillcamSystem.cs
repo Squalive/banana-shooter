@@ -190,7 +190,7 @@ namespace Evade
         public const float BufferDurationSeconds = 4.0f;
         public const int SampleRateHz = 30;
         public const int FrameCapacity = 128;
-        public const int MaxTrackedChasers = 16;
+        public const int MaxTrackedChasers = 32;
         public const float DefaultMaxKillerDetectDistance = 6.5f;
         private const double MinFrameInterval = 1.0 / SampleRateHz;
         private const double MaxContiguousGapSeconds = 0.75;

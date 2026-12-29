@@ -416,12 +416,15 @@ public static partial class EvadeMallSceneBuilder
                 BuildAisleRow(geom.transform, props.transform, $"SouthHub_Pallet_F{f}_{i:00}", EvadeMallLayout.SouthLoadingPalletIslands[i], fy, height: 1.2f, palette.PalletWood, b2.FreightConcrete, palette.GarageYellowStripe);
             }
 
-            // 6 Flush visual semi-trailer dock doors along the South exterior wall (Z = -149.6)
-            float[] dockXs = { 16f, 32f, 48f, 80f, 96f, 112f };
-            for (int d = 0; d < dockXs.Length; d++)
+            // 6 Flush visual semi-trailer dock doors along the South exterior wall (ground floor only)
+            if (f == 0)
             {
-                CreateVisualBox($"SouthHub_DockDoor_F{f}_{d:00}", props.transform, new Vector3(dockXs[d], fy + 2.4f, -149.55f), new Vector3(5.6f, 4.6f, 0.3f), palette.LoadingDockDoor);
-                CreateVisualBox($"SouthHub_DockStripe_F{f}_{d:00}", props.transform, new Vector3(dockXs[d], fy + 4.85f, -149.45f), new Vector3(6.0f, 0.32f, 0.36f), palette.GarageYellowStripe);
+                float[] dockXs = { 16f, 32f, 48f, 80f, 96f, 112f };
+                for (int d = 0; d < dockXs.Length; d++)
+                {
+                    CreateVisualBox($"SouthHub_DockDoor_F{f}_{d:00}", props.transform, new Vector3(dockXs[d], fy + 2.4f, -149.55f), new Vector3(5.6f, 4.6f, 0.3f), palette.LoadingDockDoor);
+                    CreateVisualBox($"SouthHub_DockStripe_F{f}_{d:00}", props.transform, new Vector3(dockXs[d], fy + 4.85f, -149.45f), new Vector3(6.0f, 0.32f, 0.36f), palette.GarageYellowStripe);
+                }
             }
         }
     }

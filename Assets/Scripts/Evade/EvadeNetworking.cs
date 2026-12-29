@@ -68,44 +68,56 @@ namespace Evade
                 return;
             }
 
-            int validCount = 0;
-            for (int i = 0; i < chasers.Count && validCount < 255; i++)
+            int validTotal = 0;
+            for (int i = 0; i < chasers.Count && validTotal < 255; i++)
             {
                 if (chasers[i] != null)
                 {
-                    validCount++;
+                    validTotal++;
                 }
             }
 
-            if (validCount == 0)
+            if (validTotal == 0)
             {
                 return;
             }
 
-            Message msg = Message.Create(MessageSendMode.Unreliable, (ushort)ServerToClientId.EvadeSync);
-            msg.AddByte((byte)EvadeSyncOpcode.ChaserPositions);
-            msg.AddByte((byte)validCount);
-
-            int written = 0;
-            for (int i = 0; i < chasers.Count && written < validCount; i++)
+            int maxPerPacket = EvadeChaserSyncMath.MaxChasersPerPositionPacket;
+            int cursor = 0;
+            int remaining = validTotal;
+            while (remaining > 0)
             {
-                EvadeChaserServer chaser = chasers[i];
-                if (chaser == null)
+                int batchCount = remaining < maxPerPacket ? remaining : maxPerPacket;
+                Message msg = Message.Create(MessageSendMode.Unreliable, (ushort)ServerToClientId.EvadeSync);
+                msg.AddByte((byte)EvadeSyncOpcode.ChaserPositions);
+                msg.AddByte((byte)batchCount);
+
+                int written = 0;
+                while (cursor < chasers.Count && written < batchCount)
                 {
-                    continue;
+                    EvadeChaserServer chaser = chasers[cursor++];
+                    if (chaser == null)
+                    {
+                        continue;
+                    }
+
+                    Vector3 vel = chaser.CurrentVelocity;
+                    msg.AddUShort(chaser.ChaserId);
+                    msg.AddVector3(chaser.transform.position);
+                    msg.AddShort(EvadeChaserSyncMath.QuantizeVelocityComponent(vel.x));
+                    msg.AddShort(EvadeChaserSyncMath.QuantizeVelocityComponent(vel.y));
+                    msg.AddShort(EvadeChaserSyncMath.QuantizeVelocityComponent(vel.z));
+                    msg.AddByte(EvadeChaserSyncMath.PackStateAndFlags(chaser.Brain.State, chaser.IsClimbing, chaser.IsDropping));
+                    written++;
                 }
 
-                Vector3 vel = chaser.CurrentVelocity;
-                msg.AddUShort(chaser.ChaserId);
-                msg.AddVector3(chaser.transform.position);
-                msg.AddShort(EvadeChaserSyncMath.QuantizeVelocityComponent(vel.x));
-                msg.AddShort(EvadeChaserSyncMath.QuantizeVelocityComponent(vel.y));
-                msg.AddShort(EvadeChaserSyncMath.QuantizeVelocityComponent(vel.z));
-                msg.AddByte(EvadeChaserSyncMath.PackStateAndFlags(chaser.Brain.State, chaser.IsClimbing, chaser.IsDropping));
-                written++;
+                NetworkServerManager.Instance.Server.SendToAll(msg);
+                remaining -= written;
+                if (written == 0)
+                {
+                    break;
+                }
             }
-
-            NetworkServerManager.Instance.Server.SendToAll(msg);
         }
 
         public static void SendChaserDespawnToAll(ushort chaserId)

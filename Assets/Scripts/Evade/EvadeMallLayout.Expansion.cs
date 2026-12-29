@@ -183,39 +183,69 @@ namespace Evade
             return list.ToArray();
         }
 
-        // Temporary player spawns distributed across all 3 floors of the new expansion wings (Milestone 2)
+        // 28 expansion player spawns across all 14 expansion zones & 3 floors (32 core + 28 expansion = 60 total)
         public static readonly EvadeMallSpawnDef[] ExpansionPlayerSpawns =
         {
-            // Ground floor (L1)
+            // Ground floor (L1) — 10 spawns
             new EvadeMallSpawnDef("PlayerSpawn_Exp_WestCourt_L1", EvadeMallZoneId.WestCourt, -164f, GroundFloorY + 1.1f, 15f, 0),
             new EvadeMallSpawnDef("PlayerSpawn_Exp_EastAnchor_L1", EvadeMallZoneId.EastAnchorStore, 164f, GroundFloorY + 1.1f, 34f, 0),
             new EvadeMallSpawnDef("PlayerSpawn_Exp_Supermarket_L1", EvadeMallZoneId.Supermarket, -64f, GroundFloorY + 1.1f, 114f, 0),
             new EvadeMallSpawnDef("PlayerSpawn_Exp_Bowling_L1", EvadeMallZoneId.BowlingAlley, -64f, GroundFloorY + 1.1f, -114f, 0),
+            new EvadeMallSpawnDef("PlayerSpawn_Exp_NorthRing_L1", EvadeMallZoneId.NorthRingConcourse, -64f, GroundFloorY + 1.1f, 96f, 0),
+            new EvadeMallSpawnDef("PlayerSpawn_Exp_SouthRing_L1", EvadeMallZoneId.SouthRingConcourse, 64f, GroundFloorY + 1.1f, -96f, 0),
+            new EvadeMallSpawnDef("PlayerSpawn_Exp_EastRing_L1", EvadeMallZoneId.EastRingConcourse, 118f, GroundFloorY + 1.1f, 30f, 0),
+            new EvadeMallSpawnDef("PlayerSpawn_Exp_Botanical_L1", EvadeMallZoneId.BotanicalPlaza, 64f, GroundFloorY + 1.1f, 112f, 0),
+            new EvadeMallSpawnDef("PlayerSpawn_Exp_SouthHub_L1", EvadeMallZoneId.SouthLoadingHub, 64f, GroundFloorY + 1.1f, -114f, 0),
+            new EvadeMallSpawnDef("PlayerSpawn_Exp_AutoCenter_L1", EvadeMallZoneId.AutoCenter, 164f, GroundFloorY + 1.1f, -126f, 0),
 
-            // Second floor (L2)
+            // Second floor (L2) — 9 spawns
             new EvadeMallSpawnDef("PlayerSpawn_Exp_KidsPlay_L2", EvadeMallZoneId.KidsPlayZone, -138f, UpperFloorY + 1.1f, -90f, 1),
             new EvadeMallSpawnDef("PlayerSpawn_Exp_EastCourt_L2", EvadeMallZoneId.EastCourt, 138f, UpperFloorY + 1.1f, 105f, 1),
             new EvadeMallSpawnDef("PlayerSpawn_Exp_Botanical_L2", EvadeMallZoneId.BotanicalPlaza, 22f, UpperFloorY + 1.1f, 127f, 1),
             new EvadeMallSpawnDef("PlayerSpawn_Exp_NorthRing_L2", EvadeMallZoneId.NorthRingConcourse, 64f, UpperFloorY + 1.1f, 96f, 1),
+            new EvadeMallSpawnDef("PlayerSpawn_Exp_WestRing_L2", EvadeMallZoneId.WestRingConcourse, -118f, UpperFloorY + 1.1f, -30f, 1),
+            new EvadeMallSpawnDef("PlayerSpawn_Exp_SouthRing_L2", EvadeMallZoneId.SouthRingConcourse, -64f, UpperFloorY + 1.1f, -96f, 1),
+            new EvadeMallSpawnDef("PlayerSpawn_Exp_Nordic_L2", EvadeMallZoneId.NordicWarehouse, -164f, UpperFloorY + 1.1f, 105f, 1),
+            new EvadeMallSpawnDef("PlayerSpawn_Exp_EastAnchor_L2", EvadeMallZoneId.EastAnchorStore, 164f, UpperFloorY + 1.1f, 0f, 1),
+            new EvadeMallSpawnDef("PlayerSpawn_Exp_Bowling_L2", EvadeMallZoneId.BowlingAlley, -22f, UpperFloorY + 1.1f, -114f, 1),
 
-            // Third floor (L3)
+            // Third floor (L3) — 9 spawns
             new EvadeMallSpawnDef("PlayerSpawn_Exp_Nordic_L3", EvadeMallZoneId.NordicWarehouse, -164f, ThirdFloorY + 1.1f, 105f, 2),
             new EvadeMallSpawnDef("PlayerSpawn_Exp_EastAnchor_L3", EvadeMallZoneId.EastAnchorStore, 164f, ThirdFloorY + 1.1f, -34f, 2),
             new EvadeMallSpawnDef("PlayerSpawn_Exp_SouthHub_L3", EvadeMallZoneId.SouthLoadingHub, 64f, ThirdFloorY + 1.1f, -127f, 2),
             new EvadeMallSpawnDef("PlayerSpawn_Exp_WestRing_L3", EvadeMallZoneId.WestRingConcourse, -118f, ThirdFloorY + 1.1f, 60f, 2),
+            new EvadeMallSpawnDef("PlayerSpawn_Exp_EastRing_L3", EvadeMallZoneId.EastRingConcourse, 118f, ThirdFloorY + 1.1f, -30f, 2),
+            new EvadeMallSpawnDef("PlayerSpawn_Exp_WestCourt_L3", EvadeMallZoneId.WestCourt, -138f, ThirdFloorY + 1.1f, 38f, 2),
+            new EvadeMallSpawnDef("PlayerSpawn_Exp_Supermarket_L3", EvadeMallZoneId.Supermarket, -64f, ThirdFloorY + 1.1f, 114f, 2),
+            new EvadeMallSpawnDef("PlayerSpawn_Exp_Botanical_L3", EvadeMallZoneId.BotanicalPlaza, 106f, ThirdFloorY + 1.1f, 127f, 2),
+            new EvadeMallSpawnDef("PlayerSpawn_Exp_Bowling_L3", EvadeMallZoneId.BowlingAlley, -64f, ThirdFloorY + 1.1f, -114f, 2),
         };
 
-        // Temporary chaser spawns in the outer wings across all 3 floors (far from player spawns)
+        // 17 expansion chaser spawn candidates across the outer wings & all 3 floors (28 core + 17 expansion = 45 total)
         public static readonly EvadeMallSpawnDef[] ExpansionChaserSpawns =
         {
+            // Ground floor (L1) — 6 spawns
             new EvadeMallSpawnDef("ChaserSpawn_Exp_Nordic_L1", EvadeMallZoneId.NordicWarehouse, -184f, GroundFloorY + 1.1f, 134f, 0),
             new EvadeMallSpawnDef("ChaserSpawn_Exp_AutoCenter_L1", EvadeMallZoneId.AutoCenter, 184f, GroundFloorY + 1.1f, -134f, 0),
             new EvadeMallSpawnDef("ChaserSpawn_Exp_EastCourt_L1", EvadeMallZoneId.EastCourt, 186f, GroundFloorY + 1.1f, 134f, 0),
             new EvadeMallSpawnDef("ChaserSpawn_Exp_KidsPlay_L1", EvadeMallZoneId.KidsPlayZone, -186f, GroundFloorY + 1.1f, -138f, 0),
+            new EvadeMallSpawnDef("ChaserSpawn_Exp_Supermarket_L1", EvadeMallZoneId.Supermarket, -114f, GroundFloorY + 1.1f, 138f, 0),
+            new EvadeMallSpawnDef("ChaserSpawn_Exp_Bowling_L1", EvadeMallZoneId.BowlingAlley, -114f, GroundFloorY + 1.1f, -124f, 0),
+
+            // Second floor (L2) — 6 spawns
             new EvadeMallSpawnDef("ChaserSpawn_Exp_AutoCenter_L2", EvadeMallZoneId.AutoCenter, 184f, UpperFloorY + 1.1f, -105f, 1),
             new EvadeMallSpawnDef("ChaserSpawn_Exp_Supermarket_L2", EvadeMallZoneId.Supermarket, -114f, UpperFloorY + 1.1f, 138f, 1),
+            new EvadeMallSpawnDef("ChaserSpawn_Exp_WestCourt_L2", EvadeMallZoneId.WestCourt, -188f, UpperFloorY + 1.1f, 38f, 1),
+            new EvadeMallSpawnDef("ChaserSpawn_Exp_Botanical_L2", EvadeMallZoneId.BotanicalPlaza, 106f, UpperFloorY + 1.1f, 140f, 1),
+            new EvadeMallSpawnDef("ChaserSpawn_Exp_SouthHub_L2", EvadeMallZoneId.SouthLoadingHub, 120f, UpperFloorY + 1.1f, -126f, 1),
+            new EvadeMallSpawnDef("ChaserSpawn_Exp_EastAnchor_L2", EvadeMallZoneId.EastAnchorStore, 188f, UpperFloorY + 1.1f, 40f, 1),
+
+            // Third floor (L3) — 5 spawns
             new EvadeMallSpawnDef("ChaserSpawn_Exp_EastCourt_L3", EvadeMallZoneId.EastCourt, 186f, ThirdFloorY + 1.1f, 105f, 2),
             new EvadeMallSpawnDef("ChaserSpawn_Exp_KidsPlay_L3", EvadeMallZoneId.KidsPlayZone, -188f, ThirdFloorY + 1.1f, -90f, 2),
+            new EvadeMallSpawnDef("ChaserSpawn_Exp_Nordic_L3", EvadeMallZoneId.NordicWarehouse, -184f, ThirdFloorY + 1.1f, 134f, 2),
+            new EvadeMallSpawnDef("ChaserSpawn_Exp_AutoCenter_L3", EvadeMallZoneId.AutoCenter, 184f, ThirdFloorY + 1.1f, -134f, 2),
+            new EvadeMallSpawnDef("ChaserSpawn_Exp_NorthRing_L3", EvadeMallZoneId.NorthRingConcourse, 0f, ThirdFloorY + 1.1f, 96f, 2),
         };
 
         public static EvadeMallRect GetRampFootprintRect(in EvadeMallRampDef ramp)

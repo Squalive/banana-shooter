@@ -454,6 +454,72 @@ namespace Evade
         }
 
         /// <summary>
+        /// Large-map (400m x 300m) single-spot picker: selects randomly among candidates in the
+        /// fair [preferredMinDistance .. maxIdealDistance] band so bots spawn safely out of immediate
+        /// sight while still reaching players within seconds instead of always picking one far corner.
+        /// </summary>
+        public static int SelectLargeMapChaserSpawnIndex(
+            IReadOnlyList<EvadeSpawnCandidate> candidates,
+            int randomRoll,
+            out bool metPreferredMinDistance,
+            out bool metHardMinDistance,
+            float preferredMinDistance = PreferredChaserSpawnMinDistance,
+            float maxIdealDistance = 140f,
+            float hardMinDistance = HardChaserSpawnMinDistance)
+        {
+            metPreferredMinDistance = false;
+            metHardMinDistance = false;
+            if (candidates == null || candidates.Count == 0)
+            {
+                return -1;
+            }
+
+            List<int> idealIndices = new List<int>();
+            List<int> preferredIndices = new List<int>();
+
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                float d = candidates[i].MinPlayerDistance;
+                if (float.IsNaN(d) || float.IsInfinity(d))
+                {
+                    continue;
+                }
+
+                if (d >= preferredMinDistance)
+                {
+                    preferredIndices.Add(i);
+                    if (d <= maxIdealDistance)
+                    {
+                        idealIndices.Add(i);
+                    }
+                }
+            }
+
+            if (idealIndices.Count > 0)
+            {
+                metPreferredMinDistance = true;
+                metHardMinDistance = true;
+                int pick = ((randomRoll % idealIndices.Count) + idealIndices.Count) % idealIndices.Count;
+                return idealIndices[pick];
+            }
+
+            if (preferredIndices.Count > 0)
+            {
+                metPreferredMinDistance = true;
+                metHardMinDistance = true;
+                int pick = ((randomRoll % preferredIndices.Count) + preferredIndices.Count) % preferredIndices.Count;
+                return preferredIndices[pick];
+            }
+
+            return SelectSingleChaserSpawnIndex(
+                candidates,
+                out metPreferredMinDistance,
+                out metHardMinDistance,
+                preferredMinDistance,
+                hardMinDistance);
+        }
+
+        /// <summary>
         /// Ensures a selected chaser spawn spot is NEVER within hardMinDistance (20m) of any active player.
         /// If the spot already clears hardMinDistance, returns it unchanged; otherwise searches radial
         /// directions outward from the player centroid to guarantee >= hardMinDistance from every player.

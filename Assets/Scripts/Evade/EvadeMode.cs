@@ -71,7 +71,7 @@ namespace Evade
         private readonly List<ushort> _affectedScratch = new List<ushort>(8);
         private readonly HashSet<ushort> _broadcastDedupScratch = new HashSet<ushort>();
         private readonly EvadeChaserReleaseScheduler _releaseScheduler = new EvadeChaserReleaseScheduler();
-        private readonly List<byte> _pendingChaserVariants = new List<byte>(16);
+        private readonly List<byte> _pendingChaserVariants = new List<byte>(32);
         private NavMeshPath _spawnPathScratch;
 
         private EvadeOverlayUI _overlayUI;
@@ -2125,10 +2125,19 @@ namespace Evade
                 scored.Add(new EvadeSpawnCandidate(c.x, c.y, c.z, minDist));
             }
 
-            int bestIdx = EvadeRoundLogic.SelectSingleChaserSpawnIndex(
-                scored,
-                out _,
-                out bool metHardMinDistance);
+            bool isLargeMap = SceneManager.GetActiveScene().name == EvadeMallLayout.SceneName
+                || (MapBound.Instance != null && (MapBound.Instance.size.x >= 240f || MapBound.Instance.size.z >= 240f));
+            bool metHardMinDistance;
+            int bestIdx = isLargeMap
+                ? EvadeRoundLogic.SelectLargeMapChaserSpawnIndex(
+                    scored,
+                    Random.Range(0, 1024),
+                    out _,
+                    out metHardMinDistance)
+                : EvadeRoundLogic.SelectSingleChaserSpawnIndex(
+                    scored,
+                    out _,
+                    out metHardMinDistance);
 
             Vector3 chosen = (bestIdx >= 0 && bestIdx < candidates.Count) ? candidates[bestIdx] : Vector3.zero;
 
@@ -2143,7 +2152,8 @@ namespace Evade
 
                 centroid /= _positionScratch.Count;
                 float bestExtraDist = bestIdx >= 0 && bestIdx < scored.Count ? scored[bestIdx].MinPlayerDistance : 0f;
-                foreach (float radius in new[] { 24f, 32f, 40f })
+                float[] probeRadii = isLargeMap ? new[] { 24f, 36f, 52f, 72f } : new[] { 24f, 32f, 40f };
+                foreach (float radius in probeRadii)
                 {
                     for (int dir = 0; dir < 12; dir++)
                     {

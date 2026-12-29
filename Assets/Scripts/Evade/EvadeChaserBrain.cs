@@ -35,8 +35,8 @@ namespace Evade
     {
         public const int MinNormalChaserCount = 4;
         public const int MaxNormalChaserCount = 6;
-        public const int MinLargeMapChaserCount = 5;
-        public const int MaxLargeMapChaserCount = 7;
+        public const int MinLargeMapChaserCount = 12;
+        public const int MaxLargeMapChaserCount = 16;
 
         /// <summary>
         /// Banana Shooter plain sprint top speed (Movement.maxSpeed) is 16.0.
@@ -565,8 +565,36 @@ namespace Evade
 
         public static int ChooseNormalChaserCount(int playerCount, int randomRoll, bool isLargeMap = false)
         {
-            int minCount = isLargeMap ? MinLargeMapChaserCount : MinNormalChaserCount;
-            int maxCount = isLargeMap ? MaxLargeMapChaserCount : MaxNormalChaserCount;
+            if (isLargeMap)
+            {
+                // Scale 12..16 smoothly with player count on the 400x300m massive mall
+                // (1-2 players -> 12..13, 3-4 -> 13..14, 5-6 -> 14..15, 7+ -> 15..16).
+                int tier = playerCount <= 2 ? 0 : (playerCount <= 4 ? 1 : (playerCount <= 6 ? 2 : 3));
+                int bandMin = MinLargeMapChaserCount + tier;
+                int bandMax = bandMin + 1;
+                if (bandMax > MaxLargeMapChaserCount)
+                {
+                    bandMax = MaxLargeMapChaserCount;
+                }
+
+                int bandSpan = bandMax - bandMin + 1;
+                int bandRoll = ((randomRoll % bandSpan) + bandSpan) % bandSpan;
+                int count = bandMin + bandRoll;
+                if (count < MinLargeMapChaserCount)
+                {
+                    return MinLargeMapChaserCount;
+                }
+
+                if (count > MaxLargeMapChaserCount)
+                {
+                    return MaxLargeMapChaserCount;
+                }
+
+                return count;
+            }
+
+            int minCount = MinNormalChaserCount;
+            int maxCount = MaxNormalChaserCount;
             int span = maxCount - minCount + 1;
             int roll = ((randomRoll % span) + span) % span;
             int baseCount = minCount + roll;

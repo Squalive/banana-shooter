@@ -319,6 +319,10 @@ partial class Program
             EvadeTests.RunFix7NextbotKillcamTests(root);
             return Task.CompletedTask;
         });
+        await Test("Evade massive mall Milestone 5: 60/45 spawns, 12-16 scaling, MaxTrackedChasers=32, packet budget, dispersion, LayoutVersion, EvadeMallCapture", () => {
+            EvadeTests.RunMassiveMallMilestone5Tests(root);
+            return Task.CompletedTask;
+        });
     }
     static async Task Test(string name, Func<Task> test)
     {
