@@ -1995,6 +1995,120 @@ static class EvadeTests
             "bots must still climb toward an active target inside LoseTargetRange (50m)");
     }
 
+    public static void RunFix6StuckOnTopDropTests(DirectoryInfo repoRoot)
+    {
+        // 1. Exact repro (now fixed): bot on raised crate/island (Y = 1.6m), player standing on floor below
+        // (floorY = 0.0m, capsule center = 1.50m, crouched = 1.05m), partial NavMesh path -> MUST drop!
+        float botY = 1.6f;
+        float standingFloorY = EvadeChaserBrain.ResolveTargetFloorY(1.50f, hasGroundHitBelowTarget: true, groundHitY: 0.0f);
+        float crouchedFloorY = EvadeChaserBrain.ResolveTargetFloorY(1.05f, hasGroundHitBelowTarget: true, groundHitY: 0.0f);
+        float fallbackFloorY = EvadeChaserBrain.ResolveTargetFloorY(1.50f, hasGroundHitBelowTarget: false, groundHitY: 0.0f);
+        Assert(Math.Abs(standingFloorY) < 0.001f && Math.Abs(crouchedFloorY) < 0.001f && Math.Abs(fallbackFloorY) < 0.001f,
+            $"target floor Y must resolve to ground under player's feet (0.0m), got standing={standingFloorY}, crouched={crouchedFloorY}, fallback={fallbackFloorY}");
+
+        float floorDelta = standingFloorY - botY; // -1.6m
+        Assert(EvadeChaserBrain.ShouldStartLedgeDrop(
+                isChasing: true, isAlreadyInVerticalAction: false, verticalCooldownRemaining: 0f,
+                heightDeltaY: floorDelta, horizontalDistance: 8f,
+                navPathBlockedOrPartial: true, navPathLength: 0f, wallBlockingLedgeEdge: false),
+            "bot 1.6m above player's floor with partial path must drop off");
+
+        // 2. Partial/invalid path triggers drop regardless of height delta (e.g. 0.6m low ledge), range (50m > 36m), or directly overhead (0.2m)
+        Assert(EvadeChaserBrain.ShouldStartLedgeDrop(
+                isChasing: true, isAlreadyInVerticalAction: false, verticalCooldownRemaining: 0f,
+                heightDeltaY: -0.6f, horizontalDistance: 50f,
+                navPathBlockedOrPartial: true, navPathLength: 0f, wallBlockingLedgeEdge: false),
+            "partial path while above target floor must drop regardless of height delta (-0.6m) or range (50m)");
+        Assert(EvadeChaserBrain.ShouldStartLedgeDrop(
+                isChasing: true, isAlreadyInVerticalAction: false, verticalCooldownRemaining: 0f,
+                heightDeltaY: -3.0f, horizontalDistance: 0.2f,
+                navPathBlockedOrPartial: true, navPathLength: 0f, wallBlockingLedgeEdge: false),
+            "bot directly overhead on a balcony/bridge must still drop off when path is partial");
+
+        // Same floor (heightDelta = 0.0m) does NOT drop even on partial path
+        Assert(!EvadeChaserBrain.ShouldStartLedgeDrop(
+                isChasing: true, isAlreadyInVerticalAction: false, verticalCooldownRemaining: 0f,
+                heightDeltaY: 0.0f, horizontalDistance: 8f,
+                navPathBlockedOrPartial: true, navPathLength: 0f, wallBlockingLedgeEdge: false),
+            "bot on the same floor must not trigger a ledge drop");
+
+        // 3. Stall toward target (< 1m progress for ~1s while above target's floor) triggers drop even with complete path & >36m range
+        var progressTracker = new EvadeChaseProgressTracker();
+        progressTracker.Update(targetId: 7, currentHorizontalDist: 44.0f, deltaTime: 0.1f);
+        Assert(!progressTracker.IsStalledTowardTarget, "must not be stalled immediately on target acquisition");
+        for (int i = 0; i < 10; i++)
+        {
+            // Bot paces along a balcony edge without closing distance (44.0 -> 43.4m in 1.0s < 1.0m)
+            progressTracker.Update(targetId: 7, currentHorizontalDist: 43.4f, deltaTime: 0.1f);
+        }
+
+        Assert(progressTracker.IsStalledTowardTarget, "closing < 1m in 1s must mark bot as stalled toward target");
+        Assert(EvadeChaserBrain.ShouldStartLedgeDrop(
+                isChasing: true, isAlreadyInVerticalAction: false, verticalCooldownRemaining: 0f,
+                heightDeltaY: -0.8f, horizontalDistance: 43.4f,
+                navPathBlockedOrPartial: false, navPathLength: 45f, wallBlockingLedgeEdge: false,
+                stalledTowardTarget: progressTracker.IsStalledTowardTarget),
+            "stalled bot above target floor must drop regardless of height delta (-0.8m) or range (43.4m)");
+
+        // Closing > 1m clears stall immediately
+        progressTracker.Update(targetId: 7, currentHorizontalDist: 41.5f, deltaTime: 0.1f);
+        Assert(!progressTracker.IsStalledTowardTarget, "making >= 1m progress toward target must clear stall flag");
+
+        // 4. Wandering bots on isolated raised islands drop to a reachable lower point
+        Assert(EvadeChaserBrain.ShouldStartWanderIslandDrop(
+                isWandering: true, isAlreadyInVerticalAction: false, verticalCooldownRemaining: 0f,
+                wanderPathPartialOrInvalid: true, wanderStuckOnIsland: false,
+                hasLowerDropPoint: true, currentY: 2.0f, lowerPointY: 0.0f),
+            "wandering bot with partial path on raised island must drop to reachable lower point");
+        Assert(EvadeChaserBrain.ShouldStartWanderIslandDrop(
+                isWandering: true, isAlreadyInVerticalAction: false, verticalCooldownRemaining: 0f,
+                wanderPathPartialOrInvalid: false, wanderStuckOnIsland: true,
+                hasLowerDropPoint: true, currentY: 1.6f, lowerPointY: 0.0f),
+            "stuck wandering bot on raised island must drop to reachable lower point");
+        Assert(!EvadeChaserBrain.ShouldStartWanderIslandDrop(
+                isWandering: true, isAlreadyInVerticalAction: false, verticalCooldownRemaining: 0f,
+                wanderPathPartialOrInvalid: true, wanderStuckOnIsland: true,
+                hasLowerDropPoint: true, currentY: 0.0f, lowerPointY: 0.0f),
+            "wandering bot already on lower floor must not drop");
+
+        // 5. Per-surface hysteresis prevents low-crate climb -> drop -> climb infinite loop
+        var hysteresis = new EvadeSurfaceClimbHysteresis();
+        hysteresis.RecordDropFromSurface(10f, 1.6f, 5f);
+        bool blockedNearCrate = hysteresis.IsReclimbSuppressed(11.2f, 0.0f, 5.5f, targetFloorY: 0.0f);
+        Assert(blockedNearCrate, "re-climbing the same crate immediately after dropping while target is on lower floor must be suppressed");
+        Assert(!EvadeChaserBrain.ShouldStartClimbOrJump(
+                isChasing: true, isAlreadyClimbing: false, climbCooldownRemaining: 0f,
+                heightDeltaY: 0.0f, horizontalDistance: 6f,
+                navPathBlockedOrPartial: true, isStuckWhileChasing: true, obstacleAhead: true,
+                targetIsAirborne: false, ceilingBlocked: false,
+                postDropSameSurfaceBlocked: blockedNearCrate),
+            "low-crate climb rule must be blocked by per-surface hysteresis after dropping off that crate");
+
+        // If the player genuinely gets ON TOP of the crate (targetFloorY = 1.6m), allow climbing immediately
+        Assert(!hysteresis.IsReclimbSuppressed(11.2f, 0.0f, 5.5f, targetFloorY: 1.6f),
+            "climbing must be allowed immediately if target actually climbs onto the raised surface");
+
+        // Different obstacle 12m away is not suppressed
+        Assert(!hysteresis.IsReclimbSuppressed(22f, 0.0f, 5f, targetFloorY: 0.0f),
+            "per-surface cooldown must not suppress climbing a distant unrelated surface");
+
+        // After cooldown expires (4.6s > 4.5s), surface is unlocked again
+        hysteresis.Tick(4.6f);
+        Assert(!hysteresis.IsReclimbSuppressed(11.2f, 0.0f, 5.5f, targetFloorY: 0.0f),
+            "per-surface cooldown must expire cleanly after PostDropSurfaceCooldownSeconds");
+
+        // 6. Server wiring & ceiling guard audit
+        string serverSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Evade", "EvadeChaserServer.cs"));
+        Assert(serverSrc.Contains("ResolveTargetFloorY")
+            && serverSrc.Contains("TryFindNearestDropEdge")
+            && serverSrc.Contains("TryFindWanderLowerDropPoint")
+            && serverSrc.Contains("EvadeSurfaceClimbHysteresis")
+            && serverSrc.Contains("EvadeChaseProgressTracker")
+            && serverSrc.Contains("IsClimbBlockedByCeilingOrRoof")
+            && serverSrc.Contains("ClampToInteriorCeiling"),
+            "EvadeChaserServer must wire floor-measured drops, edge search, wander island drops, hysteresis, and ceiling guards");
+    }
+
     internal static void Assert(bool condition, string message)
     {
         if (!condition)

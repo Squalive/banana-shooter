@@ -311,6 +311,10 @@ partial class Program
             EvadeTests.RunFix5TrackingNerfTests();
             return Task.CompletedTask;
         });
+        await Test("Evade fix 6: floor-measured ledge drops, partial/stalled/wander island drops, and climb-drop hysteresis", () => {
+            EvadeTests.RunFix6StuckOnTopDropTests(root);
+            return Task.CompletedTask;
+        });
     }
     static async Task Test(string name, Func<Task> test)
     {

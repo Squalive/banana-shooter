@@ -85,6 +85,32 @@ namespace Evade
         public const float DropMinDurationSeconds = 0.20f;
         public const float DropCooldownSeconds = 0.45f;
 
+        public const float DefaultStandingPlayerCenterOffset = 1.50f;
+        public const float DropAboveTargetFloorEpsilon = 0.25f;
+        public const float DropStallWindowSeconds = 1.0f;
+        public const float DropStallMinTargetProgressMeters = 1.0f;
+        public const float PostDropSurfaceCooldownSeconds = 4.5f;
+        public const float PostDropSurfaceRadius = 4.0f;
+        public const float PostDropSurfaceReclimbMarginY = 0.5f;
+
+        /// <summary>
+        /// Resolves the floor Y under the player's feet from a downward ground hit, falling back
+        /// to capsule center minus standing center offset when the player is over a void/missing collider.
+        /// </summary>
+        public static float ResolveTargetFloorY(float targetCenterY, bool hasGroundHitBelowTarget, float groundHitY)
+        {
+            float safeCenterY = (!float.IsNaN(targetCenterY) && !float.IsInfinity(targetCenterY)) ? targetCenterY : 0f;
+            if (hasGroundHitBelowTarget
+                && !float.IsNaN(groundHitY)
+                && !float.IsInfinity(groundHitY)
+                && groundHitY <= safeCenterY + 0.25f)
+            {
+                return groundHitY;
+            }
+
+            return safeCenterY - DefaultStandingPlayerCenterOffset;
+        }
+
         public static float GetEffectiveContactRadius(bool isRemoteClient)
         {
             return isRemoteClient ? RemoteContactDownRadius : ContactDownRadius;
@@ -195,9 +221,10 @@ namespace Evade
             bool isStuckWhileChasing,
             bool obstacleAhead,
             bool targetIsAirborne = false,
-            bool ceilingBlocked = false)
+            bool ceilingBlocked = false,
+            bool postDropSameSurfaceBlocked = false)
         {
-            if (!isChasing || isAlreadyClimbing || climbCooldownRemaining > 0f || ceilingBlocked)
+            if (!isChasing || isAlreadyClimbing || climbCooldownRemaining > 0f || ceilingBlocked || postDropSameSurfaceBlocked)
             {
                 return false;
             }
@@ -369,7 +396,8 @@ namespace Evade
 
         /// <summary>
         /// Determines whether a chasing nextbot should leap straight off a ledge toward a lower player
-        /// instead of detouring all the way around stairs/ramps via NavMesh.
+        /// instead of detouring all the way around stairs/ramps via NavMesh or stalling on a raised island.
+        /// heightDeltaY is measured from the ground under the player's feet (targetFloorY - chaserY).
         /// </summary>
         public static bool ShouldStartLedgeDrop(
             bool isChasing,
@@ -379,7 +407,8 @@ namespace Evade
             float horizontalDistance,
             bool navPathBlockedOrPartial,
             float navPathLength,
-            bool wallBlockingLedgeEdge)
+            bool wallBlockingLedgeEdge,
+            bool stalledTowardTarget = false)
         {
             if (!isChasing || isAlreadyInVerticalAction || verticalCooldownRemaining > 0f || wallBlockingLedgeEdge)
             {
@@ -388,19 +417,22 @@ namespace Evade
 
             if (float.IsNaN(heightDeltaY) || float.IsInfinity(heightDeltaY)
                 || float.IsNaN(horizontalDistance) || float.IsInfinity(horizontalDistance)
-                || horizontalDistance < 0.5f || horizontalDistance > DropMaxHorizontalTriggerRange)
+                || horizontalDistance < 0f)
             {
                 return false;
             }
 
-            if (heightDeltaY >= DropMinHeightDelta)
-            {
-                return false;
-            }
-
-            if (navPathBlockedOrPartial)
+            // Forced island escape: when the NavMesh path is partial/invalid OR the bot has made
+            // < ~1m progress toward the target for ~1s while standing above the target's floor,
+            // drop toward the nearest edge in the target's direction regardless of height delta or range.
+            if ((navPathBlockedOrPartial || stalledTowardTarget) && heightDeltaY < -DropAboveTargetFloorEpsilon)
             {
                 return true;
+            }
+
+            if (horizontalDistance < 0.5f || horizontalDistance > DropMaxHorizontalTriggerRange || heightDeltaY >= DropMinHeightDelta)
+            {
+                return false;
             }
 
             if (!float.IsNaN(navPathLength) && !float.IsInfinity(navPathLength) && navPathLength > 0f)
@@ -413,6 +445,39 @@ namespace Evade
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Determines whether a wandering nextbot stranded on an isolated raised NavMesh island
+        /// should drop off an edge toward a reachable lower point.
+        /// </summary>
+        public static bool ShouldStartWanderIslandDrop(
+            bool isWandering,
+            bool isAlreadyInVerticalAction,
+            float verticalCooldownRemaining,
+            bool wanderPathPartialOrInvalid,
+            bool wanderStuckOnIsland,
+            bool hasLowerDropPoint,
+            float currentY,
+            float lowerPointY)
+        {
+            if (!isWandering || isAlreadyInVerticalAction || verticalCooldownRemaining > 0f || !hasLowerDropPoint)
+            {
+                return false;
+            }
+
+            if (float.IsNaN(currentY) || float.IsInfinity(currentY)
+                || float.IsNaN(lowerPointY) || float.IsInfinity(lowerPointY))
+            {
+                return false;
+            }
+
+            if (lowerPointY >= currentY - DropAboveTargetFloorEpsilon)
+            {
+                return false;
+            }
+
+            return wanderPathPartialOrInvalid || wanderStuckOnIsland;
         }
 
         /// <summary>
@@ -686,6 +751,150 @@ namespace Evade
                 WanderTimer = 0f;
                 requestNewWanderPoint = true;
             }
+        }
+    }
+
+    /// <summary>
+    /// Tracks whether a chasing nextbot is closing horizontal distance toward its target
+    /// by at least DropStallMinTargetProgressMeters (~1 m) over DropStallWindowSeconds (~1 s).
+    /// Catches bots pacing along balcony/island ledges even when total movement > 0.
+    /// </summary>
+    public sealed class EvadeChaseProgressTracker
+    {
+        private bool _hasTarget;
+        private ushort _targetId;
+        private float _windowElapsed;
+        private float _windowStartHorizDist;
+
+        public bool IsStalledTowardTarget { get; private set; }
+
+        public void Reset()
+        {
+            _hasTarget = false;
+            _targetId = 0;
+            _windowElapsed = 0f;
+            _windowStartHorizDist = 0f;
+            IsStalledTowardTarget = false;
+        }
+
+        public void Update(ushort targetId, float currentHorizontalDist, float deltaTime)
+        {
+            if (float.IsNaN(currentHorizontalDist) || float.IsInfinity(currentHorizontalDist) || currentHorizontalDist < 0f)
+            {
+                return;
+            }
+
+            if (float.IsNaN(deltaTime) || float.IsInfinity(deltaTime) || deltaTime <= 0f)
+            {
+                return;
+            }
+
+            if (!_hasTarget || _targetId != targetId)
+            {
+                _hasTarget = true;
+                _targetId = targetId;
+                _windowElapsed = 0f;
+                _windowStartHorizDist = currentHorizontalDist;
+                IsStalledTowardTarget = false;
+                return;
+            }
+
+            // If already closing cleanly on this tick, reset the stall flag immediately.
+            if (_windowStartHorizDist - currentHorizontalDist >= EvadeChaserBrain.DropStallMinTargetProgressMeters)
+            {
+                _windowElapsed = 0f;
+                _windowStartHorizDist = currentHorizontalDist;
+                IsStalledTowardTarget = false;
+                return;
+            }
+
+            _windowElapsed += deltaTime;
+            if (_windowElapsed >= EvadeChaserBrain.DropStallWindowSeconds)
+            {
+                float progress = _windowStartHorizDist - currentHorizontalDist;
+                // Only flag stall if we haven't already reached the target horizontally (e.g. directly overhead).
+                IsStalledTowardTarget = progress < EvadeChaserBrain.DropStallMinTargetProgressMeters;
+                _windowElapsed = 0f;
+                _windowStartHorizDist = currentHorizontalDist;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Per-surface cooldown / hysteresis after dropping off a raised crate or platform so the
+    /// low-crate climb rule cannot loop climb -> drop -> climb while the target stays on the lower floor.
+    /// Still allows climbing immediately if the target actually moves up onto/above that surface.
+    /// </summary>
+    public sealed class EvadeSurfaceClimbHysteresis
+    {
+        private bool _hasDroppedSurface;
+        private float _surfaceX;
+        private float _surfaceY;
+        private float _surfaceZ;
+        private float _cooldownRemaining;
+
+        public float CooldownRemaining => _cooldownRemaining;
+
+        public void Reset()
+        {
+            _hasDroppedSurface = false;
+            _surfaceX = 0f;
+            _surfaceY = 0f;
+            _surfaceZ = 0f;
+            _cooldownRemaining = 0f;
+        }
+
+        public void Tick(float deltaTime)
+        {
+            if (_cooldownRemaining <= 0f || float.IsNaN(deltaTime) || float.IsInfinity(deltaTime) || deltaTime <= 0f)
+            {
+                return;
+            }
+
+            _cooldownRemaining -= deltaTime;
+            if (_cooldownRemaining <= 0f)
+            {
+                Reset();
+            }
+        }
+
+        public void RecordDropFromSurface(float surfaceX, float surfaceY, float surfaceZ)
+        {
+            if (float.IsNaN(surfaceX) || float.IsNaN(surfaceY) || float.IsNaN(surfaceZ)
+                || float.IsInfinity(surfaceX) || float.IsInfinity(surfaceY) || float.IsInfinity(surfaceZ))
+            {
+                return;
+            }
+
+            _hasDroppedSurface = true;
+            _surfaceX = surfaceX;
+            _surfaceY = surfaceY;
+            _surfaceZ = surfaceZ;
+            _cooldownRemaining = EvadeChaserBrain.PostDropSurfaceCooldownSeconds;
+        }
+
+        public bool IsReclimbSuppressed(float chaserX, float chaserY, float chaserZ, float targetFloorY)
+        {
+            if (!_hasDroppedSurface || _cooldownRemaining <= 0f)
+            {
+                return false;
+            }
+
+            if (float.IsNaN(chaserX) || float.IsNaN(chaserZ) || float.IsNaN(targetFloorY))
+            {
+                return false;
+            }
+
+            // If the target genuinely moved up onto or above the dropped surface, allow climbing immediately.
+            if (targetFloorY > _surfaceY - EvadeChaserBrain.PostDropSurfaceReclimbMarginY)
+            {
+                return false;
+            }
+
+            float dx = chaserX - _surfaceX;
+            float dz = chaserZ - _surfaceZ;
+            float horizDistSq = dx * dx + dz * dz;
+            return horizDistSq <= EvadeChaserBrain.PostDropSurfaceRadius * EvadeChaserBrain.PostDropSurfaceRadius;
         }
     }
 }
