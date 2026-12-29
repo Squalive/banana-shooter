@@ -197,10 +197,11 @@ public static partial class EvadeMallSceneBuilder
         BuildWingsBatch1Zones(geometryRoot.transform, propsRoot.transform, palette);
         BuildWingsBatch2Zones(geometryRoot.transform, propsRoot.transform, palette);
 
-        // 6c. Procedural surface textures + Atrium, Core/Ring Concourse, and Retail Zones content passes
+        // 6c. Procedural surface textures + Atrium/Concourses, Retail, and Leisure/Auto content passes
         ApplyProceduralSurfaceTextures(palette);
         BuildConcourseAndAtriumContentPass(geometryRoot.transform, propsRoot.transform, signageRoot.transform, palette, signFont);
         BuildRetailZonesContentPass(geometryRoot.transform, propsRoot.transform, signageRoot.transform, palette, signFont);
+        BuildLeisureAndAutoContentPass(geometryRoot.transform, propsRoot.transform, signageRoot.transform, palette, signFont);
 
         // 7. Overhead steel trusses & Layer-10 grapple pods across tall vaulted spaces (core + expansion courts)
         BuildOverheadGrappleRig(grappleRoot.transform, palette);
@@ -267,13 +268,13 @@ public static partial class EvadeMallSceneBuilder
     private static void ConfigureIndoorAtmosphere()
     {
         // Project runs in Linear color space with unbaked URP lighting.
-        // Trilight ambient (~0.60 sky / 0.45 equator / 0.30 ground) targets ~35-40% mean luminance
-        // with natural vertical shading contrast while zone point lights add local mood.
+        // Trilight ambient (~0.66 sky / 0.52 equator / 0.35 ground) + modest +0.28 post-exposure
+        // lifts mean luminance from ~26.5% toward ~33% while preserving natural vertical shading contrast.
         RenderSettings.skybox = null;
         RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.58f, 0.61f, 0.65f);
-        RenderSettings.ambientEquatorColor = new Color(0.45f, 0.45f, 0.46f);
-        RenderSettings.ambientGroundColor = new Color(0.30f, 0.29f, 0.28f);
+        RenderSettings.ambientSkyColor = new Color(0.66f, 0.69f, 0.74f);
+        RenderSettings.ambientEquatorColor = new Color(0.52f, 0.52f, 0.53f);
+        RenderSettings.ambientGroundColor = new Color(0.35f, 0.34f, 0.33f);
         RenderSettings.ambientIntensity = 1.0f;
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
@@ -905,7 +906,7 @@ public static partial class EvadeMallSceneBuilder
         // Solid wall closing off the dead under-rake void below y = 7 at x = 52 so nobody gets trapped under the ramp slope
         CreateBox("Cinema_UnderRakeSeal", geom.transform, new Vector3(52f, 3.2f, 46f), new Vector3(0.6f, 6.4f, 64f), palette.CinemaWall, LayerDefault, NavAreaNotWalkable);
 
-        // Checkerboard Lobby Tile Inlay & Framed Movie Poster Lightboxes (Randall Park Cinema & Abandoned Multiplex references)
+        // Checkerboard Lobby Tile Inlay (framed movie poster lightboxes & upgraded concession detail built in Content Pass 3)
         for (int tx = 0; tx < 4; tx++)
         {
             for (int tz = 0; tz < 10; tz++)
@@ -915,14 +916,6 @@ public static partial class EvadeMallSceneBuilder
                     CreateVisualBox($"CinemaCheckTile_{tx}_{tz}", props.transform, new Vector3(37.5f + tx * 3.6f, 0.02f, 20f + tz * 5.6f), new Vector3(3.4f, 0.015f, 5.2f), palette.WallPlaster);
                 }
             }
-        }
-        float[] posterZs = { 21f, 29f, 61f, 70f };
-        for (int p = 0; p < posterZs.Length; p++)
-        {
-            CreateVisualBox($"CinemaPosterFrame_GF_{p}", props.transform, new Vector3(51.6f, 2.7f, posterZs[p]), new Vector3(0.14f, 2.1f, 1.55f), palette.EscalatorTrim);
-            CreateVisualBox($"CinemaPosterGlow_GF_{p}", props.transform, new Vector3(51.52f, 2.7f, posterZs[p]), new Vector3(0.06f, 1.85f, 1.3f), palette.CinemaScreenGlow);
-            CreateVisualBox($"CinemaPosterFrame_UF_{p}", props.transform, new Vector3(34.45f, 9.7f, posterZs[p]), new Vector3(0.14f, 2.1f, 1.55f), palette.EscalatorTrim);
-            CreateVisualBox($"CinemaPosterGlow_UF_{p}", props.transform, new Vector3(34.53f, 9.7f, posterZs[p]), new Vector3(0.06f, 1.85f, 1.3f), palette.CinemaScreenGlow);
         }
 
         // Ground Lobby Art-Deco Circular/Octagonal Concession Kiosk (Randall Park Cinema reference, >= 6m loop all around + anti-stand clip!)
@@ -954,31 +947,7 @@ public static partial class EvadeMallSceneBuilder
                 CreateVisualBox($"Cinema_Beam_T{t + 1}_{bx}", props.transform, new Vector3(60f + bx * 9.5f, 13.45f, cz), new Vector3(0.35f, 0.45f, th.SizeZ - 1.0f), palette.DarkTrim);
             }
 
-            // 5 stepped seating-row blocks on Left and Right of the 5.5m central sloped aisle (x = 58..82)
-            // Plus recessed amber guide strips along the edges of the central sloped aisle (visual only, flush)
-            for (int row = 0; row < 5; row++)
-            {
-                float rx = 58f + row * 5.8f;
-                float floorYAtRow = Mathf.Lerp(7.0f, 0.0f, (rx - 52f) / (86f - 52f));
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    float rz = cz + side * 5.3f;
-                    CreateBox(
-                        $"CinemaSeatBank_T{t + 1}_R{row}_{(side > 0 ? "N" : "S")}",
-                        props.transform,
-                        new Vector3(rx, floorYAtRow + 0.55f, rz),
-                        new Vector3(1.1f, 1.1f, 4.2f),
-                        palette.CinemaSeatRed,
-                        LayerDefault,
-                        NavAreaNotWalkable);
-                    CreateVisualBox(
-                        $"CinemaAisleGlow_T{t + 1}_R{row}_{(side > 0 ? "N" : "S")}",
-                        props.transform,
-                        new Vector3(rx, floorYAtRow + 0.04f, cz + side * 2.85f),
-                        new Vector3(2.4f, 0.06f, 0.14f),
-                        palette.EmergencyAmberEmissive);
-                }
-            }
+            // Individual sloped cinema seats, row colliders, and aisle guide strips are built in Content Pass 3.
         }
     }
 
@@ -1007,17 +976,12 @@ public static partial class EvadeMallSceneBuilder
             BuildWallAlongXWithDoorAt(geom.transform, $"Arcade_SouthWall_F{f}", -78f, -96f, -34f, -65f, fy, wh, 0.6f, 6.5f, 6.0f, palette.ServiceWall, palette.PlayDeckCyan);
         }
 
-        // Sculpted upright & double Arcade Cabinet Banks on Ground Floor (Abandoned Arcade Cabinet Rows & Double Cabinets references)
-        Material[] screenColors = { palette.PlayDeckCyan, palette.PlayDeckMagenta, palette.PlayDeckLime, palette.PlayDeckYellow };
+        // Invisible colliders + anti-stand clips for the 8 core Arcade Cabinet Bank footprints;
+        // individual sculpted glowing arcade cabinets are rendered cleanly in Content Pass 3.
         for (int i = 0; i < EvadeMallLayout.ArcadeCabinetBanks.Length; i++)
         {
             EvadeMallRect b = EvadeMallLayout.ArcadeCabinetBanks[i];
-            Material screenMat = screenColors[i % screenColors.Length];
-            CreateBox($"ArcadeBank_{i:00}", props.transform, new Vector3(b.CenterX, 1.05f, b.CenterZ), new Vector3(b.SizeX, 2.1f, b.SizeZ), palette.DarkTrim, LayerDefault, NavAreaNotWalkable);
-            // Glowing backlit top marquee strip, angled CRT screen band, and protruding joystick control deck lip
-            CreateVisualBox($"ArcadeMarquee_{i:00}", props.transform, new Vector3(b.CenterX, 1.98f, b.CenterZ), new Vector3(b.SizeX + 0.08f, 0.24f, b.SizeZ + 0.10f), screenMat);
-            CreateVisualBox($"ArcadeScreen_{i:00}", props.transform, new Vector3(b.CenterX, 1.42f, b.CenterZ), new Vector3(b.SizeX + 0.06f, 0.62f, b.SizeZ + 0.06f), screenMat);
-            CreateVisualBox($"ArcadeControlDeck_{i:00}", props.transform, new Vector3(b.CenterX, 0.96f, b.CenterZ), new Vector3(b.SizeX + 0.22f, 0.14f, b.SizeZ + 0.22f), palette.BrushedSteel);
+            CreateInvisibleNavBlocker($"ArcadeBank_{i:00}", geom.transform, new Vector3(b.CenterX, 1.05f, b.CenterZ), new Vector3(b.SizeX, 2.1f, b.SizeZ));
             CreateInvisibleBlocker($"ArcadeBankClip_{i:00}", geom.transform, new Vector3(b.CenterX, 4.25f, b.CenterZ), new Vector3(b.SizeX, 4.3f, b.SizeZ));
         }
 
@@ -1061,6 +1025,7 @@ public static partial class EvadeMallSceneBuilder
         CreateVisualBox("ArcadeCeilingPipe_E", props.transform, new Vector3(-48f, 14.2f, -46f), new Vector3(0.35f, 0.35f, 56f), palette.PipeIndustrial);
 
         // 4 Brightly Colored Play-Structure Corner Support Posts (full height 0 -> 15.0m, zero standable ledges!)
+        Material[] playPostColors = { palette.PlayDeckCyan, palette.PlayDeckMagenta, palette.PlayDeckLime, palette.PlayDeckYellow };
         Vector2[] playPosts =
         {
             new Vector2(-72.5f, -38.5f),
@@ -1070,7 +1035,7 @@ public static partial class EvadeMallSceneBuilder
         };
         for (int i = 0; i < playPosts.Length; i++)
         {
-            CreateBox($"PlayStructure_Post_{i:00}", geom.transform, new Vector3(playPosts[i].x, EvadeMallLayout.ArcadeCeilingY * 0.5f, playPosts[i].y), new Vector3(0.85f, EvadeMallLayout.ArcadeCeilingY, 0.85f), screenColors[i % screenColors.Length], LayerDefault, NavAreaNotWalkable);
+            CreateBox($"PlayStructure_Post_{i:00}", geom.transform, new Vector3(playPosts[i].x, EvadeMallLayout.ArcadeCeilingY * 0.5f, playPosts[i].y), new Vector3(0.85f, EvadeMallLayout.ArcadeCeilingY, 0.85f), playPostColors[i % playPostColors.Length], LayerDefault, NavAreaNotWalkable);
         }
 
         // Upper Arcade Catwalk railings with wide drop-off gaps overlooking the play arena
@@ -1176,9 +1141,8 @@ public static partial class EvadeMallSceneBuilder
         for (int i = 0; i < cars.Length; i++)
         {
             EvadeMallRect c = cars[i];
-            CreateBox($"GarageCar_{tag}_{i:00}", propsParent, new Vector3(c.CenterX, deckY + 0.62f, c.CenterZ), new Vector3(c.SizeX, 1.05f, c.SizeZ), palette.CarBodyMuted, LayerDefault, NavAreaNotWalkable);
-            CreateVisualBox($"GarageCarCabin_{tag}_{i:00}", propsParent, new Vector3(c.CenterX, deckY + 1.42f, c.CenterZ), new Vector3(c.SizeX * 0.56f, 0.68f, c.SizeZ * 0.86f), palette.RailingGlass);
-            CreateVisualBox($"GarageCarRoof_{tag}_{i:00}", propsParent, new Vector3(c.CenterX, deckY + 1.78f, c.CenterZ), new Vector3(c.SizeX * 0.54f, 0.08f, c.SizeZ * 0.84f), palette.CarBodyMuted);
+            // Invisible collider + anti-stand clip; multi-color composite low-poly car visuals are built in Content Pass 3.
+            CreateInvisibleNavBlocker($"GarageCar_{tag}_{i:00}", geomParent, new Vector3(c.CenterX, deckY + 0.75f, c.CenterZ), new Vector3(c.SizeX, 1.5f, c.SizeZ));
             float clipH = Mathf.Max(1.0f, headroom - 1.85f);
             CreateInvisibleBlocker($"GarageCarClip_{tag}_{i:00}", geomParent, new Vector3(c.CenterX, deckY + 1.85f + clipH * 0.5f, c.CenterZ), new Vector3(c.SizeX, clipH, c.SizeZ));
         }
@@ -1812,8 +1776,8 @@ public static partial class EvadeMallSceneBuilder
 
         ColorAdjustments colorAdj = GetOrAddVolumeComponent<ColorAdjustments>(profile);
         colorAdj.active = true;
-        colorAdj.postExposure.Override(0.0f);
-        colorAdj.contrast.Override(12f);
+        colorAdj.postExposure.Override(0.28f);
+        colorAdj.contrast.Override(11f);
         colorAdj.saturation.Override(6f);
 
         Bloom bloom = GetOrAddVolumeComponent<Bloom>(profile);
@@ -2879,6 +2843,18 @@ public static partial class EvadeMallSceneBuilder
         go.layer = LayerDefault;
         BoxCollider col = go.AddComponent<BoxCollider>();
         col.size = scale;
+        return go;
+    }
+
+    private static GameObject CreateInvisibleNavBlocker(
+        string name,
+        Transform parent,
+        Vector3 position,
+        Vector3 scale)
+    {
+        GameObject go = CreateInvisibleBlocker(name, parent, position, scale);
+        GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.NavigationStatic);
+        GameObjectUtility.SetNavMeshArea(go, NavAreaNotWalkable);
         return go;
     }
 

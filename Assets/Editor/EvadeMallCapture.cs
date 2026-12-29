@@ -470,8 +470,8 @@ public static class EvadeMallCapture
             new ShotSpec("20_Exp_NordicWarehouse", new Vector3(-164f, gEye, 84f), new Vector3(-164f, 2.8f, 134f)),
             // Clear diagonal across Botanical Plaza dry pond, mossy planters, iron columns & 3-story skylight
             new ShotSpec("21_Exp_BotanicalPlaza", new Vector3(36f, gEye, 112f), new Vector3(68f, 4.2f, 129f)),
-            // Directly framing the 6-lane West Bowling Bank (maple decks, gutters, pins, ball returns, cyan fascia)
-            new ShotSpec("22_Exp_BowlingAlley", new Vector3(-94f, gEye, -120f), new Vector3(-103f, 2.0f, -147f)),
+            // Diagonal sweep framing both West and newly filled Center bowling lanes, scoring screens & bowler seating
+            new ShotSpec("22_Exp_BowlingAlley", new Vector3(-92f, gEye, -120f), new Vector3(-64f, 2.2f, -143f)),
             new ShotSpec("23_Exp_SouthLoadingHub", new Vector3(64f, gEye, -114f), new Vector3(64f, 2.2f, -146f)),
             new ShotSpec("24_Exp_AutoCenter", new Vector3(164f, gEye, -126f), new Vector3(146f, 2.2f, -100f)),
 

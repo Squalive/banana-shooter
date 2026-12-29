@@ -310,13 +310,14 @@ public static partial class EvadeMallSceneBuilder
             CreateVisualCylinder($"KidsPlay_Tube_{i:00}", props.transform, new Vector3(towerPosts[i].x, 7.2f, towerPosts[i].y), new Vector3(0.75f, 7.2f, 0.75f), i % 2 == 0 ? b2.KidsTubeRed : palette.PlayDeckYellow);
         }
 
-        // Low soft-play foam cover islands on North & South balconies across all 3 floors
+        // Soft-play balcony block colliders; dense colorful soft-play props are built in Content Pass 3
         float[] floorYs = { EvadeMallLayout.GroundFloorY, EvadeMallLayout.UpperFloorY, EvadeMallLayout.ThirdFloorY };
         for (int f = 0; f < floorYs.Length; f++)
         {
             for (int i = 0; i < EvadeMallLayout.KidsPlayBalconyBlocks.Length; i++)
             {
-                BuildAisleRow(geom.transform, props.transform, $"KidsPlay_FoamBlock_F{f}_{i}", EvadeMallLayout.KidsPlayBalconyBlocks[i], floorYs[f], height: 1.05f, i % 2 == 0 ? b2.KidsFoamOrange : b2.KidsFoamBlue, palette.PlayDeckYellow, b2.KidsTubeRed);
+                EvadeMallRect kb = EvadeMallLayout.KidsPlayBalconyBlocks[i];
+                CreateInvisibleNavBlocker($"KidsPlay_FoamBlock_F{f}_{i}", geom.transform, new Vector3(kb.CenterX, floorYs[f] + 0.55f, kb.CenterZ), new Vector3(kb.SizeX, 1.1f, kb.SizeZ));
             }
         }
     }

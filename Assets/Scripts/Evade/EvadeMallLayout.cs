@@ -332,7 +332,7 @@ namespace Evade
     /// </summary>
     public static partial class EvadeMallLayout
     {
-        public const int LayoutVersion = 11;
+        public const int LayoutVersion = 12;
         public const string LayoutVersionMarkerPrefix = "EvadeMall_LayoutVersion_";
 
         public static string GetLayoutVersionMarker(int version = LayoutVersion)
@@ -918,16 +918,16 @@ namespace Evade
         // Colored overhead & wall signage naming every themed zone for instant player orientation
         public static readonly EvadeMallSignDef[] ZoneSigns =
         {
-            new EvadeMallSignDef("Sign_FoodCourt_Atrium", EvadeMallZoneId.FoodCourt, "FOOD COURT", 0f, 6.1f, -28.4f, 180f, 12f, 1.4f, 0.96f, 0.56f, 0.24f),
-            new EvadeMallSignDef("Sign_FoodCourt_Upper", EvadeMallZoneId.FoodCourt, "FOOD COURT", 0f, 12.8f, -28.4f, 180f, 12f, 1.4f, 0.96f, 0.56f, 0.24f),
+            new EvadeMallSignDef("Sign_FoodCourt_Atrium", EvadeMallZoneId.FoodCourt, "FOOD COURT", 0f, 5.45f, -20.0f, 180f, 12f, 1.4f, 0.96f, 0.56f, 0.24f),
+            new EvadeMallSignDef("Sign_FoodCourt_Upper", EvadeMallZoneId.FoodCourt, "FOOD COURT", 0f, 12.2f, -20.0f, 180f, 12f, 1.4f, 0.96f, 0.56f, 0.24f),
             new EvadeMallSignDef("Sign_NorthConcourse_Atrium", EvadeMallZoneId.NorthConcourse, "NORTH SHOPS", 0f, 6.1f, 28.4f, 0f, 12f, 1.4f, 0.24f, 0.84f, 0.74f),
             new EvadeMallSignDef("Sign_WestConcourse_Atrium", EvadeMallZoneId.WestConcourse, "DEPT STORE  |  ARCADE", -34.4f, 6.1f, 0f, -90f, 13f, 1.4f, 0.30f, 0.76f, 0.88f),
             new EvadeMallSignDef("Sign_EastConcourse_Atrium", EvadeMallZoneId.EastConcourse, "CINEMA  |  PARKING", 34.4f, 6.1f, 0f, 90f, 13f, 1.4f, 0.92f, 0.64f, 0.26f),
-            new EvadeMallSignDef("Sign_DeptStore_Concourse", EvadeMallZoneId.DepartmentStore, "DEPARTMENT STORE", -52f, 6.1f, 13.6f, 0f, 11f, 1.3f, 0.78f, 0.30f, 0.42f),
-            new EvadeMallSignDef("Sign_DeptStore_Upper", EvadeMallZoneId.DepartmentStore, "DEPARTMENT STORE L2", -52f, 13.0f, 13.6f, 0f, 11f, 1.3f, 0.78f, 0.30f, 0.42f),
+            new EvadeMallSignDef("Sign_DeptStore_Concourse", EvadeMallZoneId.DepartmentStore, "DEPARTMENT STORE", -62.5f, 6.1f, 13.6f, 0f, 9.4f, 1.3f, 0.78f, 0.30f, 0.42f),
+            new EvadeMallSignDef("Sign_DeptStore_Upper", EvadeMallZoneId.DepartmentStore, "DEPARTMENT STORE L2", -62.5f, 13.0f, 13.6f, 0f, 9.4f, 1.3f, 0.78f, 0.30f, 0.42f),
             new EvadeMallSignDef("Sign_Cinema_Concourse", EvadeMallZoneId.Cinema, "STARLIGHT CINEMA", 43f, 6.1f, 13.6f, 0f, 11f, 1.3f, 0.86f, 0.18f, 0.24f),
             new EvadeMallSignDef("Sign_Cinema_Upper", EvadeMallZoneId.Cinema, "THEATERS 1 - 3", 43f, 13.0f, 13.6f, 0f, 11f, 1.3f, 0.86f, 0.18f, 0.24f),
-            new EvadeMallSignDef("Sign_Arcade_Concourse", EvadeMallZoneId.ArcadePlayZone, "ARCADE & PLAY ZONE", -52f, 6.1f, -13.6f, 180f, 11f, 1.3f, 0.82f, 0.24f, 0.96f),
+            new EvadeMallSignDef("Sign_Arcade_Concourse", EvadeMallZoneId.ArcadePlayZone, "ARCADE & PLAY ZONE", -62.5f, 6.1f, -13.6f, 180f, 9.4f, 1.3f, 0.82f, 0.24f, 0.96f),
             new EvadeMallSignDef("Sign_Arcade_FoodCourt", EvadeMallZoneId.ArcadePlayZone, "ARCADE & PLAY ZONE", -34.4f, 6.1f, -46f, -90f, 10f, 1.3f, 0.82f, 0.24f, 0.96f),
             new EvadeMallSignDef("Sign_Garage_Concourse", EvadeMallZoneId.ParkingGarage, "PARKING GARAGE", 46f, 6.1f, -13.6f, 180f, 11f, 1.3f, 0.95f, 0.78f, 0.18f),
             new EvadeMallSignDef("Sign_Garage_FoodCourt", EvadeMallZoneId.ParkingGarage, "PARKING GARAGE", 34.4f, 6.1f, -46f, 90f, 10f, 1.3f, 0.95f, 0.78f, 0.18f),

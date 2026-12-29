@@ -3034,14 +3034,15 @@ static class EvadeTests
             && captureSrc.Contains("IndexFormat.UInt32"),
             "EvadeMallCapture must release fallback NavMesh before reopen, enable URP post-processing, report per-shot luminance, warn without auto-turning cameras, report flood-fill components + partialEnd, and render green/red UInt32 per-floor NavMesh overlays");
 
-        // 9. Content passes (procedural surfaces, composite prop kit, Atrium/Concourses + Retail Zones)
-        Assert(EvadeMallLayout.LayoutVersion >= 11, $"LayoutVersion must be >= 11 after retail content pass, got {EvadeMallLayout.LayoutVersion}");
+        // 9. Content passes (procedural surfaces, composite prop kit, Atrium/Concourses + Retail + Leisure/Auto)
+        Assert(EvadeMallLayout.LayoutVersion >= 12, $"LayoutVersion must be >= 12 after leisure & auto content pass, got {EvadeMallLayout.LayoutVersion}");
         string[] contentFiles =
         {
             Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.SurfaceKit.cs"),
             Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.PropKit.cs"),
             Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.ConcourseDressing.cs"),
             Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.RetailContentPass.cs"),
+            Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.LeisureAndAutoContentPass.cs"),
         };
         for (int i = 0; i < contentFiles.Length; i++)
         {
@@ -3052,9 +3053,10 @@ static class EvadeTests
         Assert(mainBuilderSrc.Contains("ApplyProceduralSurfaceTextures(palette);")
             && mainBuilderSrc.Contains("BuildConcourseAndAtriumContentPass(")
             && mainBuilderSrc.Contains("BuildRetailZonesContentPass(")
+            && mainBuilderSrc.Contains("BuildLeisureAndAutoContentPass(")
             && mainBuilderSrc.Contains("ApplyWorldSpaceBoxUVs(geometryRoot.transform);")
             && mainBuilderSrc.Contains("ApplyWorldSpaceBoxUVs(propsRoot.transform);"),
-            "EvadeMallSceneBuilder must invoke procedural surface textures, Atrium/concourse & retail content passes, and world-space box UVs");
+            "EvadeMallSceneBuilder must invoke procedural surface textures, Atrium/concourse, retail, & leisure/auto content passes, and world-space box UVs");
     }
 
     internal static void Assert(bool condition, string message)

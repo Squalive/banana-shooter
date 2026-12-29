@@ -388,7 +388,10 @@ public static partial class EvadeMallSceneBuilder
             if (mainTex == null
                 || string.IsNullOrEmpty(mainTex.name)
                 || !mainTex.name.StartsWith("Tex_", StringComparison.Ordinal)
-                || mainTex.name.IndexOf("FoodMenu", StringComparison.OrdinalIgnoreCase) >= 0)
+                || mainTex.name.IndexOf("FoodMenu", StringComparison.OrdinalIgnoreCase) >= 0
+                || mainTex.name.IndexOf("MoviePoster", StringComparison.OrdinalIgnoreCase) >= 0
+                || mainTex.name.IndexOf("ArcadeScreen", StringComparison.OrdinalIgnoreCase) >= 0
+                || mainTex.name.IndexOf("BowlingScore", StringComparison.OrdinalIgnoreCase) >= 0)
             {
                 continue;
             }

@@ -310,19 +310,11 @@ public static partial class EvadeMallSceneBuilder
             BuildSubRoomPartitionZ(geom.transform, $"Auto_PartsRoom_F{f}", 176f, -94f, -66f, fy, 7.0f, -88f, -72f, 6.0f, palette.ServiceWall, palette.GarageYellowStripe);
             BuildCounterIsland(geom.transform, props.transform, $"Auto_PartsDesk_F{f}", new EvadeMallRect(184f, 194f, -81.2f, -78.8f), fy, palette.ServiceWall, b1.AutoLiftRed, palette.GarageYellowStripe);
 
-            // South-East tire-stack & tool workbench islands (clear of spawns at 184,-134 and 184,-105)
+            // South-East tire-rack & tool workbench islands: invisible colliders here, open stacked tire racks built in Content Pass 3
             for (int i = 0; i < EvadeMallLayout.AutoCenterTireIslands.Length; i++)
             {
-                BuildAisleRow(
-                    geom.transform,
-                    props.transform,
-                    $"Auto_TireIsland_F{f}_{i:00}",
-                    EvadeMallLayout.AutoCenterTireIslands[i],
-                    fy,
-                    height: 1.3f,
-                    b1.AutoTireRubber,
-                    b1.AutoLiftRed,
-                    palette.GarageYellowStripe);
+                EvadeMallRect tr = EvadeMallLayout.AutoCenterTireIslands[i];
+                CreateInvisibleNavBlocker($"Auto_TireIsland_F{f}_{i:00}", geom.transform, new Vector3(tr.CenterX, fy + 1.15f, tr.CenterZ), new Vector3(tr.SizeX, 2.3f, tr.SizeZ));
             }
 
             // Recessed visual roll-up service bay doors flush on South exterior wall (ground floor only)
@@ -561,9 +553,8 @@ public static partial class EvadeMallSceneBuilder
         CreateVisualBox(name + "_StripeN", propsParent, new Vector3(rect.CenterX, floorY + 0.03f, rect.MaxZ + 0.9f), new Vector3(rect.SizeX + 2.2f, 0.03f, 0.22f), stripeMat);
         CreateVisualBox(name + "_StripeS", propsParent, new Vector3(rect.CenterX, floorY + 0.03f, rect.MinZ - 0.9f), new Vector3(rect.SizeX + 2.2f, 0.03f, 0.22f), stripeMat);
 
-        // Low sedan chassis silhouette (1.35m tall cover, clean wrap-around loop)
-        CreateBox(name + "_Chassis", geomParent, new Vector3(rect.CenterX, floorY + 0.68f, rect.CenterZ), new Vector3(rect.SizeX - 1.4f, 1.36f, rect.SizeZ - 0.6f), carMat, LayerDefault, NavAreaNotWalkable);
-        CreateVisualBox(name + "_Cabin", propsParent, new Vector3(rect.CenterX, floorY + 1.56f, rect.CenterZ), new Vector3((rect.SizeX - 1.4f) * 0.55f, 0.45f, rect.SizeZ - 1.0f), carMat);
+        // Invisible car collider on lift bay; multi-color composite low-poly car + lift swing arms are built in Content Pass 3
+        CreateInvisibleNavBlocker(name + "_Chassis", geomParent, new Vector3(rect.CenterX, floorY + 0.90f, rect.CenterZ), new Vector3(rect.SizeX - 1.4f, 1.80f, rect.SizeZ - 0.6f));
 
         // Two-post red hydraulic lift uprights + overhead crossbar (visual upper crossbar, slim post colliders + anti-stand clip)
         for (int side = -1; side <= 1; side += 2)
