@@ -1848,6 +1848,18 @@ static class EvadeTests
             "EvadeMode must wire 30s head start, NavMesh path distance spawn selection, banner, and late-join sync");
         Assert(overlaySrc.Contains("SetChaserSpawnWaypoint") && overlaySrc.Contains("NEXTBOTS \\u2022"),
             "EvadeOverlayUI must render screen-clamped NEXTBOTS waypoint");
+
+        // Regression check: never construct NavMeshPath in a field initializer (Unity forbids InitializeNavMeshPath in MonoBehaviour constructors).
+        string evadeScriptsDir = Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Evade");
+        foreach (string csFile in Directory.GetFiles(evadeScriptsDir, "*.cs", SearchOption.AllDirectories))
+        {
+            var rootNode = CSharpSyntaxTree.ParseText(File.ReadAllText(csFile)).GetRoot();
+            foreach (var field in rootNode.DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.FieldDeclarationSyntax>())
+            {
+                Assert(!Regex.IsMatch(field.ToString(), @"\bnew\s+(?:UnityEngine\.AI\.)?NavMeshPath\b"),
+                    $"NavMeshPath must not be constructed in a field initializer ({Path.GetFileName(csFile)}: {field.ToString().Trim()})");
+            }
+        }
     }
 
     public static void RunFix4HitboxVisualLagTests(DirectoryInfo repoRoot)

@@ -72,7 +72,7 @@ namespace Evade
         private readonly HashSet<ushort> _broadcastDedupScratch = new HashSet<ushort>();
         private readonly EvadeChaserReleaseScheduler _releaseScheduler = new EvadeChaserReleaseScheduler();
         private readonly List<byte> _pendingChaserVariants = new List<byte>(16);
-        private readonly NavMeshPath _spawnPathScratch = new NavMeshPath();
+        private NavMeshPath _spawnPathScratch;
 
         private EvadeOverlayUI _overlayUI;
         private EvadePlayerPoseController _poseController;
@@ -2195,6 +2195,11 @@ namespace Evade
             }
 
             bool spotOnNav = NavMesh.SamplePosition(spot, out NavMeshHit spotHit, 6f, NavMesh.AllAreas);
+            if (spotOnNav && _spawnPathScratch == null)
+            {
+                _spawnPathScratch = new NavMeshPath();
+            }
+
             float minDist = float.MaxValue;
 
             for (int i = 0; i < players.Count; i++)
