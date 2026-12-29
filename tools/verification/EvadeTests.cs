@@ -2992,8 +2992,7 @@ static class EvadeTests
             && captureSrc.Contains("report.txt")
             && captureSrc.Contains("LastNavMeshBakeSeconds")
             && captureSrc.Contains("NavMesh.SamplePosition(")
-            && captureSrc.Contains("NavMesh.CalculatePath(")
-            && captureSrc.Contains("NavMeshPathStatus.PathComplete"),
+            && captureSrc.Contains("TryComputeDirectPath("),
             "EvadeMallCapture must implement batchmode URP capture, warmup, async-shader guard, scene rebuild, and NavMesh spawn report");
         Assert(!captureSrc.Contains("FindFirstObjectByType") && !captureSrc.Contains("FindObjectsByType"),
             "EvadeMallCapture must use Unity 2021.3 APIs (FindObjectsOfType, not Unity 2022/6 FindObjectsByType)");
@@ -3001,21 +3000,24 @@ static class EvadeTests
         Assert(shotSpecCount >= 30 && shotSpecCount <= 40,
             $"EvadeMallCapture must define 30-40 shots, got {shotSpecCount}");
 
-        // 8. Round 2/3 NavMesh, lighting, post-process, and camera quality-bar invariants
-        Assert(EvadeMallLayout.LayoutVersion >= 8, $"LayoutVersion must be >= 8 after NavMesh/lighting/camera pass, got {EvadeMallLayout.LayoutVersion}");
+        // 8. Round 2/3/4 NavMesh connectivity, lighting, post-process, and camera quality-bar invariants
+        Assert(EvadeMallLayout.LayoutVersion >= 10, $"LayoutVersion must be >= 10 after Round 4 pass, got {EvadeMallLayout.LayoutVersion}");
         string mainBuilderSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.cs"));
+        string navConnPath = Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.NavConnectivity.cs");
+        Assert(File.Exists(navConnPath) && File.Exists(navConnPath + ".meta"),
+            "Assets/Editor/EvadeMallSceneBuilder.NavConnectivity.cs and its .meta must exist");
         Assert(mainBuilderSrc.Contains("SetFloatProp(buildSettings, \"ledgeDropHeight\", 0f);")
             && mainBuilderSrc.Contains("UnityEngine.AI.NavMeshBuilder.BuildNavMeshData(")
             && mainBuilderSrc.Contains("NavMeshBuilder.ClearAllNavMeshes();")
             && mainBuilderSrc.Contains("ReleaseFallbackNavMeshInstance()")
-            && mainBuilderSrc.Contains("HasCompleteOrMultiLegPathFromHub(")
+            && mainBuilderSrc.Contains("AnalyzeNavMeshConnectivity(")
             && mainBuilderSrc.Contains("EvadeMallPostProcessProfile.asset")
-            && mainBuilderSrc.Contains("AmbientMode.Flat")
+            && mainBuilderSrc.Contains("AmbientMode.Trilight")
             && mainBuilderSrc.Contains("CreateSubdividedSlab(")
             && mainBuilderSrc.Contains("GroundFloor_Main_{ix:00}_{iz:00}")
             && mainBuilderSrc.Contains("SnapInvalidSpawnsToNavMesh(")
             && mainBuilderSrc.Contains("lightManager.maxDistance = 140f;"),
-            "EvadeMallSceneBuilder must use zero ledgeDropHeight, non-doubling NavMesh fallback, multi-leg path validation, dedicated mall post-process profile, flat ambient, subdivided slabs, and 140m LightManager");
+            "EvadeMallSceneBuilder must use zero ledgeDropHeight, non-doubling NavMesh fallback, triangulation flood-fill connectivity, dedicated mall post-process profile, Trilight ambient, subdivided slabs, and 140m LightManager");
         Assert(captureSrc.Contains("UniversalAdditionalCameraData")
             && captureSrc.Contains("renderPostProcessing = true;")
             && captureSrc.Contains("ReleaseFallbackNavMeshInstance();")
@@ -3023,11 +3025,14 @@ static class EvadeTests
             && captureSrc.Contains("ComputeMeanLuminancePercent(")
             && captureSrc.Contains("CheckCameraSightline(")
             && !captureSrc.Contains("PickClearestLookAt(")
+            && captureSrc.Contains("NavMesh Triangulation Flood-Fill Components")
+            && captureSrc.Contains("_Unreachable")
+            && captureSrc.Contains("partialEnd=")
             && captureSrc.Contains("34_NavMesh_Floor0_Ground")
             && captureSrc.Contains("35_NavMesh_Floor1_Upper")
             && captureSrc.Contains("36_NavMesh_Floor2_Third")
             && captureSrc.Contains("IndexFormat.UInt32"),
-            "EvadeMallCapture must release fallback NavMesh before reopen, enable URP post-processing, report per-shot luminance, warn without auto-turning cameras, and render UInt32 per-floor NavMesh overlays");
+            "EvadeMallCapture must release fallback NavMesh before reopen, enable URP post-processing, report per-shot luminance, warn without auto-turning cameras, report flood-fill components + partialEnd, and render green/red UInt32 per-floor NavMesh overlays");
 
         // 9. Content pass (procedural surfaces, composite prop kit, Atrium + Core & Ring concourse dressing)
         Assert(EvadeMallLayout.LayoutVersion >= 9, $"LayoutVersion must be >= 9 after concourse content pass, got {EvadeMallLayout.LayoutVersion}");

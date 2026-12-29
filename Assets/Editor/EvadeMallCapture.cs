@@ -146,7 +146,11 @@ public static class EvadeMallCapture
             List<string> writtenFiles = new List<string>(shots.Length);
             List<ShotLuminanceResult> luminanceResults = new List<ShotLuminanceResult>(shots.Length);
 
-            NavMeshTriangulation triangulation = NavMesh.CalculateTriangulation();
+            Vector3 hubQuery = new Vector3(0f, EvadeMallLayout.GroundFloorY + 0.5f, 11.0f);
+            bool hubSampled = NavMesh.SamplePosition(hubQuery, out NavMeshHit hubHit, 4.0f, NavMesh.AllAreas);
+            EvadeMallSceneBuilder.NavMeshConnectivityReport connectivity = hubSampled
+                ? EvadeMallSceneBuilder.AnalyzeNavMeshConnectivity(hubHit.position)
+                : new EvadeMallSceneBuilder.NavMeshConnectivityReport();
 
             for (int i = 0; i < shots.Length; i++)
             {
@@ -166,18 +170,16 @@ public static class EvadeMallCapture
                 cam.farClipPlane = spec.FarClip;
 
                 GameObject overlayGo = null;
-                Mesh overlayMesh = null;
-                Material overlayMat = null;
+                List<UnityEngine.Object> overlayCleanup = null;
 
                 try
                 {
                     if (spec.NavMeshOverlayFloor >= 0)
                     {
                         overlayGo = CreateNavMeshFloorOverlay(
-                            triangulation,
+                            connectivity,
                             spec.NavMeshOverlayFloor,
-                            out overlayMesh,
-                            out overlayMat);
+                            out overlayCleanup);
                     }
 
                     if (spec.IsOrthographic)
@@ -225,24 +227,26 @@ public static class EvadeMallCapture
                         UnityEngine.Object.DestroyImmediate(overlayGo);
                     }
 
-                    if (overlayMesh != null)
+                    if (overlayCleanup != null)
                     {
-                        UnityEngine.Object.DestroyImmediate(overlayMesh);
-                    }
-
-                    if (overlayMat != null)
-                    {
-                        UnityEngine.Object.DestroyImmediate(overlayMat);
+                        for (int ci = 0; ci < overlayCleanup.Count; ci++)
+                        {
+                            if (overlayCleanup[ci] != null)
+                            {
+                                UnityEngine.Object.DestroyImmediate(overlayCleanup[ci]);
+                            }
+                        }
                     }
                 }
             }
 
             RenderSettings.fog = originalFog;
 
-            // 5. Collect scene stats, luminance summary, NavMesh floor coverage, & spawn audit
+            // 5. Collect scene stats, luminance summary, NavMesh floor coverage, connectivity components & spawn audit
             string reportPath = Path.Combine(outDir, "report.txt");
             string reportText = BuildDiagnosticsReport(
                 navMeshBakeSeconds,
+                connectivity,
                 writtenFiles,
                 shotWarnings,
                 sightlineWarnings,
@@ -319,27 +323,27 @@ public static class EvadeMallCapture
     }
 
     private static GameObject CreateNavMeshFloorOverlay(
-        NavMeshTriangulation tri,
+        EvadeMallSceneBuilder.NavMeshConnectivityReport conn,
         int floorIndex,
-        out Mesh mesh,
-        out Material mat)
+        out List<UnityEngine.Object> cleanupObjects)
     {
-        mesh = new Mesh
-        {
-            name = $"NavMeshOverlay_F{floorIndex}",
-            indexFormat = IndexFormat.UInt32,
-        };
+        cleanupObjects = new List<UnityEngine.Object>(4);
+        GameObject root = new GameObject($"EvadeMallCapture_NavMeshOverlay_F{floorIndex}");
 
-        List<Vector3> verts = new List<Vector3>(16384);
-        List<int> indices = new List<int>(32768);
+        NavMeshTriangulation tri = conn.Triangulation;
+        List<Vector3> greenVerts = new List<Vector3>(16384);
+        List<int> greenIndices = new List<int>(32768);
+        List<Vector3> redVerts = new List<Vector3>(2048);
+        List<int> redIndices = new List<int>(4096);
 
         if (tri.vertices != null && tri.indices != null)
         {
-            for (int i = 0; i < tri.indices.Length; i += 3)
+            int triCount = tri.indices.Length / 3;
+            for (int t = 0; t < triCount; t++)
             {
-                Vector3 a = tri.vertices[tri.indices[i]];
-                Vector3 b = tri.vertices[tri.indices[i + 1]];
-                Vector3 c = tri.vertices[tri.indices[i + 2]];
+                Vector3 a = tri.vertices[tri.indices[t * 3]];
+                Vector3 b = tri.vertices[tri.indices[t * 3 + 1]];
+                Vector3 c = tri.vertices[tri.indices[t * 3 + 2]];
                 float avgY = (a.y + b.y + c.y) / 3f;
 
                 int triFloor = avgY < EvadeMallSceneBuilder.NavMeshFloor0MaxY
@@ -350,47 +354,79 @@ public static class EvadeMallCapture
                     continue;
                 }
 
-                int baseIdx = verts.Count;
-                const float yLift = 0.18f;
-                verts.Add(new Vector3(a.x, a.y + yLift, a.z));
-                verts.Add(new Vector3(b.x, b.y + yLift, b.z));
-                verts.Add(new Vector3(c.x, c.y + yLift, c.z));
+                bool reachable = conn.IsTriangleReachableFromHub(t);
+                List<Vector3> dstVerts = reachable ? greenVerts : redVerts;
+                List<int> dstIndices = reachable ? greenIndices : redIndices;
+                float yLift = reachable ? 0.18f : 0.26f;
+
+                int baseIdx = dstVerts.Count;
+                dstVerts.Add(new Vector3(a.x, a.y + yLift, a.z));
+                dstVerts.Add(new Vector3(b.x, b.y + yLift, b.z));
+                dstVerts.Add(new Vector3(c.x, c.y + yLift, c.z));
 
                 // Emit both windings so top-down ortho always sees every NavMesh triangle
-                indices.Add(baseIdx);
-                indices.Add(baseIdx + 1);
-                indices.Add(baseIdx + 2);
-                indices.Add(baseIdx);
-                indices.Add(baseIdx + 2);
-                indices.Add(baseIdx + 1);
+                dstIndices.Add(baseIdx);
+                dstIndices.Add(baseIdx + 1);
+                dstIndices.Add(baseIdx + 2);
+                dstIndices.Add(baseIdx);
+                dstIndices.Add(baseIdx + 2);
+                dstIndices.Add(baseIdx + 1);
             }
         }
 
+        if (greenIndices.Count > 0)
+        {
+            CreateOverlayChild(root.transform, $"NavMeshOverlay_F{floorIndex}_Reachable", greenVerts, greenIndices, new Color(0.10f, 0.96f, 0.30f, 1f), cleanupObjects);
+        }
+
+        if (redIndices.Count > 0)
+        {
+            CreateOverlayChild(root.transform, $"NavMeshOverlay_F{floorIndex}_Unreachable", redVerts, redIndices, new Color(0.96f, 0.14f, 0.14f, 1f), cleanupObjects);
+        }
+
+        return root;
+    }
+
+    private static void CreateOverlayChild(
+        Transform parent,
+        string name,
+        List<Vector3> verts,
+        List<int> indices,
+        Color color,
+        List<UnityEngine.Object> cleanupObjects)
+    {
+        Mesh mesh = new Mesh
+        {
+            name = name,
+            indexFormat = IndexFormat.UInt32,
+        };
         mesh.SetVertices(verts);
         mesh.SetTriangles(indices, 0);
         mesh.RecalculateBounds();
 
         Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Standard");
-        mat = new Material(shader);
-        Color overlayGreen = new Color(0.10f, 0.96f, 0.30f, 1f);
+        Material mat = new Material(shader);
         if (mat.HasProperty("_BaseColor"))
         {
-            mat.SetColor("_BaseColor", overlayGreen);
+            mat.SetColor("_BaseColor", color);
         }
 
         if (mat.HasProperty("_Color"))
         {
-            mat.SetColor("_Color", overlayGreen);
+            mat.SetColor("_Color", color);
         }
 
-        GameObject go = new GameObject($"EvadeMallCapture_NavMeshOverlay_F{floorIndex}");
+        cleanupObjects.Add(mesh);
+        cleanupObjects.Add(mat);
+
+        GameObject go = new GameObject(name);
+        go.transform.SetParent(parent, false);
         MeshFilter mf = go.AddComponent<MeshFilter>();
         mf.sharedMesh = mesh;
         MeshRenderer mr = go.AddComponent<MeshRenderer>();
         mr.sharedMaterial = mat;
         mr.shadowCastingMode = ShadowCastingMode.Off;
         mr.receiveShadows = false;
-        return go;
     }
 
     private static ShotSpec[] BuildShotList()
@@ -441,10 +477,10 @@ public static class EvadeMallCapture
             // ---- 6 Elevated Overview Shots of the 3-Story Courts & Atrium ----
             new ShotSpec("25_Overview_CentralAtrium", new Vector3(-22f, 12.2f, 18f), new Vector3(6f, 1.5f, -10f), false, OverviewFovDegrees),
             new ShotSpec("26_Overview_FoodCourt", new Vector3(-20f, 12.2f, -32f), new Vector3(6f, 1.5f, -56f), false, OverviewFovDegrees),
-            new ShotSpec("27_Overview_WestCourt_3Story", new Vector3(-138f, 17.8f, 36f), new Vector3(-164f, 2.0f, 10f), false, OverviewFovDegrees),
-            new ShotSpec("28_Overview_EastCourt_3Story", new Vector3(138f, 17.8f, 126f), new Vector3(164f, 2.0f, 102f), false, OverviewFovDegrees),
-            new ShotSpec("29_Overview_KidsPlay_3Story", new Vector3(-138f, 17.8f, -68f), new Vector3(-164f, 4.0f, -92f), false, OverviewFovDegrees),
-            new ShotSpec("30_Overview_Botanical_3Story", new Vector3(22f, 17.8f, 127f), new Vector3(68f, 2.0f, 127f), false, OverviewFovDegrees),
+            new ShotSpec("27_Overview_WestCourt_3Story", new Vector3(-148.6f, 16.6f, 32.8f), new Vector3(-166f, 2.5f, 10f), false, OverviewFovDegrees),
+            new ShotSpec("28_Overview_EastCourt_3Story", new Vector3(148.6f, 16.6f, 122.8f), new Vector3(166f, 2.5f, 100f), false, OverviewFovDegrees),
+            new ShotSpec("29_Overview_KidsPlay_3Story", new Vector3(-148.6f, 16.6f, -69.2f), new Vector3(-165f, 3.0f, -92f), false, OverviewFovDegrees),
+            new ShotSpec("30_Overview_Botanical_3Story", new Vector3(41.5f, 16.6f, 127f), new Vector3(68f, 2.0f, 127f), false, OverviewFovDegrees),
 
             // ---- 3 Top-Down Orthographic Cutaways (1 per floor; near plane slices just below each floor's ceiling) ----
             new ShotSpec("31_TopDown_Floor0_Ground", new Vector3(0f, 12.0f, 0f), Vector3.zero, true, 158f, 5.8f, 15.0f, disableFog: true),
@@ -460,6 +496,7 @@ public static class EvadeMallCapture
 
     private static string BuildDiagnosticsReport(
         double navMeshBakeSeconds,
+        EvadeMallSceneBuilder.NavMeshConnectivityReport connectivity,
         List<string> writtenFiles,
         List<string> shotWarnings,
         List<string> sightlineWarnings,
@@ -522,19 +559,38 @@ public static class EvadeMallCapture
             : $"HubSampled: FAILED (no NavMesh near {hubQuery})");
         sb.AppendLine();
 
+        sb.AppendLine("--- NavMesh Triangulation Flood-Fill Components ---");
+        sb.AppendLine($"TotalComponents: {connectivity.Components.Count} | HubComponent: C{connectivity.HubComponentId}");
+        for (int c = 0; c < connectivity.Components.Count && c < 25; c++)
+        {
+            EvadeMallSceneBuilder.NavMeshComponentInfo ci = connectivity.Components[c];
+            string role = ci.IsHubComponent ? "HUB_REACHABLE (green)" : "UNREACHABLE (red)";
+            sb.AppendLine(
+                $"  C{ci.ComponentId} [{role}]: tris={ci.TriangleCount}, area={ci.AreaSqMeters:F1} m2, y=[{ci.MinY:F1}..{ci.MaxY:F1}], centroid=({ci.Centroid.x:F1}, {ci.Centroid.y:F1}, {ci.Centroid.z:F1})");
+        }
+
+        if (connectivity.Components.Count > 25)
+        {
+            sb.AppendLine($"  ... and {connectivity.Components.Count - 25} more small components");
+        }
+
+        sb.AppendLine();
+
         AuditSpawnList(
             sb,
             "PlayerSpawns",
             mapBound != null ? mapBound.spawnPos : null,
             hubOnNavMesh,
-            hubHit.position);
+            hubHit.position,
+            connectivity);
 
         AuditSpawnList(
             sb,
             "ChaserSpawns",
             chaserSpawns != null ? chaserSpawns.chaserSpawns : null,
             hubOnNavMesh,
-            hubHit.position);
+            hubHit.position,
+            connectivity);
 
         sb.AppendLine("--- Last-Resort Snapped Spawns ---");
         List<string> snapped = EvadeMallSceneBuilder.LastSnappedSpawns;
@@ -646,7 +702,8 @@ public static class EvadeMallCapture
         string label,
         List<Transform> spawns,
         bool hubOnNavMesh,
-        Vector3 hubPos)
+        Vector3 hubPos,
+        EvadeMallSceneBuilder.NavMeshConnectivityReport connectivity)
     {
         sb.AppendLine($"--- {label} NavMesh Audit ---");
         if (spawns == null || spawns.Count == 0)
@@ -657,10 +714,11 @@ public static class EvadeMallCapture
         }
 
         int offNavMeshCount = 0;
-        int incompletePathCount = 0;
-        int multiLegValidCount = 0;
+        int disconnectedCompCount = 0;
+        int directPathCompleteCount = 0;
+        int partialButConnectedCount = 0;
         List<string> failures = new List<string>();
-        List<string> multiLegNotes = new List<string>();
+        List<string> partialNotes = new List<string>();
         NavMeshPath path = new NavMeshPath();
 
         for (int i = 0; i < spawns.Count; i++)
@@ -683,40 +741,42 @@ public static class EvadeMallCapture
 
             if (hubOnNavMesh)
             {
-                path.ClearCorners();
-                bool directComplete = NavMesh.CalculatePath(hubPos, hit.position, NavMesh.AllAreas, path)
-                    && path.status == NavMeshPathStatus.PathComplete;
-                if (!directComplete)
+                int compId = connectivity.GetComponentIdForPoint(hit.position);
+                bool inHubComponent = connectivity.IsPointConnectedToHub(hit.position);
+                bool directComplete = EvadeMallSceneBuilder.TryComputeDirectPath(
+                    hubPos,
+                    hit.position,
+                    path,
+                    out NavMeshPathStatus directStatus,
+                    out Vector3 pathEnd);
+
+                if (inHubComponent)
                 {
-                    if (EvadeMallSceneBuilder.HasCompleteOrMultiLegPathFromHub(
-                        hubPos,
-                        hit.position,
-                        path,
-                        out bool usedMultiLeg,
-                        out NavMeshPathStatus directStatus))
+                    if (directComplete)
                     {
-                        if (usedMultiLeg)
-                        {
-                            multiLegValidCount++;
-                            multiLegNotes.Add($"  [MULTI_LEG_COMPLETE (direct={directStatus})] {t.name} at ({pos.x:F1}, {pos.y:F1}, {pos.z:F1})");
-                        }
+                        directPathCompleteCount++;
                     }
                     else
                     {
-                        incompletePathCount++;
-                        failures.Add(
-                            $"  [NO_COMPLETE_PATH:{directStatus}] {t.name} at ({pos.x:F1}, {pos.y:F1}, {pos.z:F1}) -> nav ({hit.position.x:F1}, {hit.position.y:F1}, {hit.position.z:F1})");
+                        partialButConnectedCount++;
+                        partialNotes.Add(
+                            $"  [CONNECTED_FLOODFILL_BUT_DIRECT_{directStatus}] {t.name} comp=C{compId} at ({pos.x:F1}, {pos.y:F1}, {pos.z:F1}) -> nav ({hit.position.x:F1}, {hit.position.y:F1}, {hit.position.z:F1}) | partialEnd=({pathEnd.x:F1}, {pathEnd.y:F1}, {pathEnd.z:F1})");
                     }
+                }
+                else
+                {
+                    disconnectedCompCount++;
+                    failures.Add(
+                        $"  [DISCONNECTED_COMPONENT:C{compId} direct={directStatus}] {t.name} at ({pos.x:F1}, {pos.y:F1}, {pos.z:F1}) -> nav ({hit.position.x:F1}, {hit.position.y:F1}, {hit.position.z:F1}) | partialEnd=({pathEnd.x:F1}, {pathEnd.y:F1}, {pathEnd.z:F1})");
                 }
             }
         }
 
-        int validCount = spawns.Count - offNavMeshCount - incompletePathCount;
-        int directValidCount = validCount - multiLegValidCount;
-        sb.AppendLine($"Total: {spawns.Count} | Valid: {validCount} (Direct: {directValidCount}, MultiLeg: {multiLegValidCount}) | OffNavMesh: {offNavMeshCount} | NoCompletePathFromHub: {incompletePathCount}");
+        int connectedCount = spawns.Count - offNavMeshCount - disconnectedCompCount;
+        sb.AppendLine($"Total: {spawns.Count} | FloodFillConnected: {connectedCount} (DirectPathComplete: {directPathCompleteCount}, DirectPartialSameComp: {partialButConnectedCount}) | OffNavMesh: {offNavMeshCount} | DisconnectedComponent: {disconnectedCompCount}");
         if (failures.Count == 0)
         {
-            sb.AppendLine("  All spawns on NavMesh with complete path from central hub.");
+            sb.AppendLine("  All spawns on NavMesh in hub-connected component C0.");
         }
         else
         {
@@ -726,9 +786,9 @@ public static class EvadeMallCapture
             }
         }
 
-        for (int i = 0; i < multiLegNotes.Count; i++)
+        for (int i = 0; i < partialNotes.Count; i++)
         {
-            sb.AppendLine(multiLegNotes[i]);
+            sb.AppendLine(partialNotes[i]);
         }
 
         sb.AppendLine();

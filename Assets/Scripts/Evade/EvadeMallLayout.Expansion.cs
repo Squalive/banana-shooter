@@ -82,6 +82,16 @@ namespace Evade
             new EvadeMallRampDef("ExpRamp_Supermarket_1to2", EvadeMallZoneId.Supermarket, -48f, 127f, -30f, 127f, 6.0f, UpperFloorY, ThirdFloorY),
             new EvadeMallRampDef("ExpRamp_Bowling_0to1", EvadeMallZoneId.BowlingAlley, -80f, -127f, -62f, -127f, 6.0f, GroundFloorY, UpperFloorY),
             new EvadeMallRampDef("ExpRamp_Bowling_1to2", EvadeMallZoneId.BowlingAlley, -48f, -127f, -30f, -127f, 6.0f, UpperFloorY, ThirdFloorY),
+
+            // Corner wing internal ramps (direct L1->L2->L3 routes inside Nordic, Botanical, SouthHub, AutoCenter)
+            new EvadeMallRampDef("ExpRamp_Nordic_0to1", EvadeMallZoneId.NordicWarehouse, -188f, 69f, -170f, 69f, 6.0f, GroundFloorY, UpperFloorY),
+            new EvadeMallRampDef("ExpRamp_Nordic_1to2", EvadeMallZoneId.NordicWarehouse, -140f, 69f, -158f, 69f, 6.0f, UpperFloorY, ThirdFloorY),
+            new EvadeMallRampDef("ExpRamp_Botanical_0to1", EvadeMallZoneId.BotanicalPlaza, 42f, 143f, 60f, 143f, 6.0f, GroundFloorY, UpperFloorY),
+            new EvadeMallRampDef("ExpRamp_Botanical_1to2", EvadeMallZoneId.BotanicalPlaza, 68f, 143f, 86f, 143f, 6.0f, UpperFloorY, ThirdFloorY),
+            new EvadeMallRampDef("ExpRamp_SouthHub_0to1", EvadeMallZoneId.SouthLoadingHub, 36f, -137f, 54f, -137f, 6.0f, GroundFloorY, UpperFloorY),
+            new EvadeMallRampDef("ExpRamp_SouthHub_1to2", EvadeMallZoneId.SouthLoadingHub, 74f, -137f, 92f, -137f, 6.0f, UpperFloorY, ThirdFloorY),
+            new EvadeMallRampDef("ExpRamp_AutoCenter_0to1", EvadeMallZoneId.AutoCenter, 186f, -88f, 186f, -70f, 6.0f, GroundFloorY, UpperFloorY),
+            new EvadeMallRampDef("ExpRamp_AutoCenter_1to2", EvadeMallZoneId.AutoCenter, 174f, -70f, 174f, -88f, 6.0f, UpperFloorY, ThirdFloorY),
         };
 
         // Passages opened through the core 216x176 outer walls (X=+-108, Z=+-88) on Floors 0 and 1 (each 10m wide)

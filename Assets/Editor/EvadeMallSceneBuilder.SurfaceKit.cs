@@ -10,8 +10,10 @@ using UnityEngine;
 public static partial class EvadeMallSceneBuilder
 {
     private const string TexTerrazzoPath = EvadeMallLayout.MaterialsFolderPath + "/Tex_TerrazzoFloor.png";
+    private const string TexConcreteFloorPath = EvadeMallLayout.MaterialsFolderPath + "/Tex_ConcreteFloor.png";
     private const string TexCeilingGridPath = EvadeMallLayout.MaterialsFolderPath + "/Tex_CeilingGrid.png";
-    private const string TexWallPanelsPath = EvadeMallLayout.MaterialsFolderPath + "/Tex_WallPanels.png";
+    private const string TexWallPlasterPath = EvadeMallLayout.MaterialsFolderPath + "/Tex_WallPlaster.png";
+    private const string TexConcreteBlockPath = EvadeMallLayout.MaterialsFolderPath + "/Tex_ConcreteBlock.png";
     private const string TexStoreGratePath = EvadeMallLayout.MaterialsFolderPath + "/Tex_StoreGrate.png";
     private const string TexStoreGlassPath = EvadeMallLayout.MaterialsFolderPath + "/Tex_StoreGlass.png";
 
@@ -20,26 +22,30 @@ public static partial class EvadeMallSceneBuilder
         EnsureFolderExists(EvadeMallLayout.MaterialsFolderPath);
 
         Texture2D terrazzo = GenerateOrLoadProceduralTexture(TexTerrazzoPath, 256, BuildTerrazzoPixels);
+        Texture2D concreteFloor = GenerateOrLoadProceduralTexture(TexConcreteFloorPath, 256, BuildConcreteFloorPixels);
         Texture2D ceilingGrid = GenerateOrLoadProceduralTexture(TexCeilingGridPath, 256, BuildCeilingGridPixels);
-        Texture2D wallPanels = GenerateOrLoadProceduralTexture(TexWallPanelsPath, 256, BuildWallPanelPixels);
+        Texture2D wallPlaster = GenerateOrLoadProceduralTexture(TexWallPlasterPath, 256, BuildWallPlasterPixels);
+        Texture2D concreteBlock = GenerateOrLoadProceduralTexture(TexConcreteBlockPath, 256, BuildConcreteBlockPixels);
         Texture2D storeGrate = GenerateOrLoadProceduralTexture(TexStoreGratePath, 256, BuildStoreGratePixels);
         Texture2D storeGlass = GenerateOrLoadProceduralTexture(TexStoreGlassPath, 256, BuildStoreGlassPixels);
 
+        // Varied floor textures: terrazzo for retail/concourses, troweled concrete for service/garage
         AssignTextureToMaterial(palette.TileFloorGround, terrazzo);
         AssignTextureToMaterial(palette.TileFloorUpper, terrazzo);
         AssignTextureToMaterial(palette.FoodCourtFloor, terrazzo);
         AssignTextureToMaterial(palette.DeptStoreFloor, terrazzo);
-        AssignTextureToMaterial(palette.ServiceFloor, terrazzo);
-        AssignTextureToMaterial(palette.GarageConcrete, terrazzo);
+        AssignTextureToMaterial(palette.ServiceFloor, concreteFloor);
+        AssignTextureToMaterial(palette.GarageConcrete, concreteFloor);
 
         AssignTextureToMaterial(palette.CeilingAcoustic, ceilingGrid);
 
-        AssignTextureToMaterial(palette.WallPlaster, wallPanels);
-        AssignTextureToMaterial(palette.DeptWall, wallPanels);
-        AssignTextureToMaterial(palette.ServiceWall, wallPanels);
-        AssignTextureToMaterial(palette.PillarConcrete, wallPanels);
-        AssignTextureToMaterial(palette.CinemaWall, wallPanels);
-        AssignTextureToMaterial(palette.ArcadeWall, wallPanels);
+        // Varied wall textures: subtle matte plaster for retail/themed walls, cast concrete for service & pillars
+        AssignTextureToMaterial(palette.WallPlaster, wallPlaster);
+        AssignTextureToMaterial(palette.DeptWall, wallPlaster);
+        AssignTextureToMaterial(palette.CinemaWall, wallPlaster);
+        AssignTextureToMaterial(palette.ArcadeWall, wallPlaster);
+        AssignTextureToMaterial(palette.ServiceWall, concreteBlock);
+        AssignTextureToMaterial(palette.PillarConcrete, concreteBlock);
 
         AssignTextureToMaterial(palette.StoreGrateMetal, storeGrate);
         AssignTextureToMaterial(palette.RailingGlass, storeGlass);
@@ -154,11 +160,11 @@ public static partial class EvadeMallSceneBuilder
         }
     }
 
-    // Tileable 4x4 terrazzo stone floor tiles with subtle aggregate flecks and dusty grout joints
+    // Subtle polished terrazzo tiles with fine stone micro-flecks and delicate low-contrast hairline seams
     private static Color32[] BuildTerrazzoPixels(int size)
     {
         Color32[] pixels = new Color32[size * size];
-        int tileStep = size / 4;
+        int tileStep = size / 2;
 
         for (int y = 0; y < size; y++)
         {
@@ -169,21 +175,20 @@ public static partial class EvadeMallSceneBuilder
                 int localX = x % tileStep;
                 int cellX = x / tileStep;
 
-                float cellShift = (Hash2D(cellX, cellY, 17) - 0.5f) * 0.045f;
-                float grain = (Hash2D(x, y, 41) - 0.5f) * 0.035f;
+                float cellShift = (Hash2D(cellX, cellY, 17) - 0.5f) * 0.022f;
+                float grain = (Hash2D(x, y, 41) - 0.5f) * 0.020f;
                 float fleckSample = Hash2D(x / 2, y / 2, 93);
-                float fleck = fleckSample > 0.91f ? -0.10f : (fleckSample < 0.07f ? 0.055f : 0f);
+                float fleck = fleckSample > 0.94f ? -0.055f : (fleckSample < 0.05f ? 0.030f : 0f);
 
-                // Subtle dusty scuff cloud using smooth periodic sin/cos waves (100% seamless)
                 float u = x / (float)size * Mathf.PI * 2f;
                 float v = y / (float)size * Mathf.PI * 2f;
-                float wear = (Mathf.Sin(u) * Mathf.Cos(v) + Mathf.Sin(u * 2f + 1.3f) * Mathf.Sin(v * 2f)) * 0.022f;
+                float wear = (Mathf.Sin(u) * Mathf.Cos(v) + Mathf.Sin(u * 2f + 1.3f) * Mathf.Sin(v * 2f)) * 0.015f;
 
-                bool isGrout = localX < 2 || localY < 2;
-                float baseVal = isGrout ? 0.74f : 0.94f + cellShift + grain + fleck + wear;
-                float r = Mathf.Clamp01(baseVal + 0.01f);
+                bool isGrout = localX == 0 || localY == 0;
+                float baseVal = isGrout ? 0.875f : 0.955f + cellShift + grain + fleck + wear;
+                float r = Mathf.Clamp01(baseVal + 0.006f);
                 float g = Mathf.Clamp01(baseVal);
-                float b = Mathf.Clamp01(baseVal - 0.015f);
+                float b = Mathf.Clamp01(baseVal - 0.008f);
                 pixels[y * size + x] = new Color(r, g, b, 1f);
             }
         }
@@ -191,7 +196,29 @@ public static partial class EvadeMallSceneBuilder
         return pixels;
     }
 
-    // Tileable 2x4 acoustic suspended ceiling grid with T-bar seams and faint aging
+    // Subtle troweled concrete floor with broad expansion joints (no small tile grid)
+    private static Color32[] BuildConcreteFloorPixels(int size)
+    {
+        Color32[] pixels = new Color32[size * size];
+
+        for (int y = 0; y < size; y++)
+        {
+            float v = y / (float)size * Mathf.PI * 2f;
+            for (int x = 0; x < size; x++)
+            {
+                float u = x / (float)size * Mathf.PI * 2f;
+                float mottle = (Mathf.Sin(u) * Mathf.Sin(v) + 0.5f * Mathf.Cos(u * 2f - v * 2f)) * 0.028f;
+                float grit = (Hash2D(x, y, 71) - 0.5f) * 0.025f;
+                bool isJoint = x == 0 || y == 0;
+                float val = isJoint ? 0.86f : Mathf.Clamp01(0.94f + mottle + grit);
+                pixels[y * size + x] = new Color(val, val, Mathf.Clamp01(val + 0.005f), 1f);
+            }
+        }
+
+        return pixels;
+    }
+
+    // Soft acoustic ceiling tiles with gentle low-contrast T-bar seams
     private static Color32[] BuildCeilingGridPixels(int size)
     {
         Color32[] pixels = new Color32[size * size];
@@ -207,70 +234,77 @@ public static partial class EvadeMallSceneBuilder
                 int lx = x % stepX;
                 int cx = x / stepX;
 
-                bool isTBar = lx < 3 || lx >= stepX - 2 || ly < 3 || ly >= stepY - 2;
-                float tileTone = (Hash2D(cx, cy, 131) - 0.5f) * 0.06f;
-                float pinHole = Hash2D(x, y, 211) > 0.92f ? -0.07f : 0f;
-                float stain = (Hash2D(cx, cy, 307) > 0.78f) ? -0.05f : 0f;
+                bool isTBar = lx < 2 || ly < 2;
+                float tileTone = (Hash2D(cx, cy, 131) - 0.5f) * 0.025f;
+                float fiber = (Hash2D(x, y, 211) - 0.5f) * 0.018f;
 
-                float val = isTBar ? 0.70f : Mathf.Clamp01(0.95f + tileTone + pinHole + stain);
-                pixels[y * size + x] = new Color(val, val, Mathf.Clamp01(val + 0.01f), 1f);
+                float val = isTBar ? 0.865f : Mathf.Clamp01(0.96f + tileTone + fiber);
+                pixels[y * size + x] = new Color(val, val, Mathf.Clamp01(val + 0.004f), 1f);
             }
         }
 
         return pixels;
     }
 
-    // Tileable architectural wall panels with vertical seams, wainscot rail, and lower wear/grime
-    private static Color32[] BuildWallPanelPixels(int size)
+    // Subtle matte architectural plaster / stucco with faint vertical expansion lines (no repeating horizontal stripes)
+    private static Color32[] BuildWallPlasterPixels(int size)
     {
         Color32[] pixels = new Color32[size * size];
-        int panelW = size / 4;
+        int panelW = size / 2;
 
         for (int y = 0; y < size; y++)
         {
-            float v = y / (float)size;
-            // Subtle lower-wall grime gradient (tiles cleanly across vertical heights)
-            float lowerWear = v < 0.22f ? -0.09f * (1f - v / 0.22f) : 0f;
-            bool isRail = y >= (int)(size * 0.22f) && y <= (int)(size * 0.25f);
-            bool isBaseboard = y < 8;
-
+            float v = y / (float)size * Mathf.PI * 2f;
             for (int x = 0; x < size; x++)
             {
                 int lx = x % panelW;
                 int px = x / panelW;
+                float u = x / (float)size * Mathf.PI * 2f;
 
-                bool isSeam = lx < 2;
-                float panelTone = (Hash2D(px, 0, 419) - 0.5f) * 0.035f;
-                float plasterGrain = (Hash2D(x, y, 509) - 0.5f) * 0.03f;
-                float smudge = Mathf.Sin(x / (float)size * Mathf.PI * 4f) * Mathf.Cos(v * Mathf.PI * 2f) * 0.018f;
+                bool isSeam = lx == 0;
+                float panelTone = (Hash2D(px, 0, 419) - 0.5f) * 0.014f;
+                float stucco = (Hash2D(x, y, 509) - 0.5f) * 0.018f;
+                float broadWave = (Mathf.Sin(u) * Mathf.Cos(v) + 0.4f * Mathf.Sin(u * 2f + v)) * 0.016f;
 
-                float val;
-                if (isBaseboard)
-                {
-                    val = 0.74f;
-                }
-                else if (isRail)
-                {
-                    val = 0.80f;
-                }
-                else if (isSeam)
-                {
-                    val = 0.78f;
-                }
-                else
-                {
-                    val = 0.95f + panelTone + plasterGrain + lowerWear + smudge;
-                }
-
-                val = Mathf.Clamp01(val);
-                pixels[y * size + x] = new Color(val, val, Mathf.Clamp01(val - 0.01f), 1f);
+                float val = isSeam ? 0.905f : Mathf.Clamp01(0.96f + panelTone + stucco + broadWave);
+                pixels[y * size + x] = new Color(val, val, Mathf.Clamp01(val - 0.004f), 1f);
             }
         }
 
         return pixels;
     }
 
-    // Tileable corrugated metal security shutter slats with vertical guide tracks
+    // Architectural cast-concrete / service blockwork for utility walls & structural pillars
+    private static Color32[] BuildConcreteBlockPixels(int size)
+    {
+        Color32[] pixels = new Color32[size * size];
+        int courseH = size / 4;
+        int blockW = size / 2;
+
+        for (int y = 0; y < size; y++)
+        {
+            int cy = y / courseH;
+            int ly = y % courseH;
+            int xShift = (cy % 2) * (blockW / 2);
+
+            for (int x = 0; x < size; x++)
+            {
+                int sx = (x + xShift) % size;
+                int bx = sx / blockW;
+                int lx = sx % blockW;
+
+                bool isMortar = ly == 0 || lx == 0;
+                float blockTone = (Hash2D(bx, cy, 557) - 0.5f) * 0.025f;
+                float grain = (Hash2D(x, y, 577) - 0.5f) * 0.022f;
+                float val = isMortar ? 0.88f : Mathf.Clamp01(0.95f + blockTone + grain);
+                pixels[y * size + x] = new Color(val, val, val, 1f);
+            }
+        }
+
+        return pixels;
+    }
+
+    // Refined corrugated metal security shutter slats with vertical guide tracks
     private static Color32[] BuildStoreGratePixels(int size)
     {
         Color32[] pixels = new Color32[size * size];
@@ -279,23 +313,23 @@ public static partial class EvadeMallSceneBuilder
         for (int y = 0; y < size; y++)
         {
             int sy = y % slatHeight;
-            float slatCurve = Mathf.Sin((sy / (float)slatHeight) * Mathf.PI) * 0.14f;
-            bool isGroove = sy <= 1;
+            float slatCurve = Mathf.Sin((sy / (float)slatHeight) * Mathf.PI) * 0.10f;
+            bool isGroove = sy == 0;
 
             for (int x = 0; x < size; x++)
             {
-                bool isTrack = x < 4 || x >= size - 4;
-                float brush = (Hash2D(x / 4, y, 613) - 0.5f) * 0.04f;
-                float val = isTrack ? 0.68f : (isGroove ? 0.66f : 0.84f + slatCurve + brush);
+                bool isTrack = x < 3 || x >= size - 3;
+                float brush = (Hash2D(x / 4, y, 613) - 0.5f) * 0.025f;
+                float val = isTrack ? 0.74f : (isGroove ? 0.73f : 0.87f + slatCurve + brush);
                 val = Mathf.Clamp01(val);
-                pixels[y * size + x] = new Color(val, val, Mathf.Clamp01(val + 0.015f), 1f);
+                pixels[y * size + x] = new Color(val, val, Mathf.Clamp01(val + 0.01f), 1f);
             }
         }
 
         return pixels;
     }
 
-    // Tileable storefront display glass with vertical mullions and subtle diagonal reflection streaks
+    // Clean storefront display glass with subtle mullions and soft sheen
     private static Color32[] BuildStoreGlassPixels(int size)
     {
         Color32[] pixels = new Color32[size * size];
@@ -304,18 +338,18 @@ public static partial class EvadeMallSceneBuilder
         for (int y = 0; y < size; y++)
         {
             float v = y / (float)size;
-            bool isTransom = y < 5 || y >= size - 5 || (y >= size / 2 - 2 && y <= size / 2 + 2);
-            float dustBand = v < 0.16f ? -0.08f * (1f - v / 0.16f) : 0f;
+            bool isTransom = y < 4 || y >= size - 4;
+            float dustBand = v < 0.12f ? -0.05f * (1f - v / 0.12f) : 0f;
 
             for (int x = 0; x < size; x++)
             {
                 int lx = x % mullionStep;
-                bool isMullion = lx < 4;
+                bool isMullion = lx < 3;
                 float u = x / (float)size;
-                float sheen = Mathf.Pow(Mathf.Max(0f, Mathf.Sin((u + v) * Mathf.PI * 2f)), 4f) * 0.16f;
+                float sheen = Mathf.Pow(Mathf.Max(0f, Mathf.Sin((u + v) * Mathf.PI * 2f)), 4f) * 0.12f;
 
-                float val = (isMullion || isTransom) ? 0.72f : Mathf.Clamp01(0.84f + sheen + dustBand);
-                pixels[y * size + x] = new Color(Mathf.Clamp01(val - 0.03f), val, Mathf.Clamp01(val + 0.05f), 1f);
+                float val = (isMullion || isTransom) ? 0.76f : Mathf.Clamp01(0.87f + sheen + dustBand);
+                pixels[y * size + x] = new Color(Mathf.Clamp01(val - 0.02f), val, Mathf.Clamp01(val + 0.04f), 1f);
             }
         }
 
@@ -325,7 +359,7 @@ public static partial class EvadeMallSceneBuilder
     /// <summary>
     /// Applies consistent world-meter box-projected UVs to every textured architectural mesh and
     /// combined visual batch under root so floors, walls, ceilings, and storefronts tile cleanly
-    /// without stretching across 40m slabs. Preserves NavigationStatic, MeshRenderer, and Colliders.
+    /// without stretching. Preserves NavigationStatic, MeshRenderer, and Colliders.
     /// </summary>
     private static void ApplyWorldSpaceBoxUVs(Transform root)
     {
@@ -356,7 +390,7 @@ public static partial class EvadeMallSceneBuilder
                 continue;
             }
 
-            float tileMeters = GetWorldTileMetersForMaterial(mat.name);
+            float tileMeters = GetWorldTileMetersForTexture(mainTex.name);
             bool isAlreadyUniqueBatch = mf.sharedMesh.name != null && mf.sharedMesh.name.StartsWith("VisualBatch_", StringComparison.Ordinal);
 
             Mesh targetMesh;
@@ -408,25 +442,39 @@ public static partial class EvadeMallSceneBuilder
         }
     }
 
-    private static float GetWorldTileMetersForMaterial(string matName)
+    private static float GetWorldTileMetersForTexture(string texName)
     {
-        if (string.IsNullOrEmpty(matName))
+        if (string.IsNullOrEmpty(texName))
         {
             return 4.0f;
         }
 
-        if (matName.IndexOf("Ceiling", StringComparison.OrdinalIgnoreCase) >= 0)
+        if (texName.IndexOf("Ceiling", StringComparison.OrdinalIgnoreCase) >= 0)
         {
             return 2.4f;
         }
 
-        if (matName.IndexOf("Grate", StringComparison.OrdinalIgnoreCase) >= 0
-            || matName.IndexOf("Glass", StringComparison.OrdinalIgnoreCase) >= 0)
+        if (texName.IndexOf("Terrazzo", StringComparison.OrdinalIgnoreCase) >= 0)
         {
             return 3.0f;
         }
 
-        return 4.0f;
+        if (texName.IndexOf("ConcreteFloor", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            return 6.0f;
+        }
+
+        if (texName.IndexOf("WallPlaster", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            return 5.0f;
+        }
+
+        if (texName.IndexOf("ConcreteBlock", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            return 4.5f;
+        }
+
+        return 3.0f;
     }
 }
 #endif

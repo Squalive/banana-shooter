@@ -332,7 +332,7 @@ namespace Evade
     /// </summary>
     public static partial class EvadeMallLayout
     {
-        public const int LayoutVersion = 9;
+        public const int LayoutVersion = 10;
         public const string LayoutVersionMarkerPrefix = "EvadeMall_LayoutVersion_";
 
         public static string GetLayoutVersionMarker(int version = LayoutVersion)
@@ -842,7 +842,7 @@ namespace Evade
             new EvadeMallSpawnDef("ChaserSpawn_GF_ArcadeNE", EvadeMallZoneId.ArcadePlayZone, -44f, 0.2f, -20f, 0),
             new EvadeMallSpawnDef("ChaserSpawn_GF_GarageDeck1A_S", EvadeMallZoneId.ParkingGarage, 46f, 0.2f, -64f, 0),
             new EvadeMallSpawnDef("ChaserSpawn_Mid_GarageDeck1B_N", EvadeMallZoneId.ParkingGarage, 83f, 3.7f, -24f, 0),
-            new EvadeMallSpawnDef("ChaserSpawn_GF_NorthConcourse", EvadeMallZoneId.NorthConcourse, 0f, 0.2f, 64f, 0),
+            new EvadeMallSpawnDef("ChaserSpawn_GF_NorthConcourse", EvadeMallZoneId.NorthConcourse, 6.5f, 0.2f, 64f, 0),
             new EvadeMallSpawnDef("ChaserSpawn_GF_BOH_NW", EvadeMallZoneId.BackOfHouse, -102f, 0.2f, 83f, 0),
             new EvadeMallSpawnDef("ChaserSpawn_GF_BOH_SE", EvadeMallZoneId.BackOfHouse, 102f, 0.2f, -83f, 0),
             new EvadeMallSpawnDef("ChaserSpawn_GF_BOH_SW", EvadeMallZoneId.BackOfHouse, -102f, 0.2f, -83f, 0),

@@ -266,13 +266,13 @@ public static partial class EvadeMallSceneBuilder
     private static void ConfigureIndoorAtmosphere()
     {
         // Project runs in Linear color space with unbaked URP lighting.
-        // Bold flat ambient (~0.68 linear) gives clean, even readability across all floors, walls,
-        // and ceilings (targeting ~28-42% mean luminance) while soft zone point lights add color mood.
+        // Trilight ambient (~0.60 sky / 0.45 equator / 0.30 ground) targets ~35-40% mean luminance
+        // with natural vertical shading contrast while zone point lights add local mood.
         RenderSettings.skybox = null;
-        RenderSettings.ambientMode = AmbientMode.Flat;
-        Color flatAmbient = new Color(0.84f, 0.85f, 0.88f);
-        RenderSettings.ambientLight = flatAmbient;
-        RenderSettings.ambientSkyColor = flatAmbient;
+        RenderSettings.ambientMode = AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = new Color(0.58f, 0.61f, 0.65f);
+        RenderSettings.ambientEquatorColor = new Color(0.45f, 0.45f, 0.46f);
+        RenderSettings.ambientGroundColor = new Color(0.30f, 0.29f, 0.28f);
         RenderSettings.ambientIntensity = 1.0f;
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
@@ -1432,20 +1432,20 @@ public static partial class EvadeMallSceneBuilder
     {
         float span = maxZ - minZ;
         float cz = (minZ + maxZ) * 0.5f;
-        CreateBox(name, parent, new Vector3(x, trussY, cz), new Vector3(0.75f, 0.75f, span), palette.GrappleBeam, LayerGrapple, NavAreaNotWalkable);
-        float clipBottom = trussY + 0.38f;
+        CreateBox(name, parent, new Vector3(x, trussY, cz), new Vector3(0.26f, 0.30f, span), palette.GrappleBeam, LayerGrapple, NavAreaNotWalkable);
+        float clipBottom = trussY + 0.16f;
         float clipH = Mathf.Max(0.4f, ceilY - clipBottom);
-        CreateInvisibleBlocker(name + "_AntiStand", parent, new Vector3(x, clipBottom + clipH * 0.5f, cz), new Vector3(0.85f, clipH, span));
+        CreateInvisibleBlocker(name + "_AntiStand", parent, new Vector3(x, clipBottom + clipH * 0.5f, cz), new Vector3(0.36f, clipH, span));
     }
 
     private static void BuildGrappleTrussX(Transform parent, string name, float minX, float maxX, float z, float trussY, float ceilY, MallPalette palette)
     {
         float span = maxX - minX;
         float cx = (minX + maxX) * 0.5f;
-        CreateBox(name, parent, new Vector3(cx, trussY, z), new Vector3(span, 0.75f, 0.75f), palette.GrappleBeam, LayerGrapple, NavAreaNotWalkable);
-        float clipBottom = trussY + 0.38f;
+        CreateBox(name, parent, new Vector3(cx, trussY, z), new Vector3(span, 0.30f, 0.26f), palette.GrappleBeam, LayerGrapple, NavAreaNotWalkable);
+        float clipBottom = trussY + 0.16f;
         float clipH = Mathf.Max(0.4f, ceilY - clipBottom);
-        CreateInvisibleBlocker(name + "_AntiStand", parent, new Vector3(cx, clipBottom + clipH * 0.5f, z), new Vector3(span, clipH, 0.85f));
+        CreateInvisibleBlocker(name + "_AntiStand", parent, new Vector3(cx, clipBottom + clipH * 0.5f, z), new Vector3(span, clipH, 0.36f));
     }
 
     private static void BuildZoneSignage(Transform parent, MallPalette palette, TMP_FontAsset signFont)
@@ -1811,8 +1811,8 @@ public static partial class EvadeMallSceneBuilder
 
         ColorAdjustments colorAdj = GetOrAddVolumeComponent<ColorAdjustments>(profile);
         colorAdj.active = true;
-        colorAdj.postExposure.Override(0.12f);
-        colorAdj.contrast.Override(5f);
+        colorAdj.postExposure.Override(0.0f);
+        colorAdj.contrast.Override(12f);
         colorAdj.saturation.Override(6f);
 
         Bloom bloom = GetOrAddVolumeComponent<Bloom>(profile);
@@ -2241,125 +2241,6 @@ public static partial class EvadeMallSceneBuilder
         }
     }
 
-    /// <summary>
-    /// Verifies NavMesh connectivity from the central hub to a target point.
-    /// First tests a single direct CalculatePath query. If Detour returns PathPartial (its 2048-node
-    /// A* pool can truncate 250-400m multi-floor queries across the 400x300m 3-floor mall), verifies
-    /// connectivity via a stitched chain of individually PathComplete legs through Ring Concourse
-    /// floor-transition anchors. Returns false unless every leg in the chain is PathComplete.
-    /// </summary>
-    public static bool HasCompleteOrMultiLegPathFromHub(
-        Vector3 hubPos,
-        Vector3 targetNavPos,
-        UnityEngine.AI.NavMeshPath scratch,
-        out bool usedMultiLeg,
-        out UnityEngine.AI.NavMeshPathStatus directStatus)
-    {
-        usedMultiLeg = false;
-        scratch.ClearCorners();
-        bool directOk = UnityEngine.AI.NavMesh.CalculatePath(hubPos, targetNavPos, UnityEngine.AI.NavMesh.AllAreas, scratch)
-            && scratch.status == UnityEngine.AI.NavMeshPathStatus.PathComplete;
-        directStatus = scratch.status;
-        if (directOk)
-        {
-            return true;
-        }
-
-        if (directStatus != UnityEngine.AI.NavMeshPathStatus.PathPartial)
-        {
-            return false;
-        }
-
-        // Choose the Ring Concourse quadrant waypoints closest to the target on L1 (Y=7) and L2 (Y=14)
-        Vector3[] ringAnchorsL1 =
-        {
-            new Vector3(0f, EvadeMallLayout.UpperFloorY, 96f),
-            new Vector3(0f, EvadeMallLayout.UpperFloorY, -96f),
-            new Vector3(-118f, EvadeMallLayout.UpperFloorY, 0f),
-            new Vector3(118f, EvadeMallLayout.UpperFloorY, 0f),
-        };
-        Vector3[] ringAnchorsL2 =
-        {
-            new Vector3(0f, EvadeMallLayout.ThirdFloorY, 96f),
-            new Vector3(0f, EvadeMallLayout.ThirdFloorY, -96f),
-            new Vector3(-118f, EvadeMallLayout.ThirdFloorY, 0f),
-            new Vector3(118f, EvadeMallLayout.ThirdFloorY, 0f),
-        };
-
-        int bestIdx = 0;
-        float bestDistSq = float.MaxValue;
-        for (int i = 0; i < ringAnchorsL1.Length; i++)
-        {
-            float dx = targetNavPos.x - ringAnchorsL1[i].x;
-            float dz = targetNavPos.z - ringAnchorsL1[i].z;
-            float d2 = dx * dx + dz * dz;
-            if (d2 < bestDistSq)
-            {
-                bestDistSq = d2;
-                bestIdx = i;
-            }
-        }
-
-        // Try 2-leg path through nearest L1 Ring anchor, then 3-leg path through L1 -> L2 Ring anchors
-        if (UnityEngine.AI.NavMesh.SamplePosition(ringAnchorsL1[bestIdx], out UnityEngine.AI.NavMeshHit l1Hit, 6.0f, UnityEngine.AI.NavMesh.AllAreas))
-        {
-            if (IsDirectLegComplete(hubPos, l1Hit.position, scratch))
-            {
-                if (IsDirectLegComplete(l1Hit.position, targetNavPos, scratch))
-                {
-                    usedMultiLeg = true;
-                    return true;
-                }
-
-                if (UnityEngine.AI.NavMesh.SamplePosition(ringAnchorsL2[bestIdx], out UnityEngine.AI.NavMeshHit l2Hit, 6.0f, UnityEngine.AI.NavMesh.AllAreas)
-                    && IsDirectLegComplete(l1Hit.position, l2Hit.position, scratch)
-                    && IsDirectLegComplete(l2Hit.position, targetNavPos, scratch))
-                {
-                    usedMultiLeg = true;
-                    return true;
-                }
-            }
-        }
-
-        // Fallback: try every Ring anchor on L1/L2 in case target is near a corner between two ring sides
-        for (int i = 0; i < ringAnchorsL1.Length; i++)
-        {
-            if (i == bestIdx)
-            {
-                continue;
-            }
-
-            if (!UnityEngine.AI.NavMesh.SamplePosition(ringAnchorsL1[i], out UnityEngine.AI.NavMeshHit altL1Hit, 6.0f, UnityEngine.AI.NavMesh.AllAreas)
-                || !IsDirectLegComplete(hubPos, altL1Hit.position, scratch))
-            {
-                continue;
-            }
-
-            if (IsDirectLegComplete(altL1Hit.position, targetNavPos, scratch))
-            {
-                usedMultiLeg = true;
-                return true;
-            }
-
-            if (UnityEngine.AI.NavMesh.SamplePosition(ringAnchorsL2[i], out UnityEngine.AI.NavMeshHit altL2Hit, 6.0f, UnityEngine.AI.NavMesh.AllAreas)
-                && IsDirectLegComplete(altL1Hit.position, altL2Hit.position, scratch)
-                && IsDirectLegComplete(altL2Hit.position, targetNavPos, scratch))
-            {
-                usedMultiLeg = true;
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool IsDirectLegComplete(Vector3 from, Vector3 to, UnityEngine.AI.NavMeshPath scratch)
-    {
-        scratch.ClearCorners();
-        return UnityEngine.AI.NavMesh.CalculatePath(from, to, UnityEngine.AI.NavMesh.AllAreas, scratch)
-            && scratch.status == UnityEngine.AI.NavMeshPathStatus.PathComplete;
-    }
-
     private static NavMeshCoverageStats MeasureNavMeshCoverage(
         MapBound mapBound,
         EvadeChaserSpawnPoints chaserSpawnPoints,
@@ -2376,12 +2257,15 @@ public static partial class EvadeMallSceneBuilder
             4.0f,
             UnityEngine.AI.NavMesh.AllAreas);
 
+        NavMeshConnectivityReport conn = hubOk
+            ? AnalyzeNavMeshConnectivity(hubHit.position)
+            : new NavMeshConnectivityReport();
+
         int validSpawns = 0;
         int totalSpawns = 0;
-        UnityEngine.AI.NavMeshPath path = new UnityEngine.AI.NavMeshPath();
 
-        CountValidSpawns(mapBound != null ? mapBound.spawnPos : null, hubOk, hubHit.position, path, ref validSpawns, ref totalSpawns);
-        CountValidSpawns(chaserSpawnPoints != null ? chaserSpawnPoints.chaserSpawns : null, hubOk, hubHit.position, path, ref validSpawns, ref totalSpawns);
+        CountValidSpawns(mapBound != null ? mapBound.spawnPos : null, hubOk, conn, ref validSpawns, ref totalSpawns);
+        CountValidSpawns(chaserSpawnPoints != null ? chaserSpawnPoints.chaserSpawns : null, hubOk, conn, ref validSpawns, ref totalSpawns);
 
         return new NavMeshCoverageStats(
             triCount,
@@ -2398,8 +2282,7 @@ public static partial class EvadeMallSceneBuilder
     private static void CountValidSpawns(
         List<Transform> spawns,
         bool hubOk,
-        Vector3 hubPos,
-        UnityEngine.AI.NavMeshPath path,
+        NavMeshConnectivityReport conn,
         ref int validSpawns,
         ref int totalSpawns)
     {
@@ -2427,7 +2310,7 @@ public static partial class EvadeMallSceneBuilder
                 continue;
             }
 
-            if (HasCompleteOrMultiLegPathFromHub(hubPos, hit.position, path, out _, out _))
+            if (conn.IsPointConnectedToHub(hit.position))
             {
                 validSpawns++;
             }
@@ -2444,15 +2327,14 @@ public static partial class EvadeMallSceneBuilder
             return;
         }
 
-        UnityEngine.AI.NavMeshPath path = new UnityEngine.AI.NavMeshPath();
-        SnapSpawnListIfInvalid(mapBound != null ? mapBound.spawnPos : null, hubHit.position, path);
-        SnapSpawnListIfInvalid(chaserSpawnPoints != null ? chaserSpawnPoints.chaserSpawns : null, hubHit.position, path);
+        NavMeshConnectivityReport conn = AnalyzeNavMeshConnectivity(hubHit.position);
+        SnapSpawnListIfInvalid(mapBound != null ? mapBound.spawnPos : null, conn);
+        SnapSpawnListIfInvalid(chaserSpawnPoints != null ? chaserSpawnPoints.chaserSpawns : null, conn);
     }
 
     private static void SnapSpawnListIfInvalid(
         List<Transform> spawns,
-        Vector3 hubPos,
-        UnityEngine.AI.NavMeshPath path)
+        NavMeshConnectivityReport conn)
     {
         if (spawns == null)
         {
@@ -2475,9 +2357,10 @@ public static partial class EvadeMallSceneBuilder
             {
                 failureReason = "OffNavMesh";
             }
-            else if (!HasCompleteOrMultiLegPathFromHub(hubPos, hit.position, path, out _, out UnityEngine.AI.NavMeshPathStatus directStatus))
+            else if (!conn.IsPointConnectedToHub(hit.position))
             {
-                failureReason = directStatus.ToString();
+                int compId = conn.GetComponentIdForPoint(hit.position);
+                failureReason = $"DisconnectedComponent:C{compId}";
             }
 
             if (failureReason == null)
@@ -2518,7 +2401,7 @@ public static partial class EvadeMallSceneBuilder
                         continue;
                     }
 
-                    if (!HasCompleteOrMultiLegPathFromHub(hubPos, cand.position, path, out _, out _))
+                    if (!conn.IsPointConnectedToHub(cand.position))
                     {
                         continue;
                     }
@@ -2614,7 +2497,7 @@ public static partial class EvadeMallSceneBuilder
             LoadingDockDoor = CreateOrLoadMaterial("LoadingDockDoor", new Color(0.42f, 0.44f, 0.46f), 0.40f, 0.65f),
             PalletWood = CreateOrLoadMaterial("PalletWood", new Color(0.54f, 0.40f, 0.26f), 0.12f, 0.0f),
 
-            GrappleBeam = CreateOrLoadMaterial("GrappleBeam", new Color(0.86f, 0.58f, 0.12f), 0.50f, 0.55f, new Color(0.22f, 0.13f, 0.02f)),
+            GrappleBeam = CreateOrLoadMaterial("GrappleBeam", new Color(0.28f, 0.31f, 0.36f), 0.45f, 0.65f),
             GrapplePodEmissive = CreateOrLoadMaterial("GrapplePodEmissive", new Color(0.15f, 0.92f, 1.0f), 0.80f, 0.20f, new Color(0.22f, 1.1f, 1.35f)),
             LightFixtureEmissive = CreateOrLoadMaterial("LightFixtureEmissive", new Color(0.92f, 0.96f, 1.0f), 0.35f, 0f, new Color(0.85f, 0.90f, 0.96f)),
             EmergencyAmberEmissive = CreateOrLoadMaterial("EmergencyAmberEmissive", new Color(1.0f, 0.74f, 0.36f), 0.35f, 0f, new Color(0.95f, 0.62f, 0.24f)),
@@ -2624,7 +2507,7 @@ public static partial class EvadeMallSceneBuilder
             ConcoursePinkSteel = CreateOrLoadMaterial("ConcoursePinkSteel", new Color(0.72f, 0.42f, 0.54f), 0.50f, 0.42f),
             VendorRedTrim = CreateOrLoadMaterial("VendorRedTrim", new Color(0.84f, 0.14f, 0.16f), 0.42f, 0.06f),
             FoodCourtMuralWarm = CreateOrLoadMaterial("FoodCourtMuralWarm", new Color(0.76f, 0.56f, 0.30f), 0.18f, 0.0f),
-            PuddleDarkGloss = CreateOrLoadMaterial("PuddleDarkGloss", new Color(0.08f, 0.11f, 0.14f), 0.92f, 0.25f),
+            PuddleDarkGloss = CreateOrLoadMaterial("PuddleDarkGloss", new Color(0.26f, 0.31f, 0.36f), 0.88f, 0.18f),
             CarBodyMuted = CreateOrLoadMaterial("CarBodyMuted", new Color(0.46f, 0.42f, 0.36f), 0.35f, 0.30f),
             WarehouseRackOrange = CreateOrLoadMaterial("WarehouseRackOrange", new Color(0.90f, 0.40f, 0.12f), 0.32f, 0.25f),
             WarehouseRackBlue = CreateOrLoadMaterial("WarehouseRackBlue", new Color(0.16f, 0.34f, 0.68f), 0.32f, 0.25f),

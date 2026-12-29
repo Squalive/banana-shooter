@@ -119,7 +119,7 @@ public static partial class EvadeMallSceneBuilder
             bool isNorthWingStore = b.MinZ >= 28f;
 
             float wallHeight = store.FloorIndex == 0 ? 6.4f : 7.0f;
-            float signY = store.FloorY + wallHeight - 1.15f;
+            float signY = store.FloorY + wallHeight - 0.92f;
             float signW = Mathf.Clamp((isNorthWingStore ? b.SizeZ : b.SizeX) - 3.5f, 4.5f, 9.0f);
             float signH = 0.85f;
 
@@ -133,9 +133,9 @@ public static partial class EvadeMallSceneBuilder
                 bool isWestSide = b.CenterX < 0f;
                 float frontWallX = isWestSide ? b.MaxX : b.MinX;
                 float signDir = isWestSide ? 1f : -1f;
-                backingPos = new Vector3(frontWallX + signDir * 0.36f, signY, b.CenterZ);
+                backingPos = new Vector3(frontWallX + signDir * 0.48f, signY, b.CenterZ);
                 backingScale = new Vector3(0.16f, signH, signW);
-                txtPos = new Vector3(frontWallX + signDir * 0.46f, signY, b.CenterZ);
+                txtPos = new Vector3(frontWallX + signDir * 0.58f, signY, b.CenterZ);
                 yaw = isWestSide ? -90f : 90f;
             }
             else
@@ -143,9 +143,9 @@ public static partial class EvadeMallSceneBuilder
                 bool isNorthSide = b.CenterZ > 0f;
                 float frontWallZ = isNorthSide ? b.MinZ : b.MaxZ;
                 float signDir = isNorthSide ? -1f : 1f;
-                backingPos = new Vector3(b.CenterX, signY, frontWallZ + signDir * 0.36f);
+                backingPos = new Vector3(b.CenterX, signY, frontWallZ + signDir * 0.48f);
                 backingScale = new Vector3(signW, signH, 0.16f);
-                txtPos = new Vector3(b.CenterX, signY, frontWallZ + signDir * 0.46f);
+                txtPos = new Vector3(b.CenterX, signY, frontWallZ + signDir * 0.58f);
                 yaw = isNorthSide ? 0f : 180f;
             }
 

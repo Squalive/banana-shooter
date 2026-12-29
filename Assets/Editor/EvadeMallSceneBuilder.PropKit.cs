@@ -167,8 +167,8 @@ public static partial class EvadeMallSceneBuilder
     {
         float paneCoord = wallFaceCoord + intoConcourseSign * 0.14f;
         float frameCoord = wallFaceCoord + intoConcourseSign * 0.24f;
-        float awningCoord = wallFaceCoord + intoConcourseSign * 0.48f;
-        float signCoord = wallFaceCoord + intoConcourseSign * 0.62f;
+        float awningCoord = wallFaceCoord + intoConcourseSign * 0.42f;
+        float signCoord = wallFaceCoord + intoConcourseSign * 0.68f;
 
         Material paneMat = shuttered ? palette.StoreGrateMetal : glassMat;
 
@@ -190,24 +190,25 @@ public static partial class EvadeMallSceneBuilder
             float mc = centerAlongWall + mullionOffsets[i];
             float mThick = isOuter ? 0.38f : 0.14f;
             float mDepth = isOuter ? 0.42f : 0.26f;
-            float mHeight = isOuter ? 4.4f : 3.35f;
-            float mY = isOuter ? floorY + 2.2f : floorY + 2.38f;
+            float mHeight = isOuter ? 4.2f : 3.35f;
+            float mY = isOuter ? floorY + 2.1f : floorY + 2.38f;
             Vector3 mp = alongX ? new Vector3(mc, mY, frameCoord) : new Vector3(frameCoord, mY, mc);
             Vector3 ms = alongX ? new Vector3(mThick, mHeight, mDepth) : new Vector3(mDepth, mHeight, mThick);
             CreateVisualBox($"{name}_Mul_{i}", propsParent, mp, ms, palette.BrushedSteel);
         }
 
-        // 4. Projecting colored fascia / awning canopy
-        Vector3 awnPos = alongX ? new Vector3(centerAlongWall, floorY + 4.72f, awningCoord) : new Vector3(awningCoord, floorY + 4.72f, centerAlongWall);
-        Vector3 awnScale = alongX ? new Vector3(width + 0.6f, 0.92f, 0.88f) : new Vector3(0.88f, 0.92f, width + 0.6f);
+        // 4. Slimmer projecting colored fascia / awning canopy (top at +4.67m, well clear of signboard above)
+        Vector3 awnPos = alongX ? new Vector3(centerAlongWall, floorY + 4.38f, awningCoord) : new Vector3(awningCoord, floorY + 4.38f, centerAlongWall);
+        Vector3 awnScale = alongX ? new Vector3(width + 0.5f, 0.58f, 0.66f) : new Vector3(0.66f, 0.58f, width + 0.5f);
         CreateVisualBox(name + "_Awning", propsParent, awnPos, awnScale, awningMat);
 
-        // 5. Overhead signboard with made-up store name
+        // 5. Overhead signboard cleanly above AND proud of the awning front face (zero clipping from floor eye height)
         if (!string.IsNullOrEmpty(storeName))
         {
             float signW = Mathf.Min(width - 1.2f, 9.5f);
-            float signH = 0.82f;
-            Vector3 sbPos = alongX ? new Vector3(centerAlongWall, floorY + 5.45f, signCoord) : new Vector3(signCoord, floorY + 5.45f, centerAlongWall);
+            float signH = 0.86f;
+            float signCenterY = floorY + 5.42f;
+            Vector3 sbPos = alongX ? new Vector3(centerAlongWall, signCenterY, signCoord) : new Vector3(signCoord, signCenterY, centerAlongWall);
             Vector3 sbScale = alongX ? new Vector3(signW, signH, 0.16f) : new Vector3(0.16f, signH, signW);
             CreateVisualBox(name + "_SignBacking", propsParent, sbPos, sbScale, palette.SignBackingDark);
 
@@ -216,8 +217,8 @@ public static partial class EvadeMallSceneBuilder
                 ? (intoConcourseSign > 0f ? 180f : 0f)
                 : (intoConcourseSign > 0f ? -90f : 90f);
             Vector3 txtPos = alongX
-                ? new Vector3(centerAlongWall, floorY + 5.45f, signCoord + intoConcourseSign * 0.10f)
-                : new Vector3(signCoord + intoConcourseSign * 0.10f, floorY + 5.45f, centerAlongWall);
+                ? new Vector3(centerAlongWall, signCenterY, signCoord + intoConcourseSign * 0.10f)
+                : new Vector3(signCoord + intoConcourseSign * 0.10f, signCenterY, centerAlongWall);
 
             GameObject textGo = new GameObject(name + "_SignText");
             textGo.transform.SetParent(signageParent, false);
