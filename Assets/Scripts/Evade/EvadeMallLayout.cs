@@ -332,7 +332,7 @@ namespace Evade
     /// </summary>
     public static partial class EvadeMallLayout
     {
-        public const int LayoutVersion = 3;
+        public const int LayoutVersion = 4;
         public const string SceneName = "EvadeMall";
         public const string DisplayName = "Abandoned Mall";
         public const string SceneAssetPath = "Assets/Scenes/EvadeMall.unity";

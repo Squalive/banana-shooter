@@ -1575,10 +1575,13 @@ static class EvadeTests
 
         string builderPath = Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.cs");
         string expansionBuilderPath = Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.Expansion.cs");
+        string wingsBatch1BuilderPath = Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.WingsBatch1.cs");
         string buildWinPath = Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Editor", "BuildLocalWindows.cs");
         Assert(File.Exists(expansionBuilderPath), "EvadeMallSceneBuilder.Expansion.cs must exist as partial builder file");
+        Assert(File.Exists(wingsBatch1BuilderPath), "EvadeMallSceneBuilder.WingsBatch1.cs must exist as partial builder file");
         string builderSrc = File.ReadAllText(builderPath);
         string expansionBuilderSrc = File.ReadAllText(expansionBuilderPath);
+        string wingsBatch1Src = File.ReadAllText(wingsBatch1BuilderPath);
         string buildWinSrc = File.ReadAllText(buildWinPath);
         string mapManagerSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Map", "MapManager.cs"));
         string mapItemSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Menu", "MapPrefabItemUI.cs"));
@@ -1596,6 +1599,8 @@ static class EvadeTests
             && builderSrc.Contains("EvadeMallLayout.LayoutVersion")
             && builderSrc.Contains("BuildCoreOuterWallsWithPassages")
             && builderSrc.Contains("BuildExpansionStructure")
+            && builderSrc.Contains("BuildWingsBatch1Zones")
+            && builderSrc.Contains("BuildWingsBatch1Signage")
             && builderSrc.Contains("BuildExpansionLighting")
             && builderSrc.Contains("BuildExpansionSpawnPoints")
             && builderSrc.Contains("CombineVisualMeshesByMaterial")
@@ -1613,6 +1618,13 @@ static class EvadeTests
             && expansionBuilderSrc.Contains("BuildExpansionZoneBoundaryWalls")
             && expansionBuilderSrc.Contains("BuildExpansionRamps"),
             "EvadeMallSceneBuilder.Expansion.cs must implement modular expansion floor, ceiling, wall, and ramp helpers");
+        Assert(wingsBatch1Src.Contains("BuildEastAnchorStoreZone")
+            && wingsBatch1Src.Contains("BuildSupermarketZone")
+            && wingsBatch1Src.Contains("BuildNordicWarehouseZone")
+            && wingsBatch1Src.Contains("BuildAutoCenterZone")
+            && wingsBatch1Src.Contains("BuildBowlingAlleyZone")
+            && wingsBatch1Src.Contains("CreateInvisibleBlocker"),
+            "EvadeMallSceneBuilder.WingsBatch1.cs must dress all 5 Batch-1 zones with anti-stand clips on tall props");
         Assert(buildWinSrc.Contains("EvadeMallSceneBuilder.EnsureSceneBuiltAndRegistered"),
             "BuildLocalWindows.Build must automatically build & register EvadeMall when missing");
         Assert(mapManagerSrc.Contains("EvadeMapCatalog.EnsureEvadeMallRegistered"),
@@ -1624,11 +1636,11 @@ static class EvadeTests
             && linkXml.Contains("Evade.EvadeChaserSpawnPoints"),
             "UI/Loading/EvadeMode/link.xml must display 'Abandoned Mall' and honor dedicated EvadeChaserSpawnPoints");
 
-        // C# 9 Editor parse check on EvadeMallSceneBuilder.cs, EvadeMallSceneBuilder.Expansion.cs, and BuildLocalWindows.cs
+        // C# 9 Editor parse check on EvadeMallSceneBuilder partials and BuildLocalWindows.cs
         var editorParseOpts = new CSharpParseOptions(
             LanguageVersion.CSharp9,
             preprocessorSymbols: new[] { "UNITY_EDITOR", "UNITY_2021_3_OR_NEWER" });
-        foreach (string editorFile in new[] { builderPath, expansionBuilderPath, buildWinPath })
+        foreach (string editorFile in new[] { builderPath, expansionBuilderPath, wingsBatch1BuilderPath, buildWinPath })
         {
             SyntaxTree tree = CSharpSyntaxTree.ParseText(File.ReadAllText(editorFile), editorParseOpts, editorFile);
             Diagnostic[] errors = tree.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
@@ -1765,6 +1777,63 @@ static class EvadeTests
 
         Assert(playerFloors.Count == 3 && chaserFloors.Count == 3,
             "expansion player and chaser spawns must cover all 3 floors (0, 1, 2)");
+
+        // Batch-1 zone dressing checks: aisles >= 4m, clear of ramps/portals/spawns, signage for all 5 zones
+        Assert(EvadeMallLayout.GetMinEdgeGapBetweenRects(EvadeMallLayout.EastAnchorDisplayIslands) >= 4.0f,
+            "EastAnchorStore display rows must keep >= 4.0m aisles");
+        Assert(EvadeMallLayout.GetMinEdgeGapBetweenRects(EvadeMallLayout.SupermarketGondolas) >= 4.0f
+            && EvadeMallLayout.GetMinEdgeGapBetweenRects(EvadeMallLayout.SupermarketCheckoutLanes) >= 4.0f,
+            "Supermarket gondolas and checkout lanes must keep >= 4.0m aisles");
+        Assert(EvadeMallLayout.GetMinEdgeGapBetweenRects(EvadeMallLayout.NordicWarehouseRacks) >= 4.0f,
+            "NordicWarehouse rack rows must keep >= 4.0m drive aisles");
+        Assert(EvadeMallLayout.GetMinEdgeGapBetweenRects(EvadeMallLayout.AutoCenterLiftBays) >= 4.0f,
+            "AutoCenter lift bays must keep >= 4.0m service aisles");
+        Assert(EvadeMallLayout.GetMinEdgeGapBetweenRects(EvadeMallLayout.BowlingSeatingAndCounters) >= 4.0f,
+            "BowlingAlley seating and counters must keep >= 4.0m aisles");
+
+        EvadeMallRect[] allBatch1Props = EvadeMallLayout.EastAnchorDisplayIslands
+            .Concat(EvadeMallLayout.EastAnchorCounters)
+            .Concat(EvadeMallLayout.SupermarketGondolas)
+            .Concat(EvadeMallLayout.SupermarketCheckoutLanes)
+            .Concat(EvadeMallLayout.SupermarketDiningIslands)
+            .Concat(EvadeMallLayout.NordicWarehouseRacks)
+            .Concat(EvadeMallLayout.AutoCenterLiftBays)
+            .Concat(EvadeMallLayout.AutoCenterTireIslands)
+            .Concat(EvadeMallLayout.BowlingSeatingAndCounters)
+            .ToArray();
+
+        foreach (EvadeMallRect prop in allBatch1Props)
+        {
+            foreach (EvadeMallRampDef ramp in EvadeMallLayout.ExpansionRamps)
+            {
+                EvadeMallRect rampRect = EvadeMallLayout.GetRampFootprintRect(ramp);
+                Assert(!prop.Overlaps(rampRect, padding: 3.0f),
+                    $"Batch-1 prop ({prop.CenterX:F1},{prop.CenterZ:F1}) must keep >= 3.0m clearance around ramp {ramp.Name}");
+            }
+
+            foreach (EvadeMallPortalDef portal in EvadeMallLayout.ExpansionPortals)
+            {
+                if (portal.FloorIndex != 0)
+                {
+                    continue;
+                }
+
+                Assert(!prop.ContainsPoint(portal.CenterX, portal.CenterZ, margin: -3.0f),
+                    $"Batch-1 prop ({prop.CenterX:F1},{prop.CenterZ:F1}) must keep >= 3.0m clearance around portal {portal.Name}");
+            }
+        }
+
+        foreach (EvadeMallSpawnDef sp in EvadeMallLayout.ExpansionPlayerSpawns.Concat(EvadeMallLayout.ExpansionChaserSpawns))
+        {
+            Assert(EvadeMallLayout.IsPointClearOfWingsBatch1Props(sp.X, sp.Z, sp.FloorIndex, margin: 1.5f),
+                $"spawn {sp.Name} ({sp.X},{sp.Z}) on floor {sp.FloorIndex} must not overlap any Batch-1 prop");
+        }
+
+        HashSet<EvadeMallZoneId> batch1Signed = new HashSet<EvadeMallZoneId>(EvadeMallLayout.WingsBatch1Signs.Select(s => s.ZoneId));
+        foreach (EvadeMallZoneId zid in EvadeMallLayout.WingsBatch1ZoneIds)
+        {
+            Assert(batch1Signed.Contains(zid), $"WingsBatch1Signs must include signage for {zid}");
+        }
     }
 
     private static void VerifyRgbaPng(string filePath)

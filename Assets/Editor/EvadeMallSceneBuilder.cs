@@ -172,14 +172,16 @@ public static partial class EvadeMallSceneBuilder
         BuildConcourseDetails(geometryRoot.transform, propsRoot.transform, palette);
         BuildStorefronts(geometryRoot.transform, propsRoot.transform, palette);
 
-        // 6b. 400m x 300m 3-floor expansion structure wrapping the 216x176 core
+        // 6b. 400m x 300m 3-floor expansion structure wrapping the 216x176 core + Batch 1 themed wings
         BuildExpansionStructure(geometryRoot.transform, palette);
+        BuildWingsBatch1Zones(geometryRoot.transform, propsRoot.transform, palette);
 
         // 7. Overhead steel trusses & 36 Layer-10 grapple pods across tall vaulted spaces (with anti-stand clips)
         BuildOverheadGrappleRig(grappleRoot.transform, palette);
 
         // 8. Wall & archway signage naming every themed zone
         BuildZoneSignage(signageRoot.transform, palette, signFont);
+        BuildWingsBatch1Signage(signageRoot.transform, palette, signFont);
 
         // 9. Modest low-end-PC-friendly zone-tinted lighting
         BuildZoneLighting(lightsRoot.transform, palette, dynamicLights);
@@ -1397,47 +1399,51 @@ public static partial class EvadeMallSceneBuilder
     {
         for (int i = 0; i < EvadeMallLayout.ZoneSigns.Length; i++)
         {
-            EvadeMallSignDef s = EvadeMallLayout.ZoneSigns[i];
-            GameObject signRoot = new GameObject(s.Name);
-            signRoot.transform.SetParent(parent, false);
-            signRoot.transform.position = new Vector3(s.X, s.Y, s.Z);
-            signRoot.transform.rotation = Quaternion.Euler(0f, s.YawDegrees, 0f);
+            BuildSignFromDef(parent, EvadeMallLayout.ZoneSigns[i], palette, signFont);
+        }
+    }
 
-            Material accentMat = CreateOrLoadMaterial(
-                $"SignAccent_{s.ZoneId}",
-                new Color(s.AccentR, s.AccentG, s.AccentB),
-                0.5f,
-                0.1f,
-                new Color(s.AccentR, s.AccentG, s.AccentB) * 0.85f);
+    private static void BuildSignFromDef(Transform parent, in EvadeMallSignDef s, MallPalette palette, TMP_FontAsset signFont)
+    {
+        GameObject signRoot = new GameObject(s.Name);
+        signRoot.transform.SetParent(parent, false);
+        signRoot.transform.position = new Vector3(s.X, s.Y, s.Z);
+        signRoot.transform.rotation = Quaternion.Euler(0f, s.YawDegrees, 0f);
 
-            // Dark backing board + colored top/bottom neon accent strips (visual only, zero snag)
-            CreateLocalVisualBox("Backing", signRoot.transform, Vector3.zero, new Vector3(s.Width, s.Height, 0.22f), palette.SignBackingDark);
-            CreateLocalVisualBox("StripeTop", signRoot.transform, new Vector3(0f, s.Height * 0.5f + 0.08f, 0f), new Vector3(s.Width + 0.16f, 0.16f, 0.26f), accentMat);
-            CreateLocalVisualBox("StripeBot", signRoot.transform, new Vector3(0f, -(s.Height * 0.5f + 0.08f), 0f), new Vector3(s.Width + 0.16f, 0.16f, 0.26f), accentMat);
+        Material accentMat = CreateOrLoadMaterial(
+            $"SignAccent_{s.ZoneId}",
+            new Color(s.AccentR, s.AccentG, s.AccentB),
+            0.5f,
+            0.1f,
+            new Color(s.AccentR, s.AccentG, s.AccentB) * 0.85f);
 
-            // Double-sided crisp 3D TextMeshPro lettering so signage reads from BOTH approaches
-            for (int side = -1; side <= 1; side += 2)
+        // Dark backing board + colored top/bottom neon accent strips (visual only, zero snag)
+        CreateLocalVisualBox("Backing", signRoot.transform, Vector3.zero, new Vector3(s.Width, s.Height, 0.22f), palette.SignBackingDark);
+        CreateLocalVisualBox("StripeTop", signRoot.transform, new Vector3(0f, s.Height * 0.5f + 0.08f, 0f), new Vector3(s.Width + 0.16f, 0.16f, 0.26f), accentMat);
+        CreateLocalVisualBox("StripeBot", signRoot.transform, new Vector3(0f, -(s.Height * 0.5f + 0.08f), 0f), new Vector3(s.Width + 0.16f, 0.16f, 0.26f), accentMat);
+
+        // Double-sided crisp 3D TextMeshPro lettering so signage reads from BOTH approaches
+        for (int side = -1; side <= 1; side += 2)
+        {
+            GameObject textGo = new GameObject(side > 0 ? "Label_Front" : "Label_Back");
+            textGo.transform.SetParent(signRoot.transform, false);
+            textGo.transform.localPosition = new Vector3(0f, 0f, side * 0.14f);
+            textGo.transform.localRotation = Quaternion.Euler(0f, side > 0 ? 180f : 0f, 0f);
+
+            TextMeshPro tmp = textGo.AddComponent<TextMeshPro>();
+            if (signFont != null)
             {
-                GameObject textGo = new GameObject(side > 0 ? "Label_Front" : "Label_Back");
-                textGo.transform.SetParent(signRoot.transform, false);
-                textGo.transform.localPosition = new Vector3(0f, 0f, side * 0.14f);
-                textGo.transform.localRotation = Quaternion.Euler(0f, side > 0 ? 180f : 0f, 0f);
-
-                TextMeshPro tmp = textGo.AddComponent<TextMeshPro>();
-                if (signFont != null)
-                {
-                    tmp.font = signFont;
-                }
-
-                tmp.text = s.Label;
-                tmp.fontSize = 7.5f;
-                tmp.fontStyle = FontStyles.Bold;
-                tmp.alignment = TextAlignmentOptions.Center;
-                tmp.color = Color.white;
-                tmp.enableWordWrapping = false;
-                RectTransform rt = tmp.rectTransform;
-                rt.sizeDelta = new Vector2(s.Width - 0.6f, s.Height - 0.2f);
+                tmp.font = signFont;
             }
+
+            tmp.text = s.Label;
+            tmp.fontSize = 7.5f;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.color = Color.white;
+            tmp.enableWordWrapping = false;
+            RectTransform rt = tmp.rectTransform;
+            rt.sizeDelta = new Vector2(s.Width - 0.6f, s.Height - 0.2f);
         }
     }
 
