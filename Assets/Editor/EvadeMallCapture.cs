@@ -457,16 +457,17 @@ public static class EvadeMallCapture
             new ShotSpec("12_Exp_SouthRingConcourse", new Vector3(78f, gEye, -92.0f), new Vector3(18f, 2.5f, -97.5f)),
             new ShotSpec("13_Exp_WestRingConcourse", new Vector3(-113.5f, gEye, -52f), new Vector3(-121.5f, 2.6f, 10f)),
             new ShotSpec("14_Exp_EastRingConcourse", new Vector3(113.5f, gEye, 52f), new Vector3(121.5f, 2.6f, -10f)),
-            // Diagonal across East Anchor floor clear of central escalator
-            new ShotSpec("15_Exp_EastAnchorStore", new Vector3(146f, gEye, 40f), new Vector3(182f, 2.6f, -12f)),
+            // Promenade across East Anchor floor clear of counters, framing mannequins, clothing racks & dividers
+            new ShotSpec("15_Exp_EastAnchorStore", new Vector3(150f, gEye, 46f), new Vector3(176f, 2.4f, -8f)),
             new ShotSpec("16_Exp_WestCourt", new Vector3(-164f, gEye, 15f), new Vector3(-164f, 5.5f, -10f)),
             // Ground-floor EastCourt view clear of L2 railing, framing rotunda centerpiece + 3-story vaulted atrium
             new ShotSpec("17_Exp_EastCourt", new Vector3(140f, gEye, 84f), new Vector3(166f, 4.5f, 108f)),
             // Ground-floor KidsPlayZone view clear of L2 railing, framing full 3-story climbable play tower & vault
             new ShotSpec("18_Exp_KidsPlayZone", new Vector3(-142f, gEye, -66f), new Vector3(-164f, 4.5f, -92f)),
-            // Diagonal across Supermarket checkout & aisles clear of central ramp
-            new ShotSpec("19_Exp_Supermarket", new Vector3(-34f, gEye, 113f), new Vector3(-96f, 2.6f, 138f)),
-            new ShotSpec("20_Exp_NordicWarehouse", new Vector3(-164f, gEye, 105f), new Vector3(-164f, 2.6f, 140f)),
+            // Looking down Supermarket checkouts, stocked grocery aisles, produce bins & freezers
+            new ShotSpec("19_Exp_Supermarket", new Vector3(-103f, gEye, 110f), new Vector3(-86f, 2.2f, 140f)),
+            // Down NordicWarehouse central safety spine framing open steel pallet racks & showroom entry
+            new ShotSpec("20_Exp_NordicWarehouse", new Vector3(-164f, gEye, 84f), new Vector3(-164f, 2.8f, 134f)),
             // Clear diagonal across Botanical Plaza dry pond, mossy planters, iron columns & 3-story skylight
             new ShotSpec("21_Exp_BotanicalPlaza", new Vector3(36f, gEye, 112f), new Vector3(68f, 4.2f, 129f)),
             // Directly framing the 6-lane West Bowling Bank (maple decks, gutters, pins, ball returns, cyan fascia)

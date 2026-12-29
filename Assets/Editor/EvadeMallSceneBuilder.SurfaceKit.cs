@@ -385,7 +385,10 @@ public static partial class EvadeMallSceneBuilder
 
             Material mat = mr.sharedMaterial;
             Texture mainTex = mat.HasProperty("_BaseMap") ? mat.GetTexture("_BaseMap") : mat.mainTexture;
-            if (mainTex == null || string.IsNullOrEmpty(mainTex.name) || !mainTex.name.StartsWith("Tex_", StringComparison.Ordinal))
+            if (mainTex == null
+                || string.IsNullOrEmpty(mainTex.name)
+                || !mainTex.name.StartsWith("Tex_", StringComparison.Ordinal)
+                || mainTex.name.IndexOf("FoodMenu", StringComparison.OrdinalIgnoreCase) >= 0)
             {
                 continue;
             }
@@ -449,7 +452,8 @@ public static partial class EvadeMallSceneBuilder
             return 4.0f;
         }
 
-        if (texName.IndexOf("Ceiling", StringComparison.OrdinalIgnoreCase) >= 0)
+        if (texName.IndexOf("Ceiling", StringComparison.OrdinalIgnoreCase) >= 0
+            || texName.IndexOf("GroceryStock", StringComparison.OrdinalIgnoreCase) >= 0)
         {
             return 2.4f;
         }

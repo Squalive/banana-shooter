@@ -197,9 +197,10 @@ public static partial class EvadeMallSceneBuilder
         BuildWingsBatch1Zones(geometryRoot.transform, propsRoot.transform, palette);
         BuildWingsBatch2Zones(geometryRoot.transform, propsRoot.transform, palette);
 
-        // 6c. Procedural surface textures + Atrium, Core Concourse, and Ring Concourse content pass
+        // 6c. Procedural surface textures + Atrium, Core/Ring Concourse, and Retail Zones content passes
         ApplyProceduralSurfaceTextures(palette);
         BuildConcourseAndAtriumContentPass(geometryRoot.transform, propsRoot.transform, signageRoot.transform, palette, signFont);
+        BuildRetailZonesContentPass(geometryRoot.transform, propsRoot.transform, signageRoot.transform, palette, signFont);
 
         // 7. Overhead steel trusses & Layer-10 grapple pods across tall vaulted spaces (core + expansion courts)
         BuildOverheadGrappleRig(grappleRoot.transform, palette);

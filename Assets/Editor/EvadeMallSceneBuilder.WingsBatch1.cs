@@ -2,6 +2,7 @@
 using System;
 using Evade;
 using TMPro;
+using UnityEditor;
 using UnityEngine;
 
 public static partial class EvadeMallSceneBuilder
@@ -510,20 +511,32 @@ public static partial class EvadeMallSceneBuilder
         Material palletMat)
     {
         const float rackH = 4.6f;
-        CreateBox(name + "_Core", geomParent, new Vector3(rect.CenterX, floorY + rackH * 0.5f, rect.CenterZ), new Vector3(rect.SizeX, rackH, rect.SizeZ), palletMat, LayerDefault, NavAreaNotWalkable);
+        // Single invisible NavAreaNotWalkable collider for the open steel pallet rack (visual boxes & steel beams render inside)
+        GameObject coreCol = new GameObject(name + "_CoreCol");
+        coreCol.transform.SetParent(geomParent, false);
+        coreCol.transform.position = new Vector3(rect.CenterX, floorY + rackH * 0.5f, rect.CenterZ);
+        coreCol.layer = LayerDefault;
+        BoxCollider bc = coreCol.AddComponent<BoxCollider>();
+        bc.size = new Vector3(rect.SizeX, rackH, rect.SizeZ);
+        GameObjectUtility.SetStaticEditorFlags(coreCol, StaticEditorFlags.NavigationStatic);
+        GameObjectUtility.SetNavMeshArea(coreCol, NavAreaNotWalkable);
 
-        // 3 horizontal orange crossbeams (visual)
-        float[] beamYs = { 1.35f, 2.85f, 4.35f };
+        // Open front & back orange horizontal load beams (3 tiers)
+        float[] beamYs = { 1.38f, 2.88f, 4.38f };
         for (int b = 0; b < beamYs.Length; b++)
         {
-            CreateVisualBox($"{name}_Beam_{b}", propsParent, new Vector3(rect.CenterX, floorY + beamYs[b], rect.CenterZ), new Vector3(rect.SizeX + 0.14f, 0.20f, rect.SizeZ + 0.18f), beamOrangeMat);
+            CreateVisualBox($"{name}_BeamN_{b}", propsParent, new Vector3(rect.CenterX, floorY + beamYs[b], rect.MaxZ - 0.08f), new Vector3(rect.SizeX + 0.10f, 0.16f, 0.14f), beamOrangeMat);
+            CreateVisualBox($"{name}_BeamS_{b}", propsParent, new Vector3(rect.CenterX, floorY + beamYs[b], rect.MinZ + 0.08f), new Vector3(rect.SizeX + 0.10f, 0.16f, 0.14f), beamOrangeMat);
         }
 
-        // 3 vertical blue steel upright frames along the run
-        float[] postXs = { rect.MinX + 0.2f, rect.CenterX, rect.MaxX - 0.2f };
-        for (int p = 0; p < postXs.Length; p++)
+        // Open blue vertical steel upright frames (twin posts + top cross-tie) along the run
+        int frameCount = 5;
+        for (int p = 0; p < frameCount; p++)
         {
-            CreateVisualBox($"{name}_Post_{p}", propsParent, new Vector3(postXs[p], floorY + rackH * 0.5f + 0.2f, rect.CenterZ), new Vector3(0.28f, rackH + 0.4f, rect.SizeZ + 0.24f), uprightBlueMat);
+            float px = Mathf.Lerp(rect.MinX + 0.18f, rect.MaxX - 0.18f, p / (float)(frameCount - 1));
+            CreateVisualBox($"{name}_PostN_{p}", propsParent, new Vector3(px, floorY + rackH * 0.5f + 0.15f, rect.MaxZ - 0.08f), new Vector3(0.18f, rackH + 0.3f, 0.18f), uprightBlueMat);
+            CreateVisualBox($"{name}_PostS_{p}", propsParent, new Vector3(px, floorY + rackH * 0.5f + 0.15f, rect.MinZ + 0.08f), new Vector3(0.18f, rackH + 0.3f, 0.18f), uprightBlueMat);
+            CreateVisualBox($"{name}_Tie_{p}", propsParent, new Vector3(px, floorY + rackH + 0.18f, rect.CenterZ), new Vector3(0.14f, 0.14f, rect.SizeZ), uprightBlueMat);
         }
 
         // Anti-stand clip from top of rack up to ceiling (7.0m)
