@@ -2329,21 +2329,21 @@ public static partial class EvadeMallSceneBuilder
                 continue;
             }
 
-            if (!UnityEngine.AI.NavMesh.SamplePosition(ringAnchorsL1[i], out UnityEngine.AI.NavMeshHit l1Hit, 6.0f, UnityEngine.AI.NavMesh.AllAreas)
-                || !IsDirectLegComplete(hubPos, l1Hit.position, scratch))
+            if (!UnityEngine.AI.NavMesh.SamplePosition(ringAnchorsL1[i], out UnityEngine.AI.NavMeshHit altL1Hit, 6.0f, UnityEngine.AI.NavMesh.AllAreas)
+                || !IsDirectLegComplete(hubPos, altL1Hit.position, scratch))
             {
                 continue;
             }
 
-            if (IsDirectLegComplete(l1Hit.position, targetNavPos, scratch))
+            if (IsDirectLegComplete(altL1Hit.position, targetNavPos, scratch))
             {
                 usedMultiLeg = true;
                 return true;
             }
 
-            if (UnityEngine.AI.NavMesh.SamplePosition(ringAnchorsL2[i], out UnityEngine.AI.NavMeshHit l2Hit, 6.0f, UnityEngine.AI.NavMesh.AllAreas)
-                && IsDirectLegComplete(l1Hit.position, l2Hit.position, scratch)
-                && IsDirectLegComplete(l2Hit.position, targetNavPos, scratch))
+            if (UnityEngine.AI.NavMesh.SamplePosition(ringAnchorsL2[i], out UnityEngine.AI.NavMeshHit altL2Hit, 6.0f, UnityEngine.AI.NavMesh.AllAreas)
+                && IsDirectLegComplete(altL1Hit.position, altL2Hit.position, scratch)
+                && IsDirectLegComplete(altL2Hit.position, targetNavPos, scratch))
             {
                 usedMultiLeg = true;
                 return true;
