@@ -35,6 +35,8 @@ namespace Evade
     {
         public const int MinNormalChaserCount = 4;
         public const int MaxNormalChaserCount = 6;
+        public const int MinLargeMapChaserCount = 5;
+        public const int MaxLargeMapChaserCount = 7;
 
         /// <summary>
         /// Banana Shooter plain sprint top speed (Movement.maxSpeed) is 16.0.
@@ -561,24 +563,26 @@ namespace Evade
         public float WanderTimer { get; private set; }
         public float StaggerRemaining { get; private set; }
 
-        public static int ChooseNormalChaserCount(int playerCount, int randomRoll)
+        public static int ChooseNormalChaserCount(int playerCount, int randomRoll, bool isLargeMap = false)
         {
-            int span = MaxNormalChaserCount - MinNormalChaserCount + 1;
+            int minCount = isLargeMap ? MinLargeMapChaserCount : MinNormalChaserCount;
+            int maxCount = isLargeMap ? MaxLargeMapChaserCount : MaxNormalChaserCount;
+            int span = maxCount - minCount + 1;
             int roll = ((randomRoll % span) + span) % span;
-            int baseCount = MinNormalChaserCount + roll;
-            if (playerCount >= 6 && baseCount < 5)
+            int baseCount = minCount + roll;
+            if (playerCount >= 6 && baseCount < minCount + 1)
             {
-                baseCount = 5;
+                baseCount = minCount + 1;
             }
 
-            if (baseCount < MinNormalChaserCount)
+            if (baseCount < minCount)
             {
-                return MinNormalChaserCount;
+                return minCount;
             }
 
-            if (baseCount > MaxNormalChaserCount)
+            if (baseCount > maxCount)
             {
-                return MaxNormalChaserCount;
+                return maxCount;
             }
 
             return baseCount;

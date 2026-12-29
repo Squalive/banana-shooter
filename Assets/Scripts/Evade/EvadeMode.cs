@@ -1045,7 +1045,8 @@ namespace Evade
             ClearServerChasers(broadcastDespawn: true);
 
             int playerCount = ServerPlayer.list != null ? ServerPlayer.list.Count : 1;
-            int desiredCount = EvadeChaserBrain.ChooseNormalChaserCount(playerCount, Random.Range(0, 1024))
+            bool isLargeMap = SceneManager.GetActiveScene().name == EvadeMallLayout.SceneName;
+            int desiredCount = EvadeChaserBrain.ChooseNormalChaserCount(playerCount, Random.Range(0, 1024), isLargeMap)
                 + Mathf.Max(0, extraChaserCount);
             _pendingChaserVariants.Clear();
             _pendingChaserVariants.AddRange(EvadeAssetLibrary.SelectRoundVariantIndices(desiredCount));

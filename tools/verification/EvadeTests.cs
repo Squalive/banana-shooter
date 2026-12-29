@@ -969,14 +969,27 @@ static class EvadeTests
         Assert(EvadeChaserBrain.ShouldFinishClimb(EvadeChaserBrain.ClimbMaxDurationSeconds + 0.1f, 1.0f, 300f, obstacleAhead: true, ceilingBlocked: false, hasWalkableSurfaceBelow: false),
             "exceeding safety max climb duration must end climb");
 
-        // Sealed mall ceiling clamp keeps chasers inside EvadeMall (atrium 16m ceiling, perimeter 14m ceiling)
+        // Sealed mall ceiling clamp keeps chasers inside EvadeMall across every themed zone's ceiling height
         Assert(Math.Abs(EvadeMallLayout.GetInteriorCeilingY(0f, 0f) - EvadeMallLayout.AtriumCeilingY) < 0.001f,
-            "atrium center must report AtriumCeilingY (16m)");
-        Assert(Math.Abs(EvadeMallLayout.GetInteriorCeilingY(40f, 15f) - EvadeMallLayout.PerimeterCeilingY) < 0.001f,
-            "storefront/corridor perimeter must report PerimeterCeilingY (14m)");
-        float clampedMallY = EvadeChaserBrain.ClampToInteriorCeiling(15.0f, EvadeMallLayout.GetMaxChaserPivotY(40f, 15f), out bool hitMallCeil);
-        Assert(hitMallCeil && clampedMallY < EvadeMallLayout.PerimeterCeilingY,
+            "atrium center must report AtriumCeilingY");
+        Assert(Math.Abs(EvadeMallLayout.GetInteriorCeilingY(0f, -50f) - EvadeMallLayout.FoodCourtVaultCeilingY) < 0.001f,
+            "food court hall must report FoodCourtVaultCeilingY");
+        Assert(Math.Abs(EvadeMallLayout.GetInteriorCeilingY(-65f, -46f) - EvadeMallLayout.ArcadeCeilingY) < 0.001f,
+            "arcade play hall must report ArcadeCeilingY");
+        Assert(Math.Abs(EvadeMallLayout.GetInteriorCeilingY(65f, -46f) - EvadeMallLayout.ParkingGarageCeilingY) < 0.001f,
+            "parking garage must report ParkingGarageCeilingY");
+        Assert(Math.Abs(EvadeMallLayout.GetInteriorCeilingY(-65f, 46f) - EvadeMallLayout.StandardCeilingY) < 0.001f,
+            "department store must report StandardCeilingY");
+        Assert(Math.Abs(EvadeMallLayout.GetInteriorCeilingY(65f, 46f) - EvadeMallLayout.StandardCeilingY) < 0.001f,
+            "cinema must report StandardCeilingY");
+        Assert(Math.Abs(EvadeMallLayout.GetInteriorCeilingY(-102f, 0f) - EvadeMallLayout.StandardCeilingY) < 0.001f,
+            "back-of-house must report StandardCeilingY");
+        float clampedMallY = EvadeChaserBrain.ClampToInteriorCeiling(15.0f, EvadeMallLayout.GetMaxChaserPivotY(-65f, 46f), out bool hitMallCeil);
+        Assert(hitMallCeil && clampedMallY < EvadeMallLayout.StandardCeilingY,
             "sealed mall ceiling clamp must stop chasers before reaching the roof");
+        float unclampedGarageTopY = EvadeChaserBrain.ClampToInteriorCeiling(EvadeMallLayout.GarageTopDeckY, EvadeMallLayout.GetMaxChaserPivotY(83f, -46f), out bool hitGarageCeil);
+        Assert(!hitGarageCeil && Math.Abs(unclampedGarageTopY - EvadeMallLayout.GarageTopDeckY) < 0.001f,
+            "chasers must be able to climb onto parking garage top deck (y=10.5) without hitting ceiling clamp");
         float unclampedMallY = EvadeChaserBrain.ClampToInteriorCeiling(7.0f, EvadeMallLayout.GetMaxChaserPivotY(0f, 0f), out bool hitAtriumMid);
         Assert(!hitAtriumMid && Math.Abs(unclampedMallY - 7.0f) < 0.001f,
             "climbing to upper mezzanine (y=7.0) inside mall must not be blocked by ceiling clamp");
@@ -1308,85 +1321,238 @@ static class EvadeTests
 
     private static void VerifyEvadeMallSpecificationAndBuilder(DirectoryInfo repoRoot)
     {
-        // Pure-indoor footprint, ceiling clearance, and NavMesh bake dimensions
-        Assert(EvadeMallLayout.TotalWidthX >= 90f && EvadeMallLayout.TotalDepthZ >= 80f,
-            "Abandoned Mega-Mall must be a large indoor mall footprint");
+        // 4x Pure-indoor footprint (~216m x 176m = 38,016 m^2), multi-story clearances, and NavMesh settings
+        Assert(Math.Abs(EvadeMallLayout.TotalWidthX - 216f) < 0.01f
+            && Math.Abs(EvadeMallLayout.TotalDepthZ - 176f) < 0.01f
+            && EvadeMallLayout.Footprint.Area >= 37000f,
+            $"Abandoned Mega-Mall must be ~216m x 176m (~4x area), got {EvadeMallLayout.TotalWidthX}x{EvadeMallLayout.TotalDepthZ}");
         Assert(EvadeMallLayout.UpperFloorY - EvadeMallLayout.GroundFloorY >= 6.5f
-            && EvadeMallLayout.AtriumCeilingY >= 15f
-            && EvadeMallLayout.ServiceCorridorWidth >= EvadeMallLayout.MinWalkableClearance
-            && EvadeMallLayout.MezzanineWalkwayWidth >= EvadeMallLayout.MinWalkableClearance,
-            "EvadeMall floor/corridor clearances must comfortably fit 4.5m nextbots");
+            && EvadeMallLayout.AtriumCeilingY >= 16f
+            && EvadeMallLayout.ParkingGarageCeilingY >= 16f
+            && EvadeMallLayout.ServiceCorridorWidth >= 8f
+            && EvadeMallLayout.NavAgentRadius >= 0.7f,
+            "EvadeMall floor/corridor clearances and NavMesh agent radius must cleanly fit nextbots");
 
-        // All 4 escalator ramps connect ground <-> upper mezzanine with width >= 6m and gentle slope <= 28 deg
-        Assert(EvadeMallLayout.EscalatorRamps.Length == 4, "EvadeMall must have 4 escalator ramps");
-        foreach (EvadeMallRampDef ramp in EvadeMallLayout.EscalatorRamps)
+        // Large-map chaser count scales to 5-7 while preserving 4-6 on standard maps
+        Assert(EvadeChaserBrain.MinLargeMapChaserCount == 5 && EvadeChaserBrain.MaxLargeMapChaserCount == 7,
+            "large mega-mall normal chaser range must be 5-7");
+        for (int roll = 0; roll < 12; roll++)
         {
-            Assert(ramp.WidthZ >= EvadeMallLayout.MinWalkableClearance,
-                $"escalator ramp {ramp.Name} width {ramp.WidthZ}m must be >= {EvadeMallLayout.MinWalkableClearance}m");
-            Assert(ramp.SlopeDegrees > 10f && ramp.SlopeDegrees <= EvadeMallLayout.MaxRampSlopeDegrees,
-                $"escalator ramp {ramp.Name} slope {ramp.SlopeDegrees:F1} deg must be <= {EvadeMallLayout.MaxRampSlopeDegrees} deg");
-            Assert(Math.Abs(ramp.BottomY - EvadeMallLayout.GroundFloorY) < 0.01f
-                && Math.Abs(ramp.TopY - EvadeMallLayout.UpperFloorY) < 0.01f,
-                $"escalator ramp {ramp.Name} must join GroundFloorY and UpperFloorY");
+            int largeCount = EvadeChaserBrain.ChooseNormalChaserCount(8, roll, isLargeMap: true);
+            Assert(largeCount >= 5 && largeCount <= 7, $"large map chaser count {largeCount} out of 5..7 range");
         }
 
-        // Food-court planter islands are strictly inside the atrium and spaced >= 8m edge-to-edge
-        Assert(EvadeMallLayout.FoodCourtIslands.Length == 4, "EvadeMall must have 4 food-court planter islands");
-        float minIslandGap = EvadeMallLayout.GetMinEdgeGapBetweenFoodCourtIslands();
-        Assert(minIslandGap >= 8.0f, $"food-court islands must be spaced >= 8.0m apart, got {minIslandGap:F2}m");
-        foreach (EvadeMallRect island in EvadeMallLayout.FoodCourtIslands)
+        // All distinct themed zones exist, do not overlap each other, and exactly partition the 216x176 interior
+        Assert(EvadeMallLayout.Zones.Length == 10, "EvadeMall must define all 10 zones (Atrium, 6 themed zones, 3 concourses)");
+        float nonBohAreaSum = 0f;
+        for (int i = 0; i < EvadeMallLayout.Zones.Length; i++)
         {
-            Assert(EvadeMallLayout.AtriumOpening.ContainsPoint(island.MinX, island.MinZ, margin: 2f)
-                && EvadeMallLayout.AtriumOpening.ContainsPoint(island.MaxX, island.MaxZ, margin: 2f),
-                "every food-court island must sit well inside the central atrium");
+            EvadeMallZoneDef zone = EvadeMallLayout.Zones[i];
+            Assert(zone.Bounds.Area >= 1000f && zone.CeilingY >= EvadeMallLayout.StandardCeilingY,
+                $"zone {zone.Name} must have valid area and ceiling >= {EvadeMallLayout.StandardCeilingY}m");
+            if (zone.Id == EvadeMallZoneId.BackOfHouse)
+            {
+                continue;
+            }
+
+            nonBohAreaSum += zone.Bounds.Area;
+            for (int j = i + 1; j < EvadeMallLayout.Zones.Length; j++)
+            {
+                EvadeMallZoneDef other = EvadeMallLayout.Zones[j];
+                if (other.Id == EvadeMallZoneId.BackOfHouse)
+                {
+                    continue;
+                }
+
+                Assert(!zone.Bounds.Overlaps(other.Bounds, padding: -0.01f),
+                    $"zones {zone.Name} and {other.Name} must not overlap");
+            }
         }
 
-        // All 8 storefronts (4 Ground, 4 Upper) have >= 2 exits (all 3 exits >= 6.5m) => zero dead ends
-        Assert(EvadeMallLayout.Storefronts.Length == 8, "EvadeMall must have 8 storefronts across 2 floors");
-        Assert(EvadeMallLayout.Storefronts.Count(s => s.FloorIndex == 0) == 4
-            && EvadeMallLayout.Storefronts.Count(s => s.FloorIndex == 1) == 4,
-            "EvadeMall must have 4 ground-floor and 4 upper-floor storefronts");
+        float innerRectArea = (EvadeMallLayout.BohEastInnerX - EvadeMallLayout.BohWestInnerX)
+            * (EvadeMallLayout.BohNorthInnerZ - EvadeMallLayout.BohSouthInnerZ);
+        Assert(Math.Abs(nonBohAreaSum - innerRectArea) < 1.0f,
+            $"non-BOH zones area sum ({nonBohAreaSum}) must exactly equal interior bounding box ({innerRectArea})");
+
+        // Parking garage 4 staggered decks must maintain >= 6.0m vertical headroom everywhere
+        Assert(EvadeMallLayout.UpperFloorY - EvadeMallLayout.GroundFloorY - 0.6f >= 6.0f
+            && EvadeMallLayout.GarageTopDeckY - EvadeMallLayout.MidSubLevelY - 0.6f >= 6.0f
+            && EvadeMallLayout.ParkingGarageCeilingY - EvadeMallLayout.GarageTopDeckY >= 6.0f,
+            "every parking garage deck must maintain >= 6.0m clear headroom");
+
+        // Every navigable ramp across all zones is >= 4.0m wide, <= 25 deg slope, and has >= 3.5m top headroom
+        Assert(EvadeMallLayout.AllRamps.Length >= 20, $"EvadeMall must define all zone ramps, got {EvadeMallLayout.AllRamps.Length}");
+        foreach (EvadeMallRampDef ramp in EvadeMallLayout.AllRamps)
+        {
+            Assert(ramp.Width >= EvadeMallLayout.MinDoorwayWidth,
+                $"ramp {ramp.Name} width {ramp.Width}m must be >= {EvadeMallLayout.MinDoorwayWidth}m");
+            Assert(ramp.SlopeDegrees > 5f && ramp.SlopeDegrees <= EvadeMallLayout.MaxRampSlopeDegrees,
+                $"ramp {ramp.Name} slope {ramp.SlopeDegrees:F2} deg must be <= {EvadeMallLayout.MaxRampSlopeDegrees} deg");
+            Assert(EvadeMallLayout.Footprint.ContainsPoint(ramp.StartX, ramp.StartZ, margin: 1.0f)
+                && EvadeMallLayout.Footprint.ContainsPoint(ramp.EndX, ramp.EndZ, margin: 1.0f),
+                $"ramp {ramp.Name} endpoints must lie strictly inside the sealed footprint");
+            float topCeil = EvadeMallLayout.GetInteriorCeilingY(ramp.EndX, ramp.EndZ);
+            Assert(topCeil - Math.Max(ramp.BottomY, ramp.TopY) >= 3.5f,
+                $"ramp {ramp.Name} top must have >= 3.5m headroom below zone ceiling {topCeil}m");
+        }
+
+        // Graph connectivity & loop verification: every zone has >= 2 exits and all zones are reachable on BOTH floors
+        Assert(EvadeMallLayout.AreAllZonesReachableOnFloor(0, out List<EvadeMallZoneId> unreachGF),
+            $"ground floor zones unreachable from Atrium: {string.Join(", ", unreachGF)}");
+        Assert(EvadeMallLayout.AreAllZonesReachableOnFloor(1, out List<EvadeMallZoneId> unreachUF),
+            $"upper floor zones unreachable from Atrium: {string.Join(", ", unreachUF)}");
+        foreach (EvadeMallZoneDef zone in EvadeMallLayout.Zones)
+        {
+            int gfExits = EvadeMallLayout.CountZoneExits(zone.Id, 0);
+            int ufExits = EvadeMallLayout.CountZoneExits(zone.Id, 1);
+            Assert(gfExits >= 2 && ufExits >= 2,
+                $"zone {zone.Name} must have >= 2 exits on both floors (loop, no dead ends); got GF={gfExits}, UF={ufExits}");
+        }
+
+        foreach (EvadeMallPortalDef portal in EvadeMallLayout.Portals)
+        {
+            Assert(portal.Width >= EvadeMallLayout.MinDoorwayWidth && portal.Height >= EvadeMallLayout.MinDoorwayHeight,
+                $"portal {portal.Name} ({portal.Width}x{portal.Height}m) must meet >= 4m wide and >= 5.8m tall clearances");
+        }
+
+        // Open Food Court & Atrium islands spaced >= 8m; Dept Store racks & Arcade cabinets spaced >= 4.0m
+        Assert(EvadeMallLayout.AtriumPlanterIslands.Length == 4, "Atrium must have 4 planter islands");
+        Assert(EvadeMallLayout.GetMinEdgeGapBetweenRects(EvadeMallLayout.AtriumPlanterIslands) >= 8.0f,
+            "Atrium planter islands must be spaced >= 8.0m apart");
+        foreach (EvadeMallRect planter in EvadeMallLayout.AtriumPlanterIslands)
+        {
+            Assert(!EvadeMallLayout.AtriumFountainBounds.Overlaps(planter, padding: 6.0f),
+                "Atrium centerpiece fountain must keep >= 6.0m chase clearance from every planter island");
+        }
+        foreach (EvadeMallSpawnDef sp in EvadeMallLayout.PlayerSpawns.Concat(EvadeMallLayout.ChaserSpawns))
+        {
+            if (sp.FloorIndex == 0 && sp.ZoneId == EvadeMallZoneId.CentralAtrium)
+            {
+                Assert(!EvadeMallLayout.AtriumFountainBounds.ContainsPoint(sp.X, sp.Z, margin: -1.5f),
+                    $"Atrium ground spawn {sp.Name} must stay outside the central dry fountain landmark");
+            }
+        }
+        Assert(EvadeMallLayout.ConcourseKiosks.Length == 4, "Concourses must have 4 freestanding center kiosks");
+        foreach (EvadeMallRect kiosk in EvadeMallLayout.ConcourseKiosks)
+        {
+            Assert(EvadeMallLayout.Footprint.ContainsPoint(kiosk.CenterX, kiosk.CenterZ, margin: 4.0f),
+                "concourse kiosk must lie inside mall footprint");
+            if (kiosk.CenterZ > 28f)
+            {
+                Assert(kiosk.MinX - (-14f) >= 4.5f && 14f - kiosk.MaxX >= 4.5f,
+                    "North Concourse kiosk must preserve >= 4.5m chase lanes on both sides");
+            }
+            else
+            {
+                Assert(kiosk.MinZ - (-7.5f) >= 4.5f && 7.5f - kiosk.MaxZ >= 4.5f,
+                    "West/East Concourse kiosk must preserve >= 4.5m chase lanes on both sides");
+            }
+        }
+        Assert(EvadeMallLayout.DeptStoreFittingRoomStrips.Length == 2,
+            "Department Store must have 2 open-ended fitting-room strips");
+        foreach (EvadeMallRect strip in EvadeMallLayout.DeptStoreFittingRoomStrips)
+        {
+            Assert(strip.MinX >= -96f && strip.MaxX <= -90f && strip.MinZ >= 14f && strip.MaxZ <= 78f,
+                "Department Store fitting-room strip must sit cleanly along the West interior wall");
+        }
+        EvadeMallRect[][] allGarageCars =
+        {
+            EvadeMallLayout.GarageParkedCarsDeck1A,
+            EvadeMallLayout.GarageParkedCarsDeck1B,
+            EvadeMallLayout.GarageParkedCarsDeck2A,
+            EvadeMallLayout.GarageParkedCarsDeck2B,
+        };
+        int totalCars = 0;
+        foreach (EvadeMallRect[] deckCars in allGarageCars)
+        {
+            foreach (EvadeMallRect car in deckCars)
+            {
+                totalCars++;
+                Assert(car.MinX >= 34f && car.MaxX <= 96f && car.MinZ >= -78f && car.MaxZ <= -14f,
+                    "parked garage car must lie inside Parking Garage bounds");
+                Assert(!car.Overlaps(EvadeMallLayout.GarageRampCore, padding: 1.5f),
+                    "parked garage car must stay clear of the spiral ramp core");
+            }
+        }
+        Assert(totalCars == 8, $"Parking Garage must define 8 parked abandoned cars across its 4 split decks, got {totalCars}");
+        Assert(EvadeMallLayout.FoodCourtIslands.Length == 6, "Food Court must have 6 table islands");
+        float minFoodCourtGap = EvadeMallLayout.GetMinEdgeGapBetweenFoodCourtIslands();
+        Assert(minFoodCourtGap >= 8.0f, $"food-court islands must be spaced >= 8.0m apart, got {minFoodCourtGap:F2}m");
+        float minRackGap = EvadeMallLayout.GetMinEdgeGapBetweenRects(EvadeMallLayout.DeptStoreRackIslands);
+        Assert(minRackGap >= 4.5f, $"dept store rack aisles must be >= 4.5m wide, got {minRackGap:F2}m");
+        float minArcadeGap = EvadeMallLayout.GetMinEdgeGapBetweenRects(EvadeMallLayout.ArcadeCabinetBanks);
+        Assert(minArcadeGap >= 4.0f, $"arcade cabinet lanes must be >= 4.0m wide, got {minArcadeGap:F2}m");
+
+        // All 12 storefronts reuse the 3-exit pattern with doorways >= 4m
+        Assert(EvadeMallLayout.Storefronts.Length == 12, "EvadeMall must have 12 storefronts across concourses");
         foreach (EvadeMallStorefrontDef store in EvadeMallLayout.Storefronts)
         {
-            Assert(store.ExitCount >= 2, $"storefront {store.Name} must have >= 2 exits (zero dead ends)");
-            Assert(store.FrontDoorWidth >= EvadeMallLayout.MinWalkableClearance
-                && store.RearDoorWidth >= EvadeMallLayout.MinWalkableClearance
-                && store.SideDoorWidth >= EvadeMallLayout.MinWalkableClearance,
-                $"storefront {store.Name} doorways must all be >= {EvadeMallLayout.MinWalkableClearance}m wide");
-            Assert(EvadeMallLayout.Footprint.ContainsPoint(store.Bounds.MinX, store.Bounds.MinZ, margin: EvadeMallLayout.ServiceCorridorWidth - 0.1f)
-                && EvadeMallLayout.Footprint.ContainsPoint(store.Bounds.MaxX, store.Bounds.MaxZ, margin: EvadeMallLayout.ServiceCorridorWidth - 0.1f),
-                $"storefront {store.Name} must leave full {EvadeMallLayout.ServiceCorridorWidth}m service corridor ring around perimeter");
+            Assert(store.ExitCount == 3, $"storefront {store.Name} must keep 3-exit pattern (zero dead ends)");
+            Assert(store.FrontDoorWidth >= EvadeMallLayout.MinDoorwayWidth
+                && store.RearDoorWidth >= EvadeMallLayout.MinDoorwayWidth
+                && store.SideDoorWidth >= EvadeMallLayout.MinDoorwayWidth,
+                $"storefront {store.Name} doorways must all be >= {EvadeMallLayout.MinDoorwayWidth}m wide");
         }
 
-        // All 16 player spawns and 14 chaser spawns lie on valid walkable floors inside the sealed building
-        Assert(EvadeMallLayout.PlayerSpawns.Length == 16, "EvadeMall must define 16 player spawns");
-        Assert(EvadeMallLayout.PlayerSpawns.Count(s => s.FloorIndex == 0) == 8
-            && EvadeMallLayout.PlayerSpawns.Count(s => s.FloorIndex == 1) == 8,
-            "EvadeMall player spawns must split 8 ground / 8 upper");
+        // 32 Player spawns and 28 Chaser spawns spread across all major zones on valid walkable floors
+        Assert(EvadeMallLayout.PlayerSpawns.Length == 32, $"EvadeMall must define 32 player spawns, got {EvadeMallLayout.PlayerSpawns.Length}");
+        HashSet<EvadeMallZoneId> playerZones = new HashSet<EvadeMallZoneId>();
         foreach (EvadeMallSpawnDef sp in EvadeMallLayout.PlayerSpawns)
         {
             Assert(EvadeMallLayout.IsPointOnWalkableFloor(sp.X, sp.Z, sp.FloorIndex),
                 $"player spawn {sp.Name} ({sp.X}, {sp.Y}, {sp.Z}) is not on walkable floor {sp.FloorIndex}");
+            Assert(sp.Y < EvadeMallLayout.GetInteriorCeilingY(sp.X, sp.Z) - 2.0f,
+                $"player spawn {sp.Name} must sit safely below its zone ceiling");
+            playerZones.Add(sp.ZoneId);
         }
 
-        Assert(EvadeMallLayout.ChaserSpawns.Length == 14, "EvadeMall must define 14 dedicated chaser spawns");
-        Assert(EvadeMallLayout.ChaserSpawns.Count(s => s.FloorIndex == 0) == 7
-            && EvadeMallLayout.ChaserSpawns.Count(s => s.FloorIndex == 1) == 7,
-            "EvadeMall chaser spawns must split 7 ground / 7 upper");
+        Assert(playerZones.Count >= 8, $"player spawns must cover all major zones, got {playerZones.Count} zones");
+        for (int i = 0; i < EvadeMallLayout.PlayerSpawns.Length; i++)
+        {
+            for (int j = i + 1; j < EvadeMallLayout.PlayerSpawns.Length; j++)
+            {
+                EvadeMallSpawnDef a = EvadeMallLayout.PlayerSpawns[i];
+                EvadeMallSpawnDef b = EvadeMallLayout.PlayerSpawns[j];
+                float dx = a.X - b.X;
+                float dy = a.Y - b.Y;
+                float dz = a.Z - b.Z;
+                float dist = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
+                Assert(dist >= 3.0f, $"player spawns {a.Name} and {b.Name} are too close ({dist:F2}m)");
+            }
+        }
+
+        Assert(EvadeMallLayout.ChaserSpawns.Length == 28, $"EvadeMall must define 28 dedicated chaser spawns, got {EvadeMallLayout.ChaserSpawns.Length}");
+        HashSet<EvadeMallZoneId> chaserZones = new HashSet<EvadeMallZoneId>();
         foreach (EvadeMallSpawnDef sp in EvadeMallLayout.ChaserSpawns)
         {
             Assert(EvadeMallLayout.IsPointOnWalkableFloor(sp.X, sp.Z, sp.FloorIndex),
                 $"chaser spawn {sp.Name} ({sp.X}, {sp.Y}, {sp.Z}) is not on walkable floor {sp.FloorIndex}");
+            Assert(sp.Y < EvadeMallLayout.GetMaxChaserPivotY(sp.X, sp.Z),
+                $"chaser spawn {sp.Name} must sit below GetMaxChaserPivotY");
+            chaserZones.Add(sp.ZoneId);
         }
 
-        // All 12 overhead grapple pods hang strictly inside the central atrium below the skylight ceiling
-        Assert(EvadeMallLayout.GrapplePods.Length == 12, "EvadeMall must define 12 overhead grapple anchor pods");
-        foreach (var pod in EvadeMallLayout.GrapplePods)
+        Assert(chaserZones.Count >= 8, $"chaser spawns must cover all major zones, got {chaserZones.Count} zones");
+
+        // 36 Overhead grapple pods hang strictly below their zone ceiling across tall spaces
+        Assert(EvadeMallLayout.GrapplePods.Length >= 32, $"EvadeMall must expand grapple pods across tall zones, got {EvadeMallLayout.GrapplePods.Length}");
+        foreach (EvadeMallGrapplePodDef pod in EvadeMallLayout.GrapplePods)
         {
-            Assert(EvadeMallLayout.AtriumOpening.ContainsPoint(pod.X, pod.Z, margin: 4f)
-                && pod.Y > EvadeMallLayout.UpperFloorY + 3f && pod.Y < EvadeMallLayout.AtriumCeilingY - 2f,
-                $"grapple pod ({pod.X}, {pod.Y}, {pod.Z}) must hang cleanly inside the central atrium");
+            float ceilY = EvadeMallLayout.GetInteriorCeilingY(pod.X, pod.Z);
+            Assert(pod.Y > EvadeMallLayout.UpperFloorY + 3f && pod.Y < ceilY - 2.0f && pod.TrussY < ceilY - 1.0f,
+                $"grapple pod {pod.Name} ({pod.X}, {pod.Y}, {pod.Z}) must hang cleanly below zone ceiling {ceilY}m");
         }
+
+        // Wall signage covers every themed zone
+        Assert(EvadeMallLayout.ZoneSigns.Length >= 12, "EvadeMall must place wall/archway signage naming each zone");
+        HashSet<EvadeMallZoneId> signedZones = new HashSet<EvadeMallZoneId>(EvadeMallLayout.ZoneSigns.Select(s => s.ZoneId));
+        Assert(signedZones.Contains(EvadeMallZoneId.FoodCourt)
+            && signedZones.Contains(EvadeMallZoneId.DepartmentStore)
+            && signedZones.Contains(EvadeMallZoneId.Cinema)
+            && signedZones.Contains(EvadeMallZoneId.ArcadePlayZone)
+            && signedZones.Contains(EvadeMallZoneId.ParkingGarage)
+            && signedZones.Contains(EvadeMallZoneId.BackOfHouse),
+            "wall signage must name Food Court, Department Store, Cinema, Arcade, Parking Garage, and Back-of-House");
 
         // Verify Editor scene builder + BuildLocalWindows + runtime map registration & display wiring
         string builderPath = Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.cs");
@@ -1404,12 +1570,14 @@ static class EvadeTests
             && builderSrc.Contains("LayerGround = 3")
             && builderSrc.Contains("LayerGrapple = 10")
             && builderSrc.Contains("NavMeshBuilder.BuildNavMesh()")
+            && builderSrc.Contains("CombineVisualMeshesByMaterial")
+            && builderSrc.Contains("BuildZoneSignage")
             && builderSrc.Contains("EvadeChaserSpawnPoints")
             && builderSrc.Contains("Assets/Prefab/Canvas.prefab")
             && builderSrc.Contains("Assets/Prefab/UI/Box.prefab")
             && builderSrc.Contains("Assets/Settings/SampleSceneProfile.asset")
             && builderSrc.Contains("EnsureSceneRegisteredInBuildSettings"),
-            "EvadeMallSceneBuilder must build complete scene systems, layers, NavMesh bake, and EditorBuildSettings registration");
+            "EvadeMallSceneBuilder must build complete scene systems, layers, signage, mesh batching, NavMesh bake, and EditorBuildSettings registration");
         Assert(buildWinSrc.Contains("EvadeMallSceneBuilder.EnsureSceneBuiltAndRegistered"),
             "BuildLocalWindows.Build must automatically build & register EvadeMall when missing");
         Assert(mapManagerSrc.Contains("EvadeMapCatalog.EnsureEvadeMallRegistered"),
