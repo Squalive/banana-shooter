@@ -19,8 +19,8 @@ using UnityEngine.SceneManagement;
 using Debug = UnityEngine.Debug;
 
 /// <summary>
-/// Procedural Unity Editor scene builder for the 4x expanded pure-indoor Evade map:
-/// Abandoned Mega-Mall (216m x 176m, Assets/Scenes/EvadeMall.unity).
+/// Procedural Unity Editor scene builder for the massive 400m x 300m pure-indoor Evade map:
+/// Mega Mall (Assets/Scenes/EvadeMegaMall.unity).
 /// Builds the sealed multi-zone indoor architecture (Central Atrium, Food Court,
 /// Department Store, Starlight Cinema, Arcade &amp; Kids Play Zone, Indoor Parking Garage,
 /// Back-of-House Loading Dock &amp; Service Tunnels, and Main Concourses with 3-exit stores),
@@ -39,8 +39,8 @@ public static partial class EvadeMallSceneBuilder
     private const int NavMeshTileSize = 256;
     private const float NavMeshMinRegionArea = 2.0f;
     private const float MaxWalkableSlabSpan = 64f;
-    private const string NavMeshAssetPath = "Assets/Scenes/EvadeMall/NavMesh.asset";
-    private const string MallVolumeProfilePath = "Assets/Materials/EvadeMall/EvadeMallPostProcessProfile.asset";
+    private const string NavMeshAssetPath = EvadeMallLayout.NavMeshAssetPath;
+    private const string MallVolumeProfilePath = EvadeMallLayout.MaterialsFolderPath + "/EvadeMegaMallPostProcessProfile.asset";
     private static UnityEngine.AI.NavMeshDataInstance _fallbackNavMeshInstance;
 
     public const float NavMeshFloor0MaxY = 6.2f;
@@ -120,7 +120,7 @@ public static partial class EvadeMallSceneBuilder
         public Material PipeIndustrial;
     }
 
-    [MenuItem("Tools/Evade/Build Abandoned Mega-Mall Scene")]
+    [MenuItem("Tools/Evade/Build Mega Mall Scene")]
     public static void BuildAndBakeScene()
     {
         EnsureFolderExists("Assets/Scenes");
@@ -137,7 +137,7 @@ public static partial class EvadeMallSceneBuilder
 
         // 1. Standard Banana Shooter map root with MapBound, LightManager, and EvadeChaserSpawnPoints
         GameObject mapRoot = new GameObject("Map");
-        GameObject layoutVersionMarker = new GameObject($"EvadeMall_LayoutVersion_{EvadeMallLayout.LayoutVersion}");
+        GameObject layoutVersionMarker = new GameObject(EvadeMallLayout.GetLayoutVersionMarker());
         layoutVersionMarker.transform.SetParent(mapRoot.transform, false);
 
         MapBound mapBound = mapRoot.AddComponent<MapBound>();
@@ -247,13 +247,13 @@ public static partial class EvadeMallSceneBuilder
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
-        Debug.Log($"[EvadeMallSceneBuilder] Built and baked Abandoned Mega-Mall ({EvadeMallLayout.TotalWidthX:0}m x {EvadeMallLayout.TotalDepthZ:0}m, v{EvadeMallLayout.LayoutVersion}, NavMesh {LastNavMeshBakeSeconds:F2}s) at {EvadeMallLayout.SceneAssetPath}");
+        Debug.Log($"[EvadeMallSceneBuilder] Built and baked Mega Mall ({EvadeMallLayout.TotalWidthX:0}m x {EvadeMallLayout.TotalDepthZ:0}m, v{EvadeMallLayout.LayoutVersion}, NavMesh {LastNavMeshBakeSeconds:F2}s) at {EvadeMallLayout.SceneAssetPath}");
     }
 
     public static void EnsureSceneBuiltAndRegistered(bool forceRebuild = false)
     {
         string fullScenePath = Path.GetFullPath(EvadeMallLayout.SceneAssetPath);
-        string fullNavMeshPath = Path.GetFullPath("Assets/Scenes/EvadeMall/NavMesh.asset");
+        string fullNavMeshPath = Path.GetFullPath(NavMeshAssetPath);
         bool isStaleVersion = File.Exists(fullScenePath)
             && !EvadeMallLayout.IsSceneVersionCurrent(File.ReadAllText(fullScenePath), EvadeMallLayout.LayoutVersion);
         if (forceRebuild || isStaleVersion || !File.Exists(fullScenePath) || !File.Exists(fullNavMeshPath))
@@ -2018,7 +2018,7 @@ public static partial class EvadeMallSceneBuilder
             return false;
         }
 
-        EnsureFolderExists("Assets/Scenes/EvadeMall");
+        EnsureFolderExists(EvadeMallLayout.SceneFolderPath);
         if (AssetDatabase.LoadAssetAtPath<UnityEngine.AI.NavMeshData>(NavMeshAssetPath) != null)
         {
             AssetDatabase.DeleteAsset(NavMeshAssetPath);

@@ -11,6 +11,7 @@ public static class BuildLocalWindows
     {
         var args = System.Environment.GetCommandLineArgs();
         bool forceRebuildMall = System.Array.IndexOf(args, "-rebuildMall") >= 0;
+        EvadeClassicMallSceneBuilder.EnsureSceneBuiltAndRegistered(forceRebuildMall);
         EvadeMallSceneBuilder.EnsureSceneBuiltAndRegistered(forceRebuildMall);
 
         string folder = System.Array.IndexOf(args, "-modesBuild") >= 0 ? "Builds/Windows-Modes" :

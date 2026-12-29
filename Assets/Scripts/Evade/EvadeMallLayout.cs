@@ -325,15 +325,15 @@ namespace Evade
     }
 
     /// <summary>
-    /// Pure-C# architectural specification for the expanded 4x Abandoned Mega-Mall (EvadeMall)
-    /// pure-indoor map (216m x 176m = 38,016 m^2).
+    /// Pure-C# architectural specification for the massive 400m x 300m Mega Mall (EvadeMegaMall)
+    /// pure-indoor map (3 floors, 120,000 m^2 footprint).
     /// Shared by EvadeMallSceneBuilder (Unity Editor), EvadeChaserServer (per-zone ceiling guards),
     /// and RegressionTests (bounds, ceiling, slope, connectivity, loop, and spawn verification).
     /// </summary>
     public static partial class EvadeMallLayout
     {
         public const int LayoutVersion = 14;
-        public const string LayoutVersionMarkerPrefix = "EvadeMall_LayoutVersion_";
+        public const string LayoutVersionMarkerPrefix = "EvadeMegaMall_LayoutVersion_";
 
         public static string GetLayoutVersionMarker(int version = LayoutVersion)
         {
@@ -369,10 +369,13 @@ namespace Evade
 
             return false;
         }
-        public const string SceneName = "EvadeMall";
-        public const string DisplayName = "Abandoned Mall";
-        public const string SceneAssetPath = "Assets/Scenes/EvadeMall.unity";
-        public const string MaterialsFolderPath = "Assets/Materials/EvadeMall";
+
+        public const string SceneName = "EvadeMegaMall";
+        public const string DisplayName = "Mega Mall";
+        public const string SceneAssetPath = "Assets/Scenes/EvadeMegaMall.unity";
+        public const string SceneFolderPath = "Assets/Scenes/EvadeMegaMall";
+        public const string NavMeshAssetPath = "Assets/Scenes/EvadeMegaMall/NavMesh.asset";
+        public const string MaterialsFolderPath = "Assets/Materials/EvadeMegaMall";
 
         // 400m x 300m sealed pure-indoor massive mall footprint wrapping the 216m x 176m central core.
         public const float HalfWidthX = 200f;

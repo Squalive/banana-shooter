@@ -8,20 +8,23 @@ namespace Evade
 {
     /// <summary>
     /// Selects and orders built-in multiplayer maps that have a baked NavMesh for Evade mode.
-    /// Abandoned Mega-Mall (EvadeMall), Backroom, and WeirdCore are prioritized first.
+    /// Abandoned Mall (EvadeMall), Mega Mall (EvadeMegaMall), Backroom, and WeirdCore are prioritized first.
     /// </summary>
     public static class EvadeMapCatalog
     {
-        public const string AbandonedMallMapName = "EvadeMall";
-        public const string AbandonedMallDisplayName = "Abandoned Mall";
+        public const string AbandonedMallMapName = EvadeClassicMallLayout.SceneName;
+        public const string AbandonedMallDisplayName = EvadeClassicMallLayout.DisplayName;
+        public const string MegaMallMapName = EvadeMallLayout.SceneName;
+        public const string MegaMallDisplayName = EvadeMallLayout.DisplayName;
         public const string DefaultMapName = AbandonedMallMapName;
 
         // Built-in multiplayer scenes with a baked Assets/Scenes/<Map>/NavMesh.asset.
-        // EvadeMall is built and baked by EvadeMallSceneBuilder and prioritized first when present in build settings.
+        // EvadeMall is built and baked by EvadeClassicMallSceneBuilder; EvadeMegaMall by EvadeMallSceneBuilder.
         // IMALL and KARLSON lack a baked NavMesh and are intentionally excluded.
         private static readonly string[] NavMeshMapPriority =
         {
             AbandonedMallMapName,
+            MegaMallMapName,
             "Backroom",
             "WeirdCore",
             "InDoor",
@@ -37,7 +40,8 @@ namespace Evade
 
         public static bool HasCustomDisplayName(string mapName)
         {
-            return string.Equals(mapName, AbandonedMallMapName, StringComparison.Ordinal);
+            return string.Equals(mapName, AbandonedMallMapName, StringComparison.Ordinal)
+                || string.Equals(mapName, MegaMallMapName, StringComparison.Ordinal);
         }
 
         public static string GetDisplayName(string mapName)
@@ -45,6 +49,11 @@ namespace Evade
             if (string.Equals(mapName, AbandonedMallMapName, StringComparison.Ordinal))
             {
                 return AbandonedMallDisplayName;
+            }
+
+            if (string.Equals(mapName, MegaMallMapName, StringComparison.Ordinal))
+            {
+                return MegaMallDisplayName;
             }
 
             return mapName ?? string.Empty;
@@ -99,27 +108,122 @@ namespace Evade
 
 #if !EVADE_VERIFICATION_BUILD
         private static Texture2D _cachedMallPreview;
+        private static Texture2D _cachedMegaMallPreview;
 
         public static void EnsureEvadeMallRegistered(List<Map.Map> maps, Dictionary<string, Map.Map> nameToMap)
         {
-            if (maps == null || nameToMap == null || nameToMap.ContainsKey(AbandonedMallMapName))
+            if (maps == null || nameToMap == null)
             {
                 return;
             }
 
-            if (!Application.CanStreamedLevelBeLoaded(AbandonedMallMapName))
+            RegisterRuntimeMapIfLoadable(maps, nameToMap, AbandonedMallMapName, GetOrCreateMallPreviewTexture);
+            RegisterRuntimeMapIfLoadable(maps, nameToMap, MegaMallMapName, GetOrCreateMegaMallPreviewTexture);
+        }
+
+        private static void RegisterRuntimeMapIfLoadable(
+            List<Map.Map> maps,
+            Dictionary<string, Map.Map> nameToMap,
+            string sceneName,
+            Func<Texture2D> textureFactory)
+        {
+            if (nameToMap.ContainsKey(sceneName))
+            {
+                return;
+            }
+
+            if (!Application.CanStreamedLevelBeLoaded(sceneName))
             {
                 return;
             }
 
             Map.Map mallMap = ScriptableObject.CreateInstance<Map.Map>();
-            mallMap.name = AbandonedMallMapName;
+            mallMap.name = sceneName;
             mallMap.external = Map.MapExternal.None;
-            mallMap.texture = GetOrCreateMallPreviewTexture();
+            mallMap.texture = textureFactory();
             mallMap.hideFlags = HideFlags.DontUnloadUnusedAsset;
 
             maps.Add(mallMap);
-            nameToMap[AbandonedMallMapName] = mallMap;
+            nameToMap[sceneName] = mallMap;
+        }
+
+        public static Texture2D GetOrCreateMegaMallPreviewTexture()
+        {
+            if (_cachedMegaMallPreview != null)
+            {
+                return _cachedMegaMallPreview;
+            }
+
+            const int width = 256;
+            const int height = 144;
+            Texture2D tex = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            tex.name = "EvadeMegaMallPreview";
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            Color bgTop = new Color(0.14f, 0.17f, 0.24f, 1f);
+            Color bgFloor = new Color(0.28f, 0.26f, 0.24f, 1f);
+            Color skylight = new Color(0.46f, 0.62f, 0.80f, 1f);
+            Color accentGold = new Color(0.98f, 0.78f, 0.26f, 1f);
+            Color accentCyan = new Color(0.22f, 0.86f, 0.96f, 1f);
+            Color accentCoral = new Color(0.94f, 0.34f, 0.30f, 1f);
+            Color steel = new Color(0.36f, 0.39f, 0.44f, 1f);
+
+            Color[] pixels = new Color[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                float ny = y / (float)(height - 1);
+                for (int x = 0; x < width; x++)
+                {
+                    float nx = x / (float)(width - 1);
+                    Color c = Color.Lerp(bgFloor, bgTop, ny);
+
+                    // Grand 3-story vaulted skylight dome across center
+                    if (ny > 0.76f && nx > 0.12f && nx < 0.88f)
+                    {
+                        c = Color.Lerp(skylight, bgTop, (ny - 0.76f) * 2.2f);
+                        if (Mathf.Abs(nx - 0.25f) < 0.009f || Mathf.Abs(nx - 0.50f) < 0.009f || Mathf.Abs(nx - 0.75f) < 0.009f)
+                        {
+                            c = steel;
+                        }
+                    }
+
+                    // Three stacked gallery tiers (L1 / L2 / L3)
+                    bool onTier2 = ny > 0.42f && ny < 0.46f && (nx < 0.36f || nx > 0.64f);
+                    bool onTier3 = ny > 0.62f && ny < 0.66f && (nx < 0.36f || nx > 0.64f);
+                    if (onTier2 || onTier3)
+                    {
+                        c = steel;
+                    }
+                    else if (ny > 0.68f && ny < 0.71f && (nx < 0.32f || nx > 0.68f))
+                    {
+                        c = nx < 0.5f ? accentCyan : accentGold;
+                    }
+                    else if (ny > 0.48f && ny < 0.51f && (nx < 0.32f || nx > 0.68f))
+                    {
+                        c = nx < 0.5f ? accentGold : accentCoral;
+                    }
+                    else if (ny > 0.26f && ny < 0.29f && (nx < 0.32f || nx > 0.68f))
+                    {
+                        c = nx < 0.5f ? accentCoral : accentCyan;
+                    }
+
+                    // Central fountain ellipse at ground floor center
+                    float fx = (nx - 0.50f) * 2.4f;
+                    float fy = (ny - 0.16f) * 4.2f;
+                    if (fx * fx + fy * fy < 0.06f)
+                    {
+                        c = accentCyan * 0.9f;
+                    }
+
+                    pixels[y * width + x] = c;
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            _cachedMegaMallPreview = tex;
+            return _cachedMegaMallPreview;
         }
 
         public static Texture2D GetOrCreateMallPreviewTexture()

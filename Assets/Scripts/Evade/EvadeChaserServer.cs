@@ -36,7 +36,8 @@ namespace Evade
 
         private NavMeshAgent _agent;
         private bool _mapHasNavMesh;
-        private bool _isSealedMallScene;
+        private bool _isClassicMallScene;
+        private bool _isMegaMallScene;
         private bool _useNavMesh;
         private bool _isClimbing;
         private bool _isDropping;
@@ -86,7 +87,9 @@ namespace Evade
             Vector3 startPos = foundNavMesh ? hit.position : ProjectToGround(spawnPosition);
             transform.position = startPos;
             _mapHasNavMesh = foundNavMesh;
-            _isSealedMallScene = SceneManager.GetActiveScene().name == EvadeMallLayout.SceneName;
+            string activeSceneName = SceneManager.GetActiveScene().name;
+            _isClassicMallScene = string.Equals(activeSceneName, EvadeClassicMallLayout.SceneName, System.StringComparison.Ordinal);
+            _isMegaMallScene = string.Equals(activeSceneName, EvadeMallLayout.SceneName, System.StringComparison.Ordinal);
 
             if (foundNavMesh)
             {
@@ -679,9 +682,11 @@ namespace Evade
             float nextX = cur.x + horizMove.x;
             float nextZ = cur.z + horizMove.z;
             float nextY = cur.y + moveY;
-            if (_isSealedMallScene)
+            if (_isClassicMallScene || _isMegaMallScene)
             {
-                float maxPivotY = EvadeMallLayout.GetMaxChaserPivotY(nextX, nextZ);
+                float maxPivotY = _isMegaMallScene
+                    ? EvadeMallLayout.GetMaxChaserPivotY(nextX, nextZ)
+                    : EvadeClassicMallLayout.GetMaxChaserPivotY(nextX, nextZ);
                 nextY = EvadeChaserBrain.ClampToInteriorCeiling(nextY, maxPivotY, out bool hitMallCeiling);
                 if (hitMallCeiling)
                 {
@@ -908,16 +913,20 @@ namespace Evade
 
         private bool IsClimbBlockedByCeilingOrRoof(Vector3 chaserPos, Vector3 targetPos, float riseDistance)
         {
-            if (_isSealedMallScene)
+            if (_isClassicMallScene || _isMegaMallScene)
             {
                 // Never treat ceilings or the sealed mall roof as climb targets.
-                float targetCeilingY = EvadeMallLayout.GetInteriorCeilingY(targetPos.x, targetPos.z);
+                float targetCeilingY = _isMegaMallScene
+                    ? EvadeMallLayout.GetInteriorCeilingY(targetPos.x, targetPos.z)
+                    : EvadeClassicMallLayout.GetInteriorCeilingY(targetPos.x, targetPos.z);
                 if (targetPos.y >= targetCeilingY - 0.25f)
                 {
                     return true;
                 }
 
-                float maxPivotY = EvadeMallLayout.GetMaxChaserPivotY(chaserPos.x, chaserPos.z);
+                float maxPivotY = _isMegaMallScene
+                    ? EvadeMallLayout.GetMaxChaserPivotY(chaserPos.x, chaserPos.z)
+                    : EvadeClassicMallLayout.GetMaxChaserPivotY(chaserPos.x, chaserPos.z);
                 if (chaserPos.y >= maxPivotY - 0.05f)
                 {
                     return true;

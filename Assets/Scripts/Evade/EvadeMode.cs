@@ -1045,7 +1045,7 @@ namespace Evade
             ClearServerChasers(broadcastDespawn: true);
 
             int playerCount = ServerPlayer.list != null ? ServerPlayer.list.Count : 1;
-            bool isLargeMap = SceneManager.GetActiveScene().name == EvadeMallLayout.SceneName;
+            bool isLargeMap = string.Equals(SceneManager.GetActiveScene().name, EvadeMallLayout.SceneName, System.StringComparison.Ordinal);
             int desiredCount = EvadeChaserBrain.ChooseNormalChaserCount(playerCount, Random.Range(0, 1024), isLargeMap)
                 + Mathf.Max(0, extraChaserCount);
             _pendingChaserVariants.Clear();
@@ -2125,7 +2125,7 @@ namespace Evade
                 scored.Add(new EvadeSpawnCandidate(c.x, c.y, c.z, minDist));
             }
 
-            bool isLargeMap = SceneManager.GetActiveScene().name == EvadeMallLayout.SceneName
+            bool isLargeMap = string.Equals(SceneManager.GetActiveScene().name, EvadeMallLayout.SceneName, System.StringComparison.Ordinal)
                 || (MapBound.Instance != null && (MapBound.Instance.size.x >= 240f || MapBound.Instance.size.z >= 240f));
             bool metHardMinDistance;
             int bestIdx = isLargeMap

@@ -5,7 +5,7 @@ namespace Evade
 {
     /// <summary>
     /// Optional scene component holding dedicated nextbot spawn anchors for custom Evade maps
-    /// such as Abandoned Mega-Mall (EvadeMall). Falls back to MapBound.spawnPos when absent.
+    /// such as Abandoned Mall (EvadeMall) and Mega Mall (EvadeMegaMall). Falls back to MapBound.spawnPos when absent.
     /// </summary>
     public sealed class EvadeChaserSpawnPoints : MonoBehaviour
     {

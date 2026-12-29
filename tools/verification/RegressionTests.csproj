@@ -38,6 +38,7 @@
     <Compile Include="../../Assets/Scripts/Evade/EvadeDownedSystem.cs" Link="Production/EvadeDownedSystem.cs" />
     <Compile Include="../../Assets/Scripts/Evade/EvadeSpecialRounds.cs" Link="Production/EvadeSpecialRounds.cs" />
     <Compile Include="../../Assets/Scripts/Evade/EvadeKnockbackSystem.cs" Link="Production/EvadeKnockbackSystem.cs" />
+    <Compile Include="../../Assets/Scripts/Evade/EvadeClassicMallLayout.cs" Link="Production/EvadeClassicMallLayout.cs" />
     <Compile Include="../../Assets/Scripts/Evade/EvadeMallLayout.cs" Link="Production/EvadeMallLayout.cs" />
     <Compile Include="../../Assets/Scripts/Evade/EvadeMallLayout.Expansion.cs" Link="Production/EvadeMallLayout.Expansion.cs" />
     <Compile Include="../../Assets/Scripts/Evade/EvadeMallLayout.WingsBatch1.cs" Link="Production/EvadeMallLayout.WingsBatch1.cs" />

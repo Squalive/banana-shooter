@@ -102,29 +102,19 @@ public static class EvadeMallCapture
 
         try
         {
-            // 1. Regenerate the mall scene + NavMesh using the current LayoutVersion (without building a player)
+            // 1. Ensure classic Abandoned Mall (EvadeMall) is up-to-date and registered, then regenerate Mega Mall (EvadeMegaMall)
+            EvadeClassicMallSceneBuilder.EnsureSceneBuiltAndRegistered(forceRebuild: false);
             EvadeMallSceneBuilder.BuildAndBakeScene();
             double navMeshBakeSeconds = EvadeMallSceneBuilder.LastNavMeshBakeSeconds;
 
-            // 2. Clear any runtime fallback NavMesh handle, then open the saved scene cleanly from disk
+            // 2. Clear any runtime fallback NavMesh handle, then open Mega Mall cleanly from disk
             EvadeMallSceneBuilder.ReleaseFallbackNavMeshInstance();
             NavMesh.RemoveAllNavMeshData();
             EditorSceneManager.OpenScene(EvadeMallLayout.SceneAssetPath, OpenSceneMode.Single);
             originalFog = RenderSettings.fog;
 
             // 3. Configure temporary URP-compatible capture camera matching in-game post-processing
-            camGo = new GameObject("EvadeMallCapture_TempCamera");
-            Camera cam = camGo.AddComponent<Camera>();
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.10f, 0.11f, 0.14f, 1f);
-            cam.cullingMask = ~0;
-            cam.allowHDR = true;
-            cam.allowMSAA = false;
-            cam.nearClipPlane = 0.25f;
-            cam.farClipPlane = 460f;
-
-            UniversalAdditionalCameraData camData = camGo.AddComponent<UniversalAdditionalCameraData>();
-            camData.renderPostProcessing = true;
+            camGo = CreateCaptureCamera(out Camera cam);
 
             rt = new RenderTexture(ShotWidth, ShotHeight, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             rt.Create();
@@ -139,11 +129,11 @@ public static class EvadeMallCapture
             cam.transform.LookAt(new Vector3(0f, 3.0f, -8f), Vector3.up);
             cam.Render();
 
-            // 4. Render all eye-level, elevated court overview, top-down cutaway, and NavMesh overlay JPGs
+            // 4. Render all Mega Mall eye-level, elevated court overview, top-down cutaway, and NavMesh overlay JPGs
             ShotSpec[] shots = BuildShotList();
             List<string> shotWarnings = new List<string>();
             List<string> sightlineWarnings = new List<string>();
-            List<string> writtenFiles = new List<string>(shots.Length);
+            List<string> writtenFiles = new List<string>(shots.Length + 3);
             List<ShotLuminanceResult> luminanceResults = new List<ShotLuminanceResult>(shots.Length);
 
             Vector3 hubQuery = new Vector3(0f, EvadeMallLayout.GroundFloorY + 0.5f, 11.0f);
@@ -242,18 +232,94 @@ public static class EvadeMallCapture
 
             RenderSettings.fog = originalFog;
 
-            // 5. Collect scene stats, luminance summary, NavMesh floor coverage, connectivity components & spawn audit
-            string reportPath = Path.Combine(outDir, "report.txt");
-            string reportText = BuildDiagnosticsReport(
+            int megaNavTris = GetActiveNavMeshTriangleCount();
+
+            // 5. Collect Mega Mall diagnostics before switching to the classic Abandoned Mall scene
+            string megaReportBody = BuildDiagnosticsReport(
                 navMeshBakeSeconds,
                 connectivity,
                 writtenFiles,
                 shotWarnings,
                 sightlineWarnings,
                 luminanceResults);
-            File.WriteAllText(reportPath, reportText, new UTF8Encoding(false));
 
-            Debug.Log($"[EvadeMallCapture] Captured {writtenFiles.Count} JPGs and wrote {reportPath}");
+            // Clean up Mega Mall capture camera before loading the classic scene
+            cam.targetTexture = null;
+            UnityEngine.Object.DestroyImmediate(camGo);
+            camGo = null;
+
+            // 6. Open classic Abandoned Mall (EvadeMall), verify its NavMesh, and capture 3 verification shots
+            NavMesh.RemoveAllNavMeshData();
+            EditorSceneManager.OpenScene(EvadeClassicMallLayout.SceneAssetPath, OpenSceneMode.Single);
+            originalFog = RenderSettings.fog;
+            int classicNavTris = GetActiveNavMeshTriangleCount();
+
+            camGo = CreateCaptureCamera(out cam);
+            cam.targetTexture = rt;
+            Physics.SyncTransforms();
+
+            ShotSpec[] classicShots = BuildClassicMallShotList();
+            List<string> classicWrittenFiles = new List<string>(classicShots.Length);
+            List<ShotLuminanceResult> classicLuminance = new List<ShotLuminanceResult>(classicShots.Length);
+            for (int i = 0; i < classicShots.Length; i++)
+            {
+                ShotSpec spec = classicShots[i];
+                RenderSettings.fog = spec.DisableFog ? false : originalFog;
+                cam.orthographic = false;
+                cam.fieldOfView = spec.FovOrOrthoSize;
+                cam.nearClipPlane = spec.NearClip;
+                cam.farClipPlane = spec.FarClip;
+                cam.transform.position = spec.Position;
+                cam.transform.LookAt(spec.LookAt, Vector3.up);
+                cam.Render();
+
+                RenderTexture prevActive = RenderTexture.active;
+                RenderTexture.active = rt;
+                readback.ReadPixels(new Rect(0, 0, ShotWidth, ShotHeight), 0, 0);
+                readback.Apply(false, false);
+                RenderTexture.active = prevActive;
+
+                float meanLumPct = ComputeMeanLuminancePercent(readback);
+                string fileName = spec.FileStem + ".jpg";
+                string filePath = Path.Combine(outDir, fileName);
+                File.WriteAllBytes(filePath, readback.EncodeToJPG(JpgQuality));
+                writtenFiles.Add(fileName);
+                classicWrittenFiles.Add(fileName);
+                classicLuminance.Add(new ShotLuminanceResult(fileName, false, false, meanLumPct));
+            }
+
+            RenderSettings.fog = originalFog;
+
+            // 7. Verify both scenes are enabled in EditorBuildSettings and have valid NavMesh assets
+            bool classicInBuild = IsSceneEnabledInBuildSettings(EvadeClassicMallLayout.SceneAssetPath);
+            bool megaInBuild = IsSceneEnabledInBuildSettings(EvadeMallLayout.SceneAssetPath);
+            bool classicNavAssetExists = File.Exists(Path.GetFullPath(EvadeClassicMallLayout.NavMeshAssetPath));
+            bool megaNavAssetExists = File.Exists(Path.GetFullPath(EvadeMallLayout.NavMeshAssetPath));
+            bool dualMapCheckPassed = classicInBuild && megaInBuild && classicNavAssetExists && megaNavAssetExists && classicNavTris > 0 && megaNavTris > 0;
+
+            StringBuilder fullReport = new StringBuilder(megaReportBody.Length + 1024);
+            fullReport.Append(megaReportBody);
+            fullReport.AppendLine();
+            fullReport.AppendLine("=== Dual-Map Build Settings & NavMesh Check ===");
+            fullReport.AppendLine($"ClassicMall ({EvadeClassicMallLayout.DisplayName} / {EvadeClassicMallLayout.SceneName}): InBuildSettings={classicInBuild}, NavMeshAsset={classicNavAssetExists}, NavMeshTris={classicNavTris}");
+            fullReport.AppendLine($"MegaMall ({EvadeMallLayout.DisplayName} / {EvadeMallLayout.SceneName}): InBuildSettings={megaInBuild}, NavMeshAsset={megaNavAssetExists}, NavMeshTris={megaNavTris}");
+            fullReport.AppendLine($"DualMapCheckPassed: {dualMapCheckPassed}");
+            fullReport.AppendLine("--- Classic Mall Captured JPGs ---");
+            for (int i = 0; i < classicLuminance.Count; i++)
+            {
+                fullReport.AppendLine($"  {classicLuminance[i].FileName}: {classicLuminance[i].MeanLuminancePercent:F1}%");
+            }
+
+            string reportPath = Path.Combine(outDir, "report.txt");
+            File.WriteAllText(reportPath, fullReport.ToString(), new UTF8Encoding(false));
+
+            if (!dualMapCheckPassed)
+            {
+                throw new InvalidOperationException(
+                    $"[EvadeMallCapture] Dual-map check failed: Classic(inBuild={classicInBuild}, navAsset={classicNavAssetExists}, tris={classicNavTris}), Mega(inBuild={megaInBuild}, navAsset={megaNavAssetExists}, tris={megaNavTris}).");
+            }
+
+            Debug.Log($"[EvadeMallCapture] Captured {writtenFiles.Count} JPGs (including {classicWrittenFiles.Count} classic mall shots) and wrote {reportPath}");
         }
         finally
         {
@@ -284,6 +350,68 @@ public static class EvadeMallCapture
 
             ShaderUtil.allowAsyncCompilation = previousAsyncShaders;
         }
+    }
+
+    private static GameObject CreateCaptureCamera(out Camera cam)
+    {
+        GameObject go = new GameObject("EvadeMallCapture_TempCamera");
+        cam = go.AddComponent<Camera>();
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = new Color(0.10f, 0.11f, 0.14f, 1f);
+        cam.cullingMask = ~0;
+        cam.allowHDR = true;
+        cam.allowMSAA = false;
+        cam.nearClipPlane = 0.25f;
+        cam.farClipPlane = 460f;
+
+        UniversalAdditionalCameraData camData = go.AddComponent<UniversalAdditionalCameraData>();
+        camData.renderPostProcessing = true;
+        return go;
+    }
+
+    private static int GetActiveNavMeshTriangleCount()
+    {
+        NavMeshTriangulation tri = NavMesh.CalculateTriangulation();
+        return tri.indices != null ? tri.indices.Length / 3 : 0;
+    }
+
+    private static bool IsSceneEnabledInBuildSettings(string sceneAssetPath)
+    {
+        EditorBuildSettingsScene[] scenes = EditorBuildSettings.scenes;
+        if (scenes == null)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < scenes.Length; i++)
+        {
+            if (scenes[i].enabled && string.Equals(scenes[i].path, sceneAssetPath, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static ShotSpec[] BuildClassicMallShotList()
+    {
+        return new[]
+        {
+            new ShotSpec(
+                "classic_01_atrium_overview",
+                new Vector3(-21f, 10.5f, 17f),
+                new Vector3(4f, 2.5f, -6f),
+                fovOrOrthoSize: OverviewFovDegrees),
+            new ShotSpec(
+                "classic_02_ground_foodcourt",
+                new Vector3(0f, EyeHeightMeters, 17f),
+                new Vector3(0f, 2.4f, -10f)),
+            new ShotSpec(
+                "classic_03_mezzanine_balcony",
+                new Vector3(-28f, EvadeClassicMallLayout.UpperFloorY + EyeHeightMeters, 12f),
+                new Vector3(10f, EvadeClassicMallLayout.UpperFloorY + 0.6f, -8f)),
+        };
     }
 
     private static string CheckCameraSightline(string shotName, Vector3 pos, Vector3 authoredLookAt)

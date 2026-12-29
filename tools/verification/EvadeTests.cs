@@ -17,25 +17,31 @@ static class EvadeTests
             "InDoor", "Water", "Backroom", "BananaTown", "Dast2",
             "Grass", "IMALL", "KARLSON", "Pool Banana", "Special Banana", "WeirdCore",
             EvadeMapCatalog.AbandonedMallMapName,
+            EvadeMapCatalog.MegaMallMapName,
         };
         List<string> ordered = EvadeMapCatalog.OrderNavMeshMapNames(allMultiplayerMaps);
-        Assert(ordered.Count == 10, $"expected 10 NavMesh multiplayer maps including EvadeMall, got {ordered.Count}");
+        Assert(ordered.Count == 11, $"expected 11 NavMesh multiplayer maps including EvadeMall and EvadeMegaMall, got {ordered.Count}");
         Assert(ordered[0] == EvadeMapCatalog.AbandonedMallMapName, $"expected EvadeMall first, got {ordered[0]}");
-        Assert(ordered[1] == "Backroom", $"expected Backroom second, got {ordered[1]}");
-        Assert(ordered[2] == "WeirdCore", $"expected WeirdCore third, got {ordered[2]}");
+        Assert(ordered[1] == EvadeMapCatalog.MegaMallMapName, $"expected EvadeMegaMall second, got {ordered[1]}");
+        Assert(ordered[2] == "Backroom", $"expected Backroom third, got {ordered[2]}");
+        Assert(ordered[3] == "WeirdCore", $"expected WeirdCore fourth, got {ordered[3]}");
         Assert(EvadeMapCatalog.DefaultMapName == EvadeMapCatalog.AbandonedMallMapName,
             "DefaultMapName must prioritize EvadeMall");
         Assert(EvadeMapCatalog.HasCustomDisplayName("EvadeMall")
             && EvadeMapCatalog.GetDisplayName("EvadeMall") == "Abandoned Mall"
+            && EvadeMapCatalog.HasCustomDisplayName("EvadeMegaMall")
+            && EvadeMapCatalog.GetDisplayName("EvadeMegaMall") == "Mega Mall"
+            && !EvadeMapCatalog.HasCustomDisplayName("EvadeMall2")
+            && !EvadeMapCatalog.HasCustomDisplayName("EvadeMega")
             && !EvadeMapCatalog.HasCustomDisplayName("Backroom")
             && EvadeMapCatalog.GetDisplayName("Backroom") == "Backroom",
-            "EvadeMall display name mapping must resolve to 'Abandoned Mall'");
+            "EvadeMall and EvadeMegaMall display names must resolve distinctly with exact matching");
 
-        // Pre-bake fallback: when EvadeMall is not yet present, Backroom remains first
+        // Pre-bake fallback: when neither mall scene is present, Backroom remains first
         List<string> fallbackOrdered = EvadeMapCatalog.OrderNavMeshMapNames(
-            allMultiplayerMaps.Where(n => n != EvadeMapCatalog.AbandonedMallMapName));
+            allMultiplayerMaps.Where(n => n != EvadeMapCatalog.AbandonedMallMapName && n != EvadeMapCatalog.MegaMallMapName));
         Assert(fallbackOrdered.Count == 9 && fallbackOrdered[0] == "Backroom" && fallbackOrdered[1] == "WeirdCore",
-            "fallback ordering without EvadeMall must prioritize Backroom then WeirdCore");
+            "fallback ordering without mall scenes must prioritize Backroom then WeirdCore");
 
         Assert(!ordered.Contains("IMALL"), "IMALL lacks a baked NavMesh and must be excluded");
         Assert(!ordered.Contains("KARLSON"), "KARLSON lacks a baked NavMesh and must be excluded");
@@ -44,18 +50,28 @@ static class EvadeTests
         Assert(!EvadeMapCatalog.IsNavMeshMap("Endless"), "IsNavMeshMap should exclude special Endless map");
         Assert(!EvadeMapCatalog.IsNavMeshMap("ShootingRange"), "IsNavMeshMap should exclude ShootingRange");
 
-        // 2. Every map in EvadeMapCatalog.PriorityOrder has a baked NavMesh.asset (or Editor builder for EvadeMall)
+        // 2. Every map in EvadeMapCatalog.PriorityOrder has a baked NavMesh.asset (or Editor builder for EvadeMall / EvadeMegaMall)
         foreach (string mapName in EvadeMapCatalog.PriorityOrder)
         {
             string navMeshPath = Path.Combine(repoRoot.FullName, "Assets", "Scenes", mapName, "NavMesh.asset");
             if (mapName == EvadeMapCatalog.AbandonedMallMapName)
             {
-                string builderPath = Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.cs");
+                string builderPath = Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeClassicMallSceneBuilder.cs");
                 Assert(File.Exists(builderPath) && File.Exists(builderPath + ".meta"),
-                    "EvadeMall must have Assets/Editor/EvadeMallSceneBuilder.cs + .meta");
+                    "EvadeMall must have Assets/Editor/EvadeClassicMallSceneBuilder.cs + .meta");
                 if (File.Exists(Path.Combine(repoRoot.FullName, "Assets", "Scenes", "EvadeMall.unity")))
                 {
                     Assert(File.Exists(navMeshPath), $"built EvadeMall scene is missing baked NavMesh at {navMeshPath}");
+                }
+            }
+            else if (mapName == EvadeMapCatalog.MegaMallMapName)
+            {
+                string builderPath = Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeMallSceneBuilder.cs");
+                Assert(File.Exists(builderPath) && File.Exists(builderPath + ".meta"),
+                    "EvadeMegaMall must have Assets/Editor/EvadeMallSceneBuilder.cs + .meta");
+                if (File.Exists(Path.Combine(repoRoot.FullName, "Assets", "Scenes", "EvadeMegaMall.unity")))
+                {
+                    Assert(File.Exists(navMeshPath), $"built EvadeMegaMall scene is missing baked NavMesh at {navMeshPath}");
                 }
             }
             else
@@ -1592,7 +1608,7 @@ static class EvadeTests
         string evadeModeSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Evade", "EvadeMode.cs"));
         string linkXml = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Evade", "link.xml"));
 
-        Assert(builderSrc.Contains("MenuItem(\"Tools/Evade/Build Abandoned Mega-Mall Scene\")")
+        Assert(builderSrc.Contains("MenuItem(\"Tools/Evade/Build Mega Mall Scene\")")
             && builderSrc.Contains("public static void BuildAndBakeScene()")
             && builderSrc.Contains("LayerGround = 3")
             && builderSrc.Contains("LayerGrapple = 10")
@@ -1639,27 +1655,169 @@ static class EvadeTests
             && wingsBatch2Src.Contains("BuildSouthLoadingHubZone")
             && wingsBatch2Src.Contains("CreateInvisibleBlocker"),
             "EvadeMallSceneBuilder.WingsBatch2.cs must dress all 9 Batch-2 zones with shared ring helper, play ramps, grapple pods, and anti-stand clips");
-        Assert(buildWinSrc.Contains("EvadeMallSceneBuilder.EnsureSceneBuiltAndRegistered"),
-            "BuildLocalWindows.Build must automatically build & register EvadeMall when missing");
+        Assert(buildWinSrc.Contains("EvadeClassicMallSceneBuilder.EnsureSceneBuiltAndRegistered")
+            && buildWinSrc.Contains("EvadeMallSceneBuilder.EnsureSceneBuiltAndRegistered"),
+            "BuildLocalWindows.Build must automatically build & register both EvadeMall and EvadeMegaMall");
         Assert(mapManagerSrc.Contains("EvadeMapCatalog.EnsureEvadeMallRegistered"),
-            "MapManager.Awake must register EvadeMall at runtime when scene is in build");
+            "MapManager.Awake must register both EvadeMall and EvadeMegaMall at runtime when scenes are in build");
         Assert(mapItemSrc.Contains("EvadeMapCatalog.HasCustomDisplayName")
             && loadingSrc.Contains("EvadeMapCatalog.HasCustomDisplayName")
             && evadeModeSrc.Contains("EvadeChaserSpawnPoints.Instance")
             && evadeModeSrc.Contains("EvadeMapCatalog.GetDisplayName")
             && linkXml.Contains("Evade.EvadeChaserSpawnPoints"),
-            "UI/Loading/EvadeMode/link.xml must display 'Abandoned Mall' and honor dedicated EvadeChaserSpawnPoints");
+            "UI/Loading/EvadeMode/link.xml must display custom mall names and honor dedicated EvadeChaserSpawnPoints");
 
-        // C# 9 Editor parse check on EvadeMallSceneBuilder partials and BuildLocalWindows.cs
+        // C# 9 Editor parse check on both mall builders and BuildLocalWindows.cs
+        string classicBuilderPath = Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeClassicMallSceneBuilder.cs");
         var editorParseOpts = new CSharpParseOptions(
             LanguageVersion.CSharp9,
             preprocessorSymbols: new[] { "UNITY_EDITOR", "UNITY_2021_3_OR_NEWER" });
-        foreach (string editorFile in new[] { builderPath, expansionBuilderPath, wingsBatch1BuilderPath, wingsBatch2BuilderPath, buildWinPath })
+        foreach (string editorFile in new[] { classicBuilderPath, builderPath, expansionBuilderPath, wingsBatch1BuilderPath, wingsBatch2BuilderPath, buildWinPath })
         {
             SyntaxTree tree = CSharpSyntaxTree.ParseText(File.ReadAllText(editorFile), editorParseOpts, editorFile);
             Diagnostic[] errors = tree.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
             Assert(errors.Length == 0, $"UNITY_EDITOR C# 9 parse errors in {editorFile}: {string.Join("; ", errors.Select(e => e.ToString()))}");
         }
+
+        VerifyClassicEvadeMallSpecificationAndBuilder(repoRoot);
+    }
+
+    private static void VerifyClassicEvadeMallSpecificationAndBuilder(DirectoryInfo repoRoot)
+    {
+        // Distinct identity and non-overlapping asset paths vs Mega Mall
+        Assert(EvadeClassicMallLayout.SceneName == "EvadeMall"
+            && EvadeClassicMallLayout.DisplayName == "Abandoned Mall"
+            && EvadeClassicMallLayout.SceneAssetPath == "Assets/Scenes/EvadeMall.unity"
+            && EvadeClassicMallLayout.NavMeshAssetPath == "Assets/Scenes/EvadeMall/NavMesh.asset"
+            && EvadeClassicMallLayout.MaterialsFolderPath == "Assets/Materials/EvadeMall",
+            "Classic Abandoned Mall must preserve exact 402c10b scene name, display name, and asset paths");
+        Assert(EvadeMallLayout.SceneName == "EvadeMegaMall"
+            && EvadeMallLayout.DisplayName == "Mega Mall"
+            && EvadeMallLayout.SceneAssetPath == "Assets/Scenes/EvadeMegaMall.unity"
+            && EvadeMallLayout.NavMeshAssetPath == "Assets/Scenes/EvadeMegaMall/NavMesh.asset"
+            && EvadeMallLayout.MaterialsFolderPath == "Assets/Materials/EvadeMegaMall",
+            "Mega Mall must use distinct scene name, display name, and asset folders that cannot clobber Abandoned Mall");
+
+        // Exact 402c10b footprint, ceiling clearance, and NavMesh bake dimensions (108m x 88m, 2 floors)
+        Assert(Math.Abs(EvadeClassicMallLayout.TotalWidthX - 108f) < 0.01f
+            && Math.Abs(EvadeClassicMallLayout.TotalDepthZ - 88f) < 0.01f,
+            $"Classic Abandoned Mall must be 108m x 88m, got {EvadeClassicMallLayout.TotalWidthX}x{EvadeClassicMallLayout.TotalDepthZ}");
+        Assert(EvadeClassicMallLayout.UpperFloorY - EvadeClassicMallLayout.GroundFloorY >= 6.5f
+            && EvadeClassicMallLayout.AtriumCeilingY >= 15f
+            && EvadeClassicMallLayout.ServiceCorridorWidth >= EvadeClassicMallLayout.MinWalkableClearance
+            && EvadeClassicMallLayout.MezzanineWalkwayWidth >= EvadeClassicMallLayout.MinWalkableClearance,
+            "Classic EvadeMall floor/corridor clearances must comfortably fit 4.5m nextbots");
+
+        // Ceiling guards on Classic Abandoned Mall (16m atrium / 14m perimeter)
+        Assert(Math.Abs(EvadeClassicMallLayout.GetInteriorCeilingY(0f, 0f) - EvadeClassicMallLayout.AtriumCeilingY) < 0.001f,
+            "classic atrium center must have 16m vaulted ceiling");
+        Assert(Math.Abs(EvadeClassicMallLayout.GetInteriorCeilingY(40f, 15f) - EvadeClassicMallLayout.PerimeterCeilingY) < 0.001f,
+            "classic perimeter wing must have 14m ceiling");
+        float clampedClassicY = EvadeChaserBrain.ClampToInteriorCeiling(15.0f, EvadeClassicMallLayout.GetMaxChaserPivotY(40f, 15f), out bool hitClassicCeil);
+        Assert(hitClassicCeil && clampedClassicY < EvadeClassicMallLayout.PerimeterCeilingY,
+            "classic mall ceiling clamp must keep chasers strictly below the 14m perimeter roof");
+
+        // All 4 escalator ramps connect ground <-> upper mezzanine with width >= 6m and gentle slope <= 28 deg
+        Assert(EvadeClassicMallLayout.EscalatorRamps.Length == 4, "Classic EvadeMall must have 4 escalator ramps");
+        foreach (EvadeClassicMallRampDef ramp in EvadeClassicMallLayout.EscalatorRamps)
+        {
+            Assert(ramp.WidthZ >= EvadeClassicMallLayout.MinWalkableClearance,
+                $"classic escalator ramp {ramp.Name} width {ramp.WidthZ}m must be >= {EvadeClassicMallLayout.MinWalkableClearance}m");
+            Assert(ramp.SlopeDegrees > 10f && ramp.SlopeDegrees <= EvadeClassicMallLayout.MaxRampSlopeDegrees,
+                $"classic escalator ramp {ramp.Name} slope {ramp.SlopeDegrees:F1} deg must be <= {EvadeClassicMallLayout.MaxRampSlopeDegrees} deg");
+            Assert(Math.Abs(ramp.BottomY - EvadeClassicMallLayout.GroundFloorY) < 0.01f
+                && Math.Abs(ramp.TopY - EvadeClassicMallLayout.UpperFloorY) < 0.01f,
+                $"classic escalator ramp {ramp.Name} must join GroundFloorY and UpperFloorY");
+        }
+
+        // Food-court planter islands are strictly inside the atrium and spaced >= 8m edge-to-edge
+        Assert(EvadeClassicMallLayout.FoodCourtIslands.Length == 4, "Classic EvadeMall must have 4 food-court planter islands");
+        float minIslandGap = EvadeClassicMallLayout.GetMinEdgeGapBetweenFoodCourtIslands();
+        Assert(minIslandGap >= 8.0f, $"classic food-court islands must be spaced >= 8.0m apart, got {minIslandGap:F2}m");
+        foreach (EvadeClassicMallRect island in EvadeClassicMallLayout.FoodCourtIslands)
+        {
+            Assert(EvadeClassicMallLayout.AtriumOpening.ContainsPoint(island.MinX, island.MinZ, margin: 2f)
+                && EvadeClassicMallLayout.AtriumOpening.ContainsPoint(island.MaxX, island.MaxZ, margin: 2f),
+                "every classic food-court island must sit well inside the central atrium");
+        }
+
+        // All 8 storefronts (4 Ground, 4 Upper) have >= 2 exits (all 3 exits >= 6.5m) => zero dead ends
+        Assert(EvadeClassicMallLayout.Storefronts.Length == 8, "Classic EvadeMall must have 8 storefronts across 2 floors");
+        Assert(EvadeClassicMallLayout.Storefronts.Count(s => s.FloorIndex == 0) == 4
+            && EvadeClassicMallLayout.Storefronts.Count(s => s.FloorIndex == 1) == 4,
+            "Classic EvadeMall must have 4 ground-floor and 4 upper-floor storefronts");
+        foreach (EvadeClassicMallStorefrontDef store in EvadeClassicMallLayout.Storefronts)
+        {
+            Assert(store.ExitCount >= 2, $"classic storefront {store.Name} must have >= 2 exits (zero dead ends)");
+            Assert(store.FrontDoorWidth >= EvadeClassicMallLayout.MinWalkableClearance
+                && store.RearDoorWidth >= EvadeClassicMallLayout.MinWalkableClearance
+                && store.SideDoorWidth >= EvadeClassicMallLayout.MinWalkableClearance,
+                $"classic storefront {store.Name} doorways must all be >= {EvadeClassicMallLayout.MinWalkableClearance}m wide");
+            Assert(EvadeClassicMallLayout.Footprint.ContainsPoint(store.Bounds.MinX, store.Bounds.MinZ, margin: EvadeClassicMallLayout.ServiceCorridorWidth - 0.1f)
+                && EvadeClassicMallLayout.Footprint.ContainsPoint(store.Bounds.MaxX, store.Bounds.MaxZ, margin: EvadeClassicMallLayout.ServiceCorridorWidth - 0.1f),
+                $"classic storefront {store.Name} must leave full {EvadeClassicMallLayout.ServiceCorridorWidth}m service corridor ring around perimeter");
+        }
+
+        // All 16 player spawns and 14 chaser spawns lie on valid walkable floors inside the sealed building
+        Assert(EvadeClassicMallLayout.PlayerSpawns.Length == 16, "Classic EvadeMall must define 16 player spawns");
+        Assert(EvadeClassicMallLayout.PlayerSpawns.Count(s => s.FloorIndex == 0) == 8
+            && EvadeClassicMallLayout.PlayerSpawns.Count(s => s.FloorIndex == 1) == 8,
+            "Classic EvadeMall player spawns must split 8 ground / 8 upper");
+        foreach (EvadeClassicMallSpawnDef sp in EvadeClassicMallLayout.PlayerSpawns)
+        {
+            Assert(EvadeClassicMallLayout.IsPointOnWalkableFloor(sp.X, sp.Z, sp.FloorIndex),
+                $"classic player spawn {sp.Name} ({sp.X}, {sp.Y}, {sp.Z}) is not on walkable floor {sp.FloorIndex}");
+        }
+
+        Assert(EvadeClassicMallLayout.ChaserSpawns.Length == 14, "Classic EvadeMall must define 14 dedicated chaser spawns");
+        Assert(EvadeClassicMallLayout.ChaserSpawns.Count(s => s.FloorIndex == 0) == 7
+            && EvadeClassicMallLayout.ChaserSpawns.Count(s => s.FloorIndex == 1) == 7,
+            "Classic EvadeMall chaser spawns must split 7 ground / 7 upper");
+        foreach (EvadeClassicMallSpawnDef sp in EvadeClassicMallLayout.ChaserSpawns)
+        {
+            Assert(EvadeClassicMallLayout.IsPointOnWalkableFloor(sp.X, sp.Z, sp.FloorIndex),
+                $"classic chaser spawn {sp.Name} ({sp.X}, {sp.Y}, {sp.Z}) is not on walkable floor {sp.FloorIndex}");
+        }
+
+        // All 12 overhead grapple pods hang strictly inside the central atrium below the skylight ceiling
+        Assert(EvadeClassicMallLayout.GrapplePods.Length == 12, "Classic EvadeMall must define 12 overhead grapple anchor pods");
+        foreach (var pod in EvadeClassicMallLayout.GrapplePods)
+        {
+            Assert(EvadeClassicMallLayout.AtriumOpening.ContainsPoint(pod.X, pod.Z, margin: 4f)
+                && pod.Y > EvadeClassicMallLayout.UpperFloorY + 3f && pod.Y < EvadeClassicMallLayout.AtriumCeilingY - 2f,
+                $"classic grapple pod ({pod.X}, {pod.Y}, {pod.Z}) must hang cleanly inside the central atrium");
+        }
+
+        // Stale-scene detection: massive v13 scene saved at Assets/Scenes/EvadeMall.unity MUST trigger classic rebuild
+        Assert(!EvadeClassicMallLayout.IsSceneVersionCurrent("m_Name: EvadeMall_LayoutVersion_13\n"),
+            "Classic version check must reject stale massive v13 scene saved at Assets/Scenes/EvadeMall.unity");
+        Assert(!EvadeClassicMallLayout.IsSceneVersionCurrent($"m_Name: {EvadeMallLayout.GetLayoutVersionMarker()}\n"),
+            "Classic version check must reject Mega Mall marker");
+        Assert(!EvadeClassicMallLayout.IsSceneVersionCurrent("m_Name: Map\n"),
+            "Classic version check must reject unversioned scene YAML");
+        Assert(!EvadeClassicMallLayout.IsSceneVersionCurrent($"m_Name: {EvadeClassicMallLayout.GetLayoutVersionMarker()}0\n"),
+            "Classic version check must reject trailing-digit prefix collision");
+        Assert(EvadeClassicMallLayout.IsSceneVersionCurrent($"m_Name: {EvadeClassicMallLayout.GetLayoutVersionMarker()}\n"),
+            "Classic version check must accept matching EvadeClassicMall_LayoutVersion_1 marker");
+
+        // Classic builder & consumer wiring audit
+        string classicBuilderSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Editor", "EvadeClassicMallSceneBuilder.cs"));
+        string chaserServerSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Evade", "EvadeChaserServer.cs"));
+        string mapCatalogSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Evade", "EvadeMapCatalog.cs"));
+        Assert(classicBuilderSrc.Contains("public static class EvadeClassicMallSceneBuilder")
+            && classicBuilderSrc.Contains("EvadeClassicMallLayout.GetLayoutVersionMarker()")
+            && classicBuilderSrc.Contains("EvadeClassicMallLayout.IsSceneVersionCurrent(")
+            && classicBuilderSrc.Contains("AssetDatabase.DeleteAsset(EvadeClassicMallLayout.MaterialsFolderPath)")
+            && classicBuilderSrc.Contains("EnsureSceneRegisteredInBuildSettings(EvadeClassicMallLayout.SceneAssetPath)"),
+            "EvadeClassicMallSceneBuilder must stamp version marker, clean stale materials, detect stale scenes, and register EvadeMall");
+        Assert(chaserServerSrc.Contains("EvadeClassicMallLayout.GetMaxChaserPivotY")
+            && chaserServerSrc.Contains("EvadeMallLayout.GetMaxChaserPivotY")
+            && chaserServerSrc.Contains("EvadeClassicMallLayout.GetInteriorCeilingY")
+            && chaserServerSrc.Contains("EvadeMallLayout.GetInteriorCeilingY"),
+            "EvadeChaserServer must dispatch ceiling clamps to both EvadeClassicMallLayout and EvadeMallLayout");
+        Assert(mapCatalogSrc.Contains("RegisterRuntimeMapIfLoadable(maps, nameToMap, AbandonedMallMapName")
+            && mapCatalogSrc.Contains("RegisterRuntimeMapIfLoadable(maps, nameToMap, MegaMallMapName"),
+            "EvadeMapCatalog.EnsureEvadeMallRegistered must register both EvadeMall and EvadeMegaMall");
     }
 
     private static void VerifyEvadeMallExpansionStructure()
@@ -2957,11 +3115,15 @@ static class EvadeTests
 
         // 5. LayoutVersion stale-scene auto-regeneration logic
         Assert(EvadeMallLayout.LayoutVersion >= 6, $"LayoutVersion must be >= 6, got {EvadeMallLayout.LayoutVersion}");
-        string staleYaml = $"m_Name: EvadeMall_LayoutVersion_{EvadeMallLayout.LayoutVersion - 1}\n";
-        string prefixCollisionYaml = $"m_Name: EvadeMall_LayoutVersion_{EvadeMallLayout.LayoutVersion}0\n";
-        string currentYaml = $"m_Name: EvadeMall_LayoutVersion_{EvadeMallLayout.LayoutVersion}\n";
+        string staleYaml = $"m_Name: {EvadeMallLayout.GetLayoutVersionMarker(EvadeMallLayout.LayoutVersion - 1)}\n";
+        string prefixCollisionYaml = $"m_Name: {EvadeMallLayout.GetLayoutVersionMarker()}0\n";
+        string oldPrefixYaml = $"m_Name: EvadeMall_LayoutVersion_{EvadeMallLayout.LayoutVersion}\n";
+        string classicYaml = $"m_Name: {EvadeClassicMallLayout.GetLayoutVersionMarker()}\n";
+        string currentYaml = $"m_Name: {EvadeMallLayout.GetLayoutVersionMarker()}\n";
         Assert(!EvadeMallLayout.IsSceneVersionCurrent(staleYaml), "stale LayoutVersion must trigger rebuild");
         Assert(!EvadeMallLayout.IsSceneVersionCurrent(prefixCollisionYaml), "prefix digit collision must not falsely pass version check");
+        Assert(!EvadeMallLayout.IsSceneVersionCurrent(oldPrefixYaml), "legacy EvadeMall marker prefix must not pass Mega Mall version check");
+        Assert(!EvadeMallLayout.IsSceneVersionCurrent(classicYaml), "classic marker must not pass Mega Mall version check");
         Assert(EvadeMallLayout.IsSceneVersionCurrent(currentYaml), "matching LayoutVersion must pass version check");
 
         // 6. Ground-floor-only trailer bay doors in AutoCenter and SouthLoadingHub
@@ -2997,8 +3159,14 @@ static class EvadeTests
         Assert(!captureSrc.Contains("FindFirstObjectByType") && !captureSrc.Contains("FindObjectsByType"),
             "EvadeMallCapture must use Unity 2021.3 APIs (FindObjectsOfType, not Unity 2022/6 FindObjectsByType)");
         int shotSpecCount = Regex.Matches(captureSrc, @"new ShotSpec\(").Count;
-        Assert(shotSpecCount >= 30 && shotSpecCount <= 40,
-            $"EvadeMallCapture must define 30-40 shots, got {shotSpecCount}");
+        Assert(shotSpecCount >= 33 && shotSpecCount <= 45,
+            $"EvadeMallCapture must define Mega Mall + Classic Mall shots (33-45), got {shotSpecCount}");
+        Assert(captureSrc.Contains("EvadeClassicMallSceneBuilder.EnsureSceneBuiltAndRegistered")
+            && captureSrc.Contains("BuildClassicMallShotList()")
+            && captureSrc.Contains("IsSceneEnabledInBuildSettings(EvadeClassicMallLayout.SceneAssetPath)")
+            && captureSrc.Contains("IsSceneEnabledInBuildSettings(EvadeMallLayout.SceneAssetPath)")
+            && captureSrc.Contains("DualMapCheckPassed"),
+            "EvadeMallCapture must capture classic mall shots and verify both scenes are in build settings with valid NavMesh");
 
         // 8. Round 2/3/4 NavMesh connectivity, lighting, post-process, and camera quality-bar invariants
         Assert(EvadeMallLayout.LayoutVersion >= 10, $"LayoutVersion must be >= 10 after Round 4 pass, got {EvadeMallLayout.LayoutVersion}");
@@ -3011,7 +3179,7 @@ static class EvadeTests
             && mainBuilderSrc.Contains("NavMeshBuilder.ClearAllNavMeshes();")
             && mainBuilderSrc.Contains("ReleaseFallbackNavMeshInstance()")
             && mainBuilderSrc.Contains("AnalyzeNavMeshConnectivity(")
-            && mainBuilderSrc.Contains("EvadeMallPostProcessProfile.asset")
+            && mainBuilderSrc.Contains("EvadeMegaMallPostProcessProfile.asset")
             && mainBuilderSrc.Contains("AmbientMode.Trilight")
             && mainBuilderSrc.Contains("CreateSubdividedSlab(")
             && mainBuilderSrc.Contains("GroundFloor_Main_{ix:00}_{iz:00}")
