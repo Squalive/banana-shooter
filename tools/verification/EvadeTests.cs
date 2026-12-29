@@ -117,13 +117,14 @@ static class EvadeTests
             && Math.Abs(EvadeChaserBrain.GetClimbVerticalSpeed(EvadeChaserBrain.BaseChaseSpeed) - 11.85f) < 0.001f,
             "climb vertical speed must be 0.75x chase speed (11.85 m/s at base 15.8)");
         Assert(EvadeChaserBrain.ClimbMaxDurationSeconds >= 15.0f
+            && EvadeChaserBrain.ClimbMaxHorizontalTriggerRange <= EvadeChaserBrain.LoseTargetRange
             && EvadeChaserBrain.ClimbMaxHorizontalTriggerRange >= 55.0f,
-            "tall climb duration and horizontal trigger range must allow scaling high walls");
-        Assert(Math.Abs(EvadeChaserBrain.SightRange - 55f) < 0.001f
+            "tall climb duration and horizontal trigger range must allow scaling high walls within LoseTargetRange");
+        Assert(Math.Abs(EvadeChaserBrain.SightRange - 40f) < 0.001f
             && Math.Abs(EvadeChaserBrain.CloseSenseRange - 12f) < 0.001f
-            && Math.Abs(EvadeChaserBrain.LoseTargetRange - 75f) < 0.001f
-            && Math.Abs(EvadeChaserBrain.TargetMemorySeconds - 7f) < 0.001f,
-            "aggro sight/close-sense/lose-target/memory constants must match aggressive tuning");
+            && Math.Abs(EvadeChaserBrain.LoseTargetRange - 55f) < 0.001f
+            && Math.Abs(EvadeChaserBrain.TargetMemorySeconds - 5f) < 0.001f,
+            "aggro sight/close-sense/lose-target/memory constants must match Fix 5 tuning");
         Assert(Math.Abs(EvadeChaserBrain.ContactDownRadius - 1.05f) < 0.001f
             && Math.Abs(EvadeChaserBrain.ContactDownMaxAboveY - 2.6f) < 0.001f
             && Math.Abs(EvadeChaserBrain.ContactDownMaxBelowY - 1.2f) < 0.001f,
@@ -144,11 +145,11 @@ static class EvadeTests
         Assert(Math.Abs(brain.GetMoveSpeed(1f) - EvadeChaserBrain.BaseChaseSpeed) < 0.001f,
             "chasing move speed mismatch");
 
-        // Target breaks LOS -> retains chase within 7s memory window, then returns to Wander after TargetMemorySeconds
+        // Target breaks LOS -> retains chase within 5s memory window, then returns to Wander after TargetMemorySeconds
         brain.Update(3.5f, new[] { new EvadeChaserCandidate(10, 28f, hasLineOfSight: false, canBeTargeted: true) }, false, out _);
-        Assert(brain.State == EvadeChaserState.Chase, "should keep chasing while within 7s memory window");
+        Assert(brain.State == EvadeChaserState.Chase, "should keep chasing while within 5s memory window");
 
-        brain.Update(4.0f, new[] { new EvadeChaserCandidate(10, 28f, hasLineOfSight: false, canBeTargeted: true) }, false, out bool needWander);
+        brain.Update(2.0f, new[] { new EvadeChaserCandidate(10, 28f, hasLineOfSight: false, canBeTargeted: true) }, false, out bool needWander);
         Assert(brain.State == EvadeChaserState.Wander && !brain.HasTarget && needWander,
             "should return to Wander and request a new waypoint after losing target");
 
@@ -1933,6 +1934,65 @@ static class EvadeTests
         }
 
         return sumGap / samples;
+    }
+
+    public static void RunFix5TrackingNerfTests()
+    {
+        Assert(Math.Abs(EvadeChaserBrain.SightRange - 40f) < 0.001f,
+            $"SightRange must be 40f, got {EvadeChaserBrain.SightRange}");
+        Assert(Math.Abs(EvadeChaserBrain.LoseTargetRange - 55f) < 0.001f,
+            $"LoseTargetRange must be 55f, got {EvadeChaserBrain.LoseTargetRange}");
+        Assert(Math.Abs(EvadeChaserBrain.TargetMemorySeconds - 5f) < 0.001f,
+            $"TargetMemorySeconds must be 5f, got {EvadeChaserBrain.TargetMemorySeconds}");
+        Assert(Math.Abs(EvadeChaserBrain.CloseSenseRange - 12f) < 0.001f,
+            $"CloseSenseRange must remain 12f, got {EvadeChaserBrain.CloseSenseRange}");
+        Assert(EvadeChaserBrain.ClimbMaxHorizontalTriggerRange <= EvadeChaserBrain.LoseTargetRange
+            && Math.Abs(EvadeChaserBrain.ClimbMaxHorizontalTriggerRange - 55f) < 0.001f,
+            $"ClimbMaxHorizontalTriggerRange must be clamped to LoseTargetRange (55f), got {EvadeChaserBrain.ClimbMaxHorizontalTriggerRange}");
+
+        // Behavioral: player at 45m with LOS is beyond new SightRange (40m) -> stays Wander
+        var brain = new EvadeChaserBrain();
+        brain.Update(0.1f, new[] { new EvadeChaserCandidate(1, 45f, hasLineOfSight: true, canBeTargeted: true) }, false, out _);
+        Assert(brain.State == EvadeChaserState.Wander && !brain.HasTarget,
+            "visible player at 45m must NOT trigger Chase after SightRange nerf to 40m");
+
+        // Player at 38m with LOS acquires target
+        brain.Update(0.1f, new[] { new EvadeChaserCandidate(1, 38f, hasLineOfSight: true, canBeTargeted: true) }, false, out _);
+        Assert(brain.State == EvadeChaserState.Chase && brain.TargetPlayerId == 1,
+            "visible player at 38m must trigger Chase");
+
+        // Breaking LOS retains chase for 4s (< 5s memory), then drops after 5.1s
+        brain.Update(4.0f, new[] { new EvadeChaserCandidate(1, 45f, hasLineOfSight: false, canBeTargeted: true) }, false, out _);
+        Assert(brain.State == EvadeChaserState.Chase, "should still chase at 4.0s (< 5s memory)");
+        brain.Update(1.2f, new[] { new EvadeChaserCandidate(1, 45f, hasLineOfSight: false, canBeTargeted: true) }, false, out _);
+        Assert(brain.State == EvadeChaserState.Wander && !brain.HasTarget,
+            "must drop target after 5s memory expires");
+
+        // Moving beyond LoseTargetRange (55m) drops target immediately even inside memory window
+        brain.Update(0.1f, new[] { new EvadeChaserCandidate(2, 30f, hasLineOfSight: true, canBeTargeted: true) }, false, out _);
+        Assert(brain.State == EvadeChaserState.Chase && brain.TargetPlayerId == 2, "must acquire target 2");
+        brain.Update(0.5f, new[] { new EvadeChaserCandidate(2, 60f, hasLineOfSight: false, canBeTargeted: true) }, false, out _);
+        Assert(brain.State == EvadeChaserState.Wander && !brain.HasTarget,
+            "target at 60m (> LoseTargetRange 55m) must be dropped immediately");
+
+        // CloseSenseRange stays 12m (11.5m acquires without LOS; 13m does not)
+        brain.Update(0.1f, new[] { new EvadeChaserCandidate(3, 13f, hasLineOfSight: false, canBeTargeted: true) }, false, out _);
+        Assert(brain.State == EvadeChaserState.Wander, "blocked player at 13m must not trigger CloseSense");
+        brain.Update(0.1f, new[] { new EvadeChaserCandidate(3, 11.5f, hasLineOfSight: false, canBeTargeted: true) }, false, out _);
+        Assert(brain.State == EvadeChaserState.Chase && brain.TargetPlayerId == 3,
+            "blocked player at 11.5m must still trigger CloseSense");
+
+        // Climb trigger clamped to LoseTargetRange (55m): 58m rejected, 50m allowed
+        Assert(!EvadeChaserBrain.ShouldStartClimbOrJump(
+                isChasing: true, isAlreadyClimbing: false, climbCooldownRemaining: 0f,
+                heightDeltaY: 4.0f, horizontalDistance: 58f,
+                navPathBlockedOrPartial: true, isStuckWhileChasing: true, obstacleAhead: true),
+            "bots must not climb toward a target beyond LoseTargetRange (58m)");
+        Assert(EvadeChaserBrain.ShouldStartClimbOrJump(
+                isChasing: true, isAlreadyClimbing: false, climbCooldownRemaining: 0f,
+                heightDeltaY: 4.0f, horizontalDistance: 50f,
+                navPathBlockedOrPartial: true, isStuckWhileChasing: false, obstacleAhead: true),
+            "bots must still climb toward an active target inside LoseTargetRange (50m)");
     }
 
     internal static void Assert(bool condition, string message)

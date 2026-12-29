@@ -45,10 +45,10 @@ namespace Evade
         public const float BaseChaseSpeed = 15.8f;
         public const float BaseWanderSpeed = 9.5f;
 
-        public const float SightRange = 55f;
+        public const float SightRange = 40f;
         public const float CloseSenseRange = 12f;
-        public const float LoseTargetRange = 75f;
-        public const float TargetMemorySeconds = 7f;
+        public const float LoseTargetRange = 55f;
+        public const float TargetMemorySeconds = 5f;
         public const float WanderRepathSeconds = 6f;
 
         /// <summary>
@@ -64,7 +64,7 @@ namespace Evade
         public const float ContactDownMaxBelowY = 1.2f;
 
         public const float ClimbMinHeightDelta = 1.2f;
-        public const float ClimbMaxHorizontalTriggerRange = 60f;
+        public const float ClimbMaxHorizontalTriggerRange = LoseTargetRange;
         public const float ClimbCloseHorizontalTriggerRange = 7.5f;
         public const float ClimbSpeedRatio = 0.75f;
         public const float ClimbMaxDurationSeconds = 20.0f;

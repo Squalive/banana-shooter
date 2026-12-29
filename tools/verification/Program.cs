@@ -307,6 +307,10 @@ partial class Program
             EvadeTests.RunFix4HitboxVisualLagTests(root);
             return Task.CompletedTask;
         });
+        await Test("Evade fix 5: tracking nerf (sight 40, lose 55, memory 5, climb clamped to lose range)", () => {
+            EvadeTests.RunFix5TrackingNerfTests();
+            return Task.CompletedTask;
+        });
     }
     static async Task Test(string name, Func<Task> test)
     {
