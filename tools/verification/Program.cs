@@ -315,6 +315,10 @@ partial class Program
             EvadeTests.RunFix6StuckOnTopDropTests(root);
             return Task.CompletedTask;
         });
+        await Test("Evade fix 7: nextbot killcams (zero-alloc ring buffer, chase cam, timer pause, early cancel, 3rd-down spectate)", () => {
+            EvadeTests.RunFix7NextbotKillcamTests(root);
+            return Task.CompletedTask;
+        });
     }
     static async Task Test(string name, Func<Task> test)
     {

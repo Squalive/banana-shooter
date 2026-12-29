@@ -76,6 +76,7 @@ namespace Evade
 
         private EvadeOverlayUI _overlayUI;
         private EvadePlayerPoseController _poseController;
+        private EvadeKillcamPlayer _killcamPlayer;
         private ushort _nextChaserId = 1;
         private float _chaserBroadcastTimer;
         private float _reviveSyncTimer;
@@ -162,6 +163,8 @@ namespace Evade
             _overlayUI = EvadeOverlayUI.Create(transform);
             _poseController = gameObject.AddComponent<EvadePlayerPoseController>();
             _poseController.BindStatuses(_clientPlayerStatuses);
+            _killcamPlayer = gameObject.AddComponent<EvadeKillcamPlayer>();
+            _killcamPlayer.OnSpectateRequestedAfterReplay += EnterSpectateNowAfterKillcam;
             StartCoroutine(ApplyHudLabelsRoutine(sceneName));
 #endif
         }
@@ -243,6 +246,7 @@ namespace Evade
         private void Update()
         {
 #if !UNITY_SERVER
+            UpdateClientKillcam();
             UpdateClientRedProximityFilter();
             UpdateClientLocalMovementAndActions();
             _specialEffects.UpdateFlashlightAttachment();
@@ -259,6 +263,12 @@ namespace Evade
             if (_poseController != null)
             {
                 _poseController.ResetAllImmediate();
+            }
+
+            if (_killcamPlayer != null)
+            {
+                _killcamPlayer.OnSpectateRequestedAfterReplay -= EnterSpectateNowAfterKillcam;
+                _killcamPlayer.ResetForRound();
             }
 
             RestoreLocalMovementOverrides();
@@ -579,7 +589,9 @@ namespace Evade
                 case EvadeSyncOpcode.PlayerState:
                     {
                         ushort playerId = message.GetUShort();
-                        if (!_clientPlayerStatuses.TryGetValue(playerId, out EvadeClientPlayerStatus status))
+                        bool existed = _clientPlayerStatuses.TryGetValue(playerId, out EvadeClientPlayerStatus status);
+                        EvadeSurvivalStatus previousStatus = existed ? status.Status : EvadeSurvivalStatus.Standing;
+                        if (!existed)
                         {
                             status = new EvadeClientPlayerStatus { PlayerId = playerId };
                             _clientPlayerStatuses[playerId] = status;
@@ -594,7 +606,11 @@ namespace Evade
                             ? message.GetUShort()
                             : (ushort)0;
                         ApplyClientPlayerVisualMarker(status);
-                        MaybeScheduleSpectateForLocalElimination(status);
+                        bool replayStarted = MaybeTriggerLocalKillcam(previousStatus, status);
+                        if (!replayStarted)
+                        {
+                            MaybeScheduleSpectateForLocalElimination(status);
+                        }
                     }
                     break;
                 case EvadeSyncOpcode.PlayerRemoved:
@@ -1324,6 +1340,116 @@ namespace Evade
 #endif
         }
 
+        private bool MaybeTriggerLocalKillcam(EvadeSurvivalStatus previousStatus, EvadeClientPlayerStatus status)
+        {
+#if UNITY_SERVER
+            return false;
+#else
+            if (_killcamPlayer == null
+                || stopped
+                || status == null
+                || NetworkManager.Instance == null
+                || NetworkManager.Instance.Client == null
+                || status.PlayerId != NetworkManager.Instance.Client.Id)
+            {
+                return false;
+            }
+
+            if (previousStatus != EvadeSurvivalStatus.Standing)
+            {
+                return false;
+            }
+
+            bool isDown = status.Status == EvadeSurvivalStatus.Downed;
+            bool isElimination = status.Status == EvadeSurvivalStatus.Eliminated;
+            if (!isDown && !isElimination)
+            {
+                return false;
+            }
+
+            Vector3 localPos = ResolveLocalPlayerWorldPosition(out Vector3 localLookDir);
+            return _killcamPlayer.TryTriggerOnLocalDown(isElimination, localPos, localLookDir, _clientChasers);
+#endif
+        }
+
+        private void EnterSpectateNowAfterKillcam()
+        {
+#if !UNITY_SERVER
+            _spectateTransitionPending = false;
+            if (stopped || ClientPlayer.LocalPlayer == null || !ClientPlayer.LocalPlayer.Dead || ClientPlayer.LocalPlayer.specting)
+            {
+                return;
+            }
+
+            if (SpectateMovement.Instance != null)
+            {
+                SpectateMovement.Instance.StartSpect();
+            }
+#endif
+        }
+
+        private void UpdateClientKillcam()
+        {
+#if UNITY_SERVER
+            return;
+#else
+            if (_killcamPlayer == null || NetworkManager.Instance == null || NetworkManager.Instance.Client == null)
+            {
+                return;
+            }
+
+            ushort localId = NetworkManager.Instance.Client.Id;
+            _clientPlayerStatuses.TryGetValue(localId, out EvadeClientPlayerStatus localStatus);
+            EvadeSurvivalStatus survival = localStatus != null ? localStatus.Status : EvadeSurvivalStatus.Standing;
+            bool isCarried = localStatus != null && localStatus.CarriedByPlayerId != 0;
+            bool isStanding = survival == EvadeSurvivalStatus.Standing;
+            bool isDowned = survival == EvadeSurvivalStatus.Downed;
+
+            if (started
+                && !stopped
+                && isStanding
+                && ClientPlayer.LocalPlayer != null
+                && !ClientPlayer.LocalPlayer.Dead
+                && !ClientPlayer.LocalPlayer.specting)
+            {
+                Vector3 localPos = ResolveLocalPlayerWorldPosition(out Vector3 localLookDir);
+                _killcamPlayer.RecordLiveFrame(Time.unscaledTimeAsDouble, localPos, localLookDir, _clientChasers);
+            }
+
+            _killcamPlayer.TickState(
+                Mathf.Min(Time.unscaledDeltaTime, 0.1f),
+                isStillDowned: isDowned,
+                isCarriedByTeammate: isCarried,
+                isStandingOrRevived: isStanding,
+                roundStopped: stopped);
+#endif
+        }
+
+#if !UNITY_SERVER
+        private static Vector3 ResolveLocalPlayerWorldPosition(out Vector3 lookDir)
+        {
+            lookDir = Vector3.forward;
+            if (MoveCamera.Instance != null && MoveCamera.Instance.camTransform != null)
+            {
+                lookDir = MoveCamera.Instance.camTransform.forward;
+            }
+
+            if (PlayerMovement.Instance != null)
+            {
+                return PlayerMovement.Instance.transform.position;
+            }
+
+            if (ClientPlayer.LocalPlayer != null && ClientPlayer.LocalPlayer.player != null)
+            {
+                return ClientPlayer.LocalPlayer.player.transform.position;
+            }
+
+            return MoveCamera.Instance != null && MoveCamera.Instance.camTransform != null
+                ? MoveCamera.Instance.camTransform.position
+                : Vector3.zero;
+        }
+#endif
+
         private void MaybeScheduleSpectateForLocalElimination(EvadeClientPlayerStatus status)
         {
 #if UNITY_SERVER
@@ -1417,6 +1543,11 @@ namespace Evade
                 rb.useGravity = true;
                 _localGravityDisabledForCarry = false;
             }
+
+            if (!carriedNow && _killcamPlayer != null && _killcamPlayer.CrawlInputLocked)
+            {
+                rb.velocity = new Vector3(0f, rb.velocity.y, 0f);
+            }
 #endif
         }
 
@@ -1465,7 +1596,8 @@ namespace Evade
                 if (survival == EvadeSurvivalStatus.Downed)
                 {
                     bool isCarried = localStatus != null && localStatus.CarriedByPlayerId != 0;
-                    pm.moveSpeedFactor = isCarried ? 0f : EvadeDownedSystem.CrawlSpeedFactor;
+                    bool killcamLocked = _killcamPlayer != null && _killcamPlayer.CrawlInputLocked;
+                    pm.moveSpeedFactor = (isCarried || killcamLocked) ? 0f : EvadeDownedSystem.CrawlSpeedFactor;
                     pm.jumpFactor = 0f;
                 }
                 else
@@ -1580,7 +1712,7 @@ namespace Evade
                 return;
             }
 
-            if (stopped || _clientChasers.Count == 0)
+            if (stopped || _clientChasers.Count == 0 || (_killcamPlayer != null && _killcamPlayer.IsReplaying))
             {
                 _overlayUI.SetRedProximityDistance(float.PositiveInfinity);
                 return;
@@ -1852,12 +1984,18 @@ namespace Evade
                         return $"BEING CARRIED TO SAFETY  ({downsLeft} DOWN{(downsLeft == 1 ? string.Empty : "S")} LEFT)";
                     }
 
+                    if (_killcamPlayer != null && _killcamPlayer.IsReplaying)
+                    {
+                        return string.Empty;
+                    }
+
                     if (_clientTotalParticipants <= 1)
                     {
                         return "CAUGHT BY NEXTBOT — ROUND ENDING...";
                     }
 
-                    return $"DOWNED — CRAWL TO TEAMMATES  (DOWN {localStatus.DownCount}/{EvadeDownedSystem.MaxDownsBeforeElimination})";
+                    int downedSeconds = _killcamPlayer != null ? Mathf.FloorToInt(_killcamPlayer.DownedElapsedSeconds) : 0;
+                    return $"DOWNED {downedSeconds}s — CRAWL TO TEAMMATES  (DOWN {localStatus.DownCount}/{EvadeDownedSystem.MaxDownsBeforeElimination})";
                 }
 
                 if (localStatus.CarryingPlayerId != 0)
@@ -2129,6 +2267,10 @@ namespace Evade
 
             uint currentTick = NetworkManager.Instance != null ? NetworkManager.Instance.ServerTick : 0;
             _clientReleaseCuePlayed = currentTick >= releaseTick;
+            if (_killcamPlayer != null)
+            {
+                _killcamPlayer.ResetForRound();
+            }
 
 #if !UNITY_SERVER
             EnsureClientSpawnMarker(spot);

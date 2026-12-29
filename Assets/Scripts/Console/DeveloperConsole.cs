@@ -96,6 +96,32 @@ namespace Console
                 return true;
             }
 
+            if (commandInput.Equals("evade_killcam", StringComparison.OrdinalIgnoreCase))
+            {
+                bool nextState = !Evade.EvadeKillcamPlayer.KillcamEnabled;
+                if (args != null && args.Length > 0 && !string.IsNullOrEmpty(args[0]))
+                {
+                    string arg = args[0].Trim();
+                    if (arg == "1" || arg.Equals("true", StringComparison.OrdinalIgnoreCase) || arg.Equals("on", StringComparison.OrdinalIgnoreCase))
+                    {
+                        nextState = true;
+                    }
+                    else if (arg == "0" || arg.Equals("false", StringComparison.OrdinalIgnoreCase) || arg.Equals("off", StringComparison.OrdinalIgnoreCase))
+                    {
+                        nextState = false;
+                    }
+                }
+
+                Evade.EvadeKillcamPlayer.KillcamEnabled = nextState;
+                if (DeveloperConsoleUI.Instance != null)
+                {
+                    DeveloperConsoleUI.Instance.AddMessageToConsole("<b>></b> " + commandInput + " " + string.Join(' ', args));
+                    DeveloperConsoleUI.Instance.AddMessageToConsole($"Evade nextbot killcam: {(nextState ? "ON" : "OFF")}");
+                }
+
+                return true;
+            }
+
             return false;
         }
     }

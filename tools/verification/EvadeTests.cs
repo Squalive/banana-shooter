@@ -2109,6 +2109,154 @@ static class EvadeTests
             "EvadeChaserServer must wire floor-measured drops, edge search, wander island drops, hysteresis, and ceiling guards");
     }
 
+    public static void RunFix7NextbotKillcamTests(DirectoryInfo repoRoot)
+    {
+        // 1. Ring buffer: ~4s rolling window at 30Hz, wrap-around, ZERO per-frame allocations!
+        var ring = new EvadeKillcamRingBuffer();
+        var clip = new EvadeKillcamClip();
+
+        // Warm up JIT before measuring per-frame allocations
+        for (int w = 0; w < 10; w++)
+        {
+            int s = ring.BeginFrame(w * 0.04, 0f, 1.5f, 0f, 0f, 1f);
+            if (s >= 0) ring.AddChaserToFrame(s, 1, 2, 10f, 0f, 0f, -1f, 0f, 0f);
+        }
+
+        ring.Clear();
+
+        long allocBefore = GC.GetAllocatedBytesForCurrentThread();
+        // Record 6 seconds of chase at 60Hz (tests 30Hz throttle AND wrap-around past 4s BufferDurationSeconds)
+        const double dt = 1.0 / 60.0;
+        for (int i = 0; i <= 360; i++)
+        {
+            double t = i * dt;
+            float victimX = (float)(12.0 + 4.0 * t);
+            float killerX = (float)(2.0 + 5.65 * t); // catches victim near t=6.0s (victim=36.0, killer=35.9)
+            float otherBotX = -40f;
+
+            int slot = ring.BeginFrame(t, victimX, 1.5f, 0f, 1f, 0f);
+            if (slot >= 0)
+            {
+                ring.AddChaserToFrame(slot, chaserId: 10, variantIndex: 3, killerX, 0f, 0f, 1f, 0f, 0f);
+                ring.AddChaserToFrame(slot, chaserId: 11, variantIndex: 5, otherBotX, 0f, 20f, 0f, 0f, 1f);
+            }
+        }
+
+        // Force final contact frame and extract clip — still zero allocations!
+        int finalSlot = ring.BeginFrame(6.01, 36.04f, 1.5f, 0f, 1f, 0f, forceRecord: true);
+        ring.AddChaserToFrame(finalSlot, chaserId: 10, variantIndex: 3, 35.95f, 0f, 0f, 1f, 0f, 0f);
+        ring.AddChaserToFrame(finalSlot, chaserId: 11, variantIndex: 5, -40f, 0f, 20f, 0f, 0f, 1f);
+
+        bool foundKiller = ring.TrySelectKillerChaser(out ushort killerId, out byte killerVariant);
+        bool extracted = ring.ExtractClip(
+            killerId,
+            killerVariant,
+            EvadeKillcamController.DefaultApproachDurationSeconds,
+            EvadeKillcamController.DefaultImpactHoldSeconds,
+            clip);
+        long allocAfter = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert(allocAfter - allocBefore == 0,
+            $"ring buffer record + killer detect + clip extraction must allocate 0 bytes, allocated {allocAfter - allocBefore}");
+        Assert(ring.BufferedDuration >= 3.8 && ring.BufferedDuration <= 4.15,
+            $"ring buffer must maintain ~4s rolling window after wrap-around, got {ring.BufferedDuration:F2}s");
+        Assert(foundKiller && killerId == 10 && killerVariant == 3,
+            $"killer selection must pick closest chaser (10, v3) without extra network, got ({killerId}, v{killerVariant})");
+        Assert(extracted && clip.IsValid && clip.SampleCount >= 40,
+            $"clip extraction must populate valid samples, got count={clip.SampleCount}");
+        Assert(clip.TotalDuration >= 2.5f && clip.TotalDuration <= 3.0f,
+            $"replay duration must be in 2.5-3.0s window, got {clip.TotalDuration:F2}s");
+
+        // Void fall (all bots far away > 6.5m) -> no killer chaser selected
+        var voidRing = new EvadeKillcamRingBuffer();
+        int vSlot = voidRing.BeginFrame(1.0, 0f, -20f, 0f, 0f, 1f, forceRecord: true);
+        voidRing.AddChaserToFrame(vSlot, 10, 1, 50f, 0f, 50f, 0f, 0f, 1f);
+        Assert(!voidRing.TrySelectKillerChaser(out _, out _),
+            "void fall far from any chaser must not trigger a false nextbot killcam");
+
+        // 2. Chase camera math: behind & above bot during approach, close on bot's face at contact
+        clip.Evaluate(0.5f, out EvadeKillcamClipSample midSample, out float midNorm, out bool midImpact, out _);
+        Assert(!midImpact && midNorm > 0.1f && midNorm < 0.9f, "0.5s must be in approach phase");
+        EvadeKillcamMath.ComputeChaseCameraPose(midSample, midNorm, midImpact, 0f,
+            out float camX, out float camY, out float camZ, out float lookX, out _, out _);
+        Assert(camX < midSample.BotX && camY > midSample.BotY + 2.0f && lookX > midSample.BotX,
+            $"chase cam must sit behind (camX={camX:F2} < botX={midSample.BotX:F2}) and above (camY={camY:F2}) looking forward (lookX={lookX:F2})");
+
+        clip.Evaluate(clip.ApproachDuration + 0.35f, out EvadeKillcamClipSample hitSample, out _, out bool isImpact, out float impactProg);
+        Assert(isImpact && impactProg > 0.3f, "past ApproachDuration must enter impact hold phase");
+        EvadeKillcamMath.ComputeChaseCameraPose(hitSample, 1f, isImpact, impactProg,
+            out float hitCamX, out float hitCamY, out _, out float hitLookX, out float hitLookY, out _);
+        Assert(Math.Abs(hitCamX - hitSample.BotX) < 2.5f && Math.Abs(hitCamY - hitLookY) < 0.2f && Math.Abs(hitLookX - hitSample.BotX) < 0.01f,
+            "impact phase camera must tightly frame the bot's giant picture at contact");
+
+        // 3. Nextbot display name formatting
+        Assert(EvadeKillcamMath.FormatNextbotDisplayName("01_whistle", 0) == "WHISTLE", "01_whistle -> WHISTLE");
+        Assert(EvadeKillcamMath.FormatNextbotDisplayName("06_amogus__02", 5) == "AMOGUS", "06_amogus__02 -> AMOGUS");
+        Assert(EvadeKillcamMath.FormatNextbotDisplayName("", 2) == "NEXTBOT #3", "empty name fallback -> NEXTBOT #3");
+
+        // 4. Timer-pause & crawl-input lock during replay, then starts cleanly AFTER replay
+        var ctrl = new EvadeKillcamController();
+        Assert(ctrl.Enabled, "nextbot killcam must default to ON");
+        Assert(ctrl.TryBeginReplay(isEliminationDown: false, totalClipDuration: clip.TotalDuration),
+            "1st/2nd down must start killcam replay");
+        Assert(ctrl.IsPlaying && ctrl.CrawlInputLocked && ctrl.DownedTimerPaused && ctrl.DownedElapsedSeconds == 0f,
+            "replay must pause downed timer and lock crawl input");
+
+        // Advance halfway through replay: timer stays 0, crawl stays locked
+        ctrl.Tick(1.4f, isStillDowned: true, isCarriedByTeammate: false, isStandingOrRevived: false, roundStopped: false,
+            out bool endedMid, out bool specMid);
+        Assert(!endedMid && !specMid && ctrl.IsPlaying && ctrl.CrawlInputLocked && ctrl.DownedElapsedSeconds == 0f,
+            "downed timer must remain paused at 0s and crawl locked mid-replay");
+
+        // Finish replay: ends cleanly without spectating (non-final down), unlocks crawl
+        ctrl.Tick(1.6f, isStillDowned: true, isCarriedByTeammate: false, isStandingOrRevived: false, roundStopped: false,
+            out bool endedDone, out bool specDone);
+        Assert(endedDone && !specDone && !ctrl.IsPlaying && !ctrl.CrawlInputLocked && !ctrl.DownedTimerPaused,
+            "replay finish on 1st/2nd down must unlock crawl and not spectate");
+
+        // Next downed tick advances downed timer normally AFTER replay
+        ctrl.Tick(2.5f, isStillDowned: true, isCarriedByTeammate: false, isStandingOrRevived: false, roundStopped: false,
+            out _, out _);
+        Assert(Math.Abs(ctrl.DownedElapsedSeconds - 2.5f) < 0.001f,
+            $"downed timer must advance cleanly after replay ends, got {ctrl.DownedElapsedSeconds:F2}s");
+
+        // 5. Early cancel: teammate pickup ends replay INSTANTLY
+        Assert(ctrl.TryBeginReplay(isEliminationDown: false, totalClipDuration: 2.8f), "2nd down must start replay");
+        ctrl.Tick(0.4f, isStillDowned: true, isCarriedByTeammate: true, isStandingOrRevived: false, roundStopped: false,
+            out bool cancelledOnPickup, out bool specOnPickup);
+        Assert(cancelledOnPickup && !specOnPickup && !ctrl.IsPlaying && !ctrl.CrawlInputLocked,
+            "teammate pickup must end killcam replay instantly");
+
+        // 6. 3rd down (elimination): plays full replay, THEN enters spectate
+        Assert(ctrl.TryBeginReplay(isEliminationDown: true, totalClipDuration: 2.8f), "3rd down must start final replay");
+        ctrl.Tick(1.5f, isStillDowned: false, isCarriedByTeammate: false, isStandingOrRevived: false, roundStopped: false,
+            out bool ended3Mid, out bool spec3Mid);
+        Assert(!ended3Mid && !spec3Mid && ctrl.IsPlaying,
+            "3rd down must keep playing replay even though status is Eliminated (not Downed)");
+        ctrl.Tick(1.5f, isStillDowned: false, isCarriedByTeammate: false, isStandingOrRevived: false, roundStopped: false,
+            out bool ended3Done, out bool spec3Done);
+        Assert(ended3Done && spec3Done && !ctrl.IsPlaying,
+            "3rd down replay must signal spectate transition right when replay finishes");
+
+        // 7. Toggle OFF skips replay cleanly and marks PendingSpectateAfterReplay on 3rd down
+        ctrl.Enabled = false;
+        Assert(!ctrl.TryBeginReplay(isEliminationDown: false, totalClipDuration: 2.8f) && !ctrl.IsPlaying,
+            "disabled killcam must skip replay on non-final down");
+        Assert(!ctrl.TryBeginReplay(isEliminationDown: true, totalClipDuration: 2.8f) && ctrl.PendingSpectateAfterReplay,
+            "disabled killcam on 3rd down must skip replay and allow immediate spectate fallback");
+
+        // 8. Source & asset safety audit (URP-safe SpriteRenderer, no Shader.Find, no Collider, console toggle, EvadeMode wiring)
+        string playerSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Evade", "EvadeKillcamPlayer.cs"));
+        string modeSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Evade", "EvadeMode.cs"));
+        string consoleSrc = File.ReadAllText(Path.Combine(repoRoot.FullName, "Assets", "Scripts", "Console", "DeveloperConsole.cs"));
+        Assert(!playerSrc.Contains("Shader.Find(") && !playerSrc.Contains("Collider"),
+            "EvadeKillcamPlayer must use URP-safe SpriteRenderer with zero colliders");
+        Assert(playerSrc.Contains("KILLCAM   /   REPLAY") && playerSrc.Contains("KILLCAM   /   IMPACT") && playerSrc.Contains("SetDeath("),
+            "EvadeKillcamPlayer must reuse base killcam look & feel and killer label");
+        Assert(consoleSrc.Contains("evade_killcam") && modeSrc.Contains("EvadeKillcamPlayer") && modeSrc.Contains("EnterSpectateNowAfterKillcam"),
+            "console toggle evade_killcam and EvadeMode killcam lifecycle hooks must be wired");
+    }
+
     internal static void Assert(bool condition, string message)
     {
         if (!condition)
