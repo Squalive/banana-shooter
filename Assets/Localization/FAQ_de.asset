@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e9620f8c34305754d8cc9a7e49e852d9, type: 3}
+  m_Name: FAQ_de
+  m_EditorClassIdentifier: 
+  m_LocaleId:
+    m_Code: de
+  m_SharedData: {fileID: 11400000, guid: 074fe07cad5401c459d5bff0d666d1b0, type: 2}
+  m_Metadata:
+    m_Items: []
+  m_TableData:
+  - m_Id: 18583904256
+    m_Localized: Wie macht man ein Replay?
+    m_Metadata:
+      m_Items: []
+  - m_Id: 6658750144512
+    m_Localized: "Dr\xFCcke \"~\" um die Konsole zu \xF6ffnen und tippe \"debug record
+      1\" um Replays zu aktivieren"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 6681353248768
+    m_Localized: "Dann lade das Spiel und \xF6ffne das Men\xFC klicke auf <b>Aufnahme
+      starten</b>"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 7216886177792
+    m_Localized: "Dann geht es los, um zu stoppen kannst du zur\xFCck zum Men\xFC
+      gehen oder einfach auf <b>Aufnahme stoppen</b> klicken"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 15122612346880
+    m_Localized: "Endlich kannst du wieder zu Men\xFC -> Replay gehen, um diese Wiederholungen
+      zu sehen"
+    m_Metadata:
+      m_Items: []
+  references:
+    version: 2
+    RefIds: []

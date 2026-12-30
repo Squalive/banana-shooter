@@ -1,0 +1,2302 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e9620f8c34305754d8cc9a7e49e852d9, type: 3}
+  m_Name: UI Text_de
+  m_EditorClassIdentifier: 
+  m_LocaleId:
+    m_Code: de
+  m_SharedData: {fileID: 11400000, guid: e127b2a88bbcce74f9c1575833a0b141, type: 2}
+  m_Metadata:
+    m_Items:
+    - rid: 6162914652883779585
+  m_TableData:
+  - m_Id: 19192154643996672
+    m_Localized: "\xDCber"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72082374911844352
+    m_Localized: '{0}% der Leute haben diese Errungenschaft erreicht'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 11970158487117824
+    m_Localized: Errungenschaft
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1485481871646720
+    m_Localized: Zielen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 4869159624704
+    m_Localized: AL48
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24928093089538048
+    m_Localized: Alle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24773827783794688
+    m_Localized: "Alle Gegenst\xE4nde"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 151921144833576960
+    m_Localized: Alle Kisten
+    m_Metadata:
+      m_Items: []
+  - m_Id: 151921185832898560
+    m_Localized: Alle Kosmetiken
+    m_Metadata:
+      m_Items: []
+  - m_Id: 90668355983745024
+    m_Localized: Allianz
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83104216520302592
+    m_Localized: Das war ein guter Kampf du bist die Person die ich gebraucht habe.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83104413484818432
+    m_Localized: Was machst du da? das ist dein Job du wirst gefeuert!
+    m_Metadata:
+      m_Items: []
+  - m_Id: 19593863434313728
+    m_Localized: "Umgebungslautst\xE4rke"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1825514503774208
+    m_Localized: "Kantengl\xE4ttung"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 18596454763831296
+    m_Localized: Anwenden
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24759499521236992
+    m_Localized: Waffenkammer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 69925706107183104
+    m_Localized: Ressourcen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 22513547552989184
+    m_Localized: Mindestens 3 Waffen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1900713320357888
+    m_Localized: Audio
+    m_Metadata:
+      m_Items: []
+  - m_Id: 149717125625090048
+    m_Localized: Authentifiziere...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 71465841391034368
+    m_Localized: Auto Upgrade
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72086731275362304
+    m_Localized: Duale SMG
+    m_Metadata:
+      m_Items: []
+  - m_Id: 4226109906944
+    m_Localized: "Zur\xFCck"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72089456570523648
+    m_Localized: Backrooms
+    m_Metadata:
+      m_Items: []
+  - m_Id: 71485367029587968
+    m_Localized: "AUSSERHALB DES GRENZBEREICHS; ZUR\xDCCK IN DIE KRIEGSZONE"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 68176313565831168
+    m_Localized: Ausgeschlossen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89434937262317568
+    m_Localized: Ban
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1451495476666368
+    m_Localized: Banana Pistole
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1451527806361600
+    m_Localized: Banana Messer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 71135123720888320
+    m_Localized: Bloom
+    m_Metadata:
+      m_Items: []
+  - m_Id: 90001861679489024
+    m_Localized: Bonus Herausforderung
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72086514056552448
+    m_Localized: Boomer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10629970712305664
+    m_Localized: Boomer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24728070997385216
+    m_Localized: Boomer geht boom boom
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83380922325901312
+    m_Localized: Bot
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83464867809828864
+    m_Localized: "Dieser Vorteil kann deine H\xE4nde metallischer machen, was bedeutet
+      dass er den R\xFCcksto\xDF verringert"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24928546909036544
+    m_Localized: Kiste
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89205146315628544
+    m_Localized: "Du k\xF6nntest die folgenden Gegenst\xE4nde bekommen:"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 151914499864858624
+    m_Localized: Kisten
+    m_Metadata:
+      m_Items: []
+  - m_Id: 19945988957904896
+    m_Localized: Brawl
+    m_Metadata:
+      m_Items: []
+  - m_Id: 6829537107615744
+    m_Localized: Breitschwert
+    m_Metadata:
+      m_Items: []
+  - m_Id: 4032324673536
+    m_Localized: Server durchsuchen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 87853506333483008
+    m_Localized: Durchsuche die Serverliste
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24774022957342720
+    m_Localized: Kaufen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1458613109891072
+    m_Localized: Kamerawackeln
+    m_Metadata:
+      m_Items: []
+  - m_Id: 90921889337679872
+    m_Localized: Abbrechen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 103291087928418304
+    m_Localized: "Geld: {0}\u20AC"
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 105500137474744320
+    m_Localized: Fang die Banane
+    m_Metadata:
+      m_Items: []
+  - m_Id: 105500255003336704
+    m_Localized: "Du hast die <color=yellow>Banane</color>\n <b>Lass sie nicht verschwinden</b>"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 102204724399300608
+    m_Localized: "Warnungsverlauf pr\xFCfen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 145734534156849152
+    m_Localized: "Filter l\xF6schen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 22214507862925312
+    m_Localized: Nur nahe Server
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24929057519411200
+    m_Localized: Kleidung
+    m_Metadata:
+      m_Items: []
+  - m_Id: 92468962868568064
+    m_Localized: Kombinieren
+    m_Metadata:
+      m_Items: []
+  - m_Id: 92229738307231744
+    m_Localized: "W\xE4hle ein Gegenstand zum Kombinieren mit:"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 145660319613390848
+    m_Localized: Community Server
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72083705630285824
+    m_Localized: Verbindung zum Server wird hergestellt, bitte warten...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89622678440747008
+    m_Localized: "Best\xE4tigen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 362826904870912
+    m_Localized: Verbindung zum Server wird hergestellt, bitte warten...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1454717700382720
+    m_Localized: Steuerung
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89887556732690432
+    m_Localized: Gemeldete ID kopieren
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89887473043742720
+    m_Localized: Melder ID kopieren
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89435075825344512
+    m_Localized: Steam ID kopieren
+    m_Metadata:
+      m_Items: []
+  - m_Id: 151629784700227584
+    m_Localized: Kosmetiks
+    m_Metadata:
+      m_Items: []
+  - m_Id: 5795788777562112
+    m_Localized: Herstellen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89197137321500672
+    m_Localized: "Kiste \xF6ffnen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 4274939994112
+    m_Localized: Erstellen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 135970475907813376
+    m_Localized: Neue Karte erstellen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 3922123530240
+    m_Localized: Spiel hosten
+    m_Metadata:
+      m_Items: []
+  - m_Id: 87852516372881408
+    m_Localized: Hoste deinen eigenen Server und lass andere Spieler beitreten <size=12><color=red>Warnung
+      Spielern mit niedriger Ausstattung wird nicht empfohlen zu erstellen</color>
+    m_Metadata:
+      m_Items: []
+  - m_Id: 97566137776578560
+    m_Localized: Spieler mit schwachen PCs sollten besser keine Server erstellen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 135676076267212800
+    m_Localized: 'Erstellungsdatum: {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 72083800916484096
+    m_Localized: 'Server wird erstellt...
+
+      {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 20705878647218176
+    m_Localized: Fadenkreuz
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1486209738579968
+    m_Localized: Hinhocken
+    m_Metadata:
+      m_Items: []
+  - m_Id: 135133376249925632
+    m_Localized: Benutzerdefinierter Modus
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24726891236139008
+    m_Localized: Dash
+    m_Metadata:
+      m_Items: []
+  - m_Id: 18646310270246912
+    m_Localized: Dash
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24728545708711936
+    m_Localized: "dem Feind eine \xDCberraschung bereiten"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72079527050731520
+    m_Localized: 'Gesamtzahl der Tode: {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 72077091846217728
+    m_Localized: Tode {0}
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 350193040465920
+    m_Localized: Tode
+    m_Metadata:
+      m_Items: []
+  - m_Id: 3759057194688512
+    m_Localized: Ablegen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72093030318858240
+    m_Localized: Standard
+    m_Metadata:
+      m_Items: []
+  - m_Id: 23299403159150592
+    m_Localized: Einstellungen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 90433122365579264
+    m_Localized: "L\xF6schen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 2551990387712000
+    m_Localized: Beschreibung
+    m_Metadata:
+      m_Items: []
+  - m_Id: 9450376948850688
+    m_Localized: Desert Eagle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 149397793758056448
+    m_Localized: Erkennung
+    m_Metadata:
+      m_Items: []
+  - m_Id: 32308386666618880
+    m_Localized: Bananenstimme deaktivieren
+    m_Metadata:
+      m_Items: []
+  - m_Id: 19204193089200128
+    m_Localized: Stimmen deaktivieren
+    m_Metadata:
+      m_Items: []
+  - m_Id: 90728511329247232
+    m_Localized: Spezialwaffen deaktivieren
+    m_Metadata:
+      m_Items: []
+  - m_Id: 18199265403183104
+    m_Localized: Offizieller Banana Shooter Discord-Server ist offen!
+    m_Metadata:
+      m_Items: []
+  - m_Id: 151629844133515264
+    m_Localized: Anzeige
+    m_Metadata:
+      m_Items: []
+  - m_Id: 20706293900091392
+    m_Localized: Distanz
+    m_Metadata:
+      m_Items: []
+  - m_Id: 100464696253997056
+    m_Localized: Zeig mir das nicht noch mal
+    m_Metadata:
+      m_Items: []
+  - m_Id: 25080278356041728
+    m_Localized: Punkt
+    m_Metadata:
+      m_Items: []
+  - m_Id: 18655476594483200
+    m_Localized: Doppel Sprung
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24726844750667776
+    m_Localized: Doppel Sprung
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24728246415761408
+    m_Localized: "Wenn dir einer nicht gef\xE4llt, probier einfach zwei!"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 148781681152430080
+    m_Localized: '(Freunde): {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 72079441059110912
+    m_Localized: 'Erfahrung: {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 72077002453016576
+    m_Localized: EP {0}
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 97179726061740032
+    m_Localized: "Wir brauchen {0} Spieler, die im wei\xDFen Linienbereich bleiben,
+      um zu starten"
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 98314048818880512
+    m_Localized: "Ende. Ihr habt alle {0.killCount} Gegner in {0.clientTimeString}s
+      get\xF6tet"
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 97181984673472512
+    m_Localized: Start in {0}
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 97241474949160960
+    m_Localized: "Zeit am Leben: {e.clientTimeString}\nKill Z\xE4hler: {e.killCount}"
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 72093819124834304
+    m_Localized: Doppel Sprung
+    m_Metadata:
+      m_Items: []
+  - m_Id: 98655085156343808
+    m_Localized: Tutorial aktivieren
+    m_Metadata:
+      m_Items: []
+  - m_Id: 138008380943699968
+    m_Localized: Steam Workshop aktivieren
+    m_Metadata:
+      m_Items: []
+  - m_Id: 98655077883420672
+    m_Localized: Gewalt aktivieren
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72092980670881792
+    m_Localized: Bearbeitet
+    m_Metadata:
+      m_Items: []
+  - m_Id: 98655114432585728
+    m_Localized: Upgrade Animation aktivieren
+    m_Metadata:
+      m_Items: []
+  - m_Id: 90479835340054528
+    m_Localized: Turnier aktivieren
+    m_Metadata:
+      m_Items: []
+  - m_Id: 93550809534930944
+    m_Localized: ENDLOS
+    m_Metadata:
+      m_Items: []
+  - m_Id: 98593089287331840
+    m_Localized: Steh hier
+    m_Metadata:
+      m_Items: []
+  - m_Id: 102625036328755200
+    m_Localized: Kaufe Waffen...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 135967242569191424
+    m_Localized: Rein gehen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 6387984211968
+    m_Localized: Name eingeben...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 3714023837638656
+    m_Localized: "Ausr\xFCsten"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 5870184351375360
+    m_Localized: "AUSGER\xDCSTET"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 151629766140432384
+    m_Localized: Alles
+    m_Metadata:
+      m_Items: []
+  - m_Id: 135124575325065216
+    m_Localized: Experimentell
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24929016423620608
+    m_Localized: Gesicht
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83380889027321856
+    m_Localized: Fett
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83464802022170624
+    m_Localized: "Das macht dich fett, das hei\xDFt du wirst dich langsam bewegen
+      aber du bekommst mehr Gesundheit"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 145668598448066560
+    m_Localized: Favorit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 59377580919128064
+    m_Localized: Blendgranate
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1486004666474496
+    m_Localized: Taschenlampe
+    m_Metadata:
+      m_Items: []
+  - m_Id: 59186001113677824
+    m_Localized: Fliegendes Messer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83380695535689728
+    m_Localized: Frosch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83464695826587648
+    m_Localized: "Das l\xE4sst dich SEHR HOCH springen sodass du ins Weltall gehen
+      kannst, wie ein Frosch wenn du wei\xDFt was ich meine"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1456079792218112
+    m_Localized: FOV
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72073342947942400
+    m_Localized: Nur Freunde
+    m_Metadata:
+      m_Items: []
+  - m_Id: 145671853156667392
+    m_Localized: Freunde
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1891055939592192
+    m_Localized: Vollbild
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1892572176293888
+    m_Localized: Vollbild Modus
+    m_Metadata:
+      m_Items: []
+  - m_Id: 19945161048432640
+    m_Localized: Spielmodus Abstimmung
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1453745917894656
+    m_Localized: Gameplay
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72076521576062976
+    m_Localized: '{0} Kills'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 72079034597498880
+    m_Localized: 'Gesamte Kills: {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 72059605692178432
+    m_Localized: 'Spieler kicken: {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 84237355653242880
+    m_Localized: Die <color=green>Infizierten</color> werden in <color=red>{0}</color>
+      Sekunden erscheinen
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 88818164833951744
+    m_Localized: "T\xF6te jeden, den du siehst, und wenn die Zeit abl\xE4uft, gewinnt
+      der Spieler mit den meisten Kills das Spiel"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 105529750330531840
+    m_Localized: "Pass auf deine Banane auf, verlier sie nicht. Oder t\xF6te andere
+      Spieler, die eine Banane haben, um sie zur\xFCckzubekommen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 100822575716753408
+    m_Localized: "Ein Spielmodus, in dem du gegen Gegner k\xE4mpfst. Gegner erscheinen
+      im Laufe der Zeit immer schneller."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 88819926793953280
+    m_Localized: "Nach einer bestimmten Anzahl von Kills wird deine Waffe in die
+      n\xE4chste Waffe im Zyklus ge\xE4ndert."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 88819359287844864
+    m_Localized: Nach 15 Sekunden wird ein infizierter Spieler erscheinen, dessen
+      Aufgabe es ist andere Spieler zu infizieren die dann alle anderen infizieren.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 88819226647175168
+    m_Localized: "T\xF6te jeden den du siehst und sammle ihre Bananenseele."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 88819500476506112
+    m_Localized: "Bleib im Kreis. Der Spieler,der am l\xE4ngsten im Kreis war gewinnt
+      das Spiel."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 88819581359464448
+    m_Localized: "Genau wie im Brawl, aber deine Waffen werden zuf\xE4llig ausgew\xE4hlt."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 88816078171906048
+    m_Localized: Warte, bis genug Spieler bereit sind um das Spiel zu starten
+    m_Metadata:
+      m_Items: []
+  - m_Id: 88815895119896576
+    m_Localized: "Du kannst deine F\xE4higkeiten auf dem Schie\xDFstand \xFCben"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 88818506631979008
+    m_Localized: "Eliminiere das gegnerische Team. Das Team mit der h\xF6chsten kombinierten
+      Killzahl gewinnt am Ende der Runde."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1561740521742336
+    m_Localized: Grafik
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1485575715004416
+    m_Localized: Grapple
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83861299565928448
+    m_Localized: Experte
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83863935652438016
+    m_Localized: Macht dein grapple schneller
+    m_Metadata:
+      m_Items: []
+  - m_Id: 79092237568811008
+    m_Localized: Grapple Treffer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72055090586836992
+    m_Localized: "Halte die rechte Maustaste gedr\xFCckt fur grapple"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72089523255762944
+    m_Localized: Grass
+    m_Metadata:
+      m_Items: []
+  - m_Id: 59094768378871808
+    m_Localized: Granate
+    m_Metadata:
+      m_Items: []
+  - m_Id: 69478370822316032
+    m_Localized: Gruppe
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83817815756742656
+    m_Localized: Gun Game
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24964647262593024
+    m_Localized: Haar
+    m_Metadata:
+      m_Items: []
+  - m_Id: 145688245381697536
+    m_Localized: Es gibt Bots
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24928908055388160
+    m_Localized: Hut
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72093799122198528
+    m_Localized: Maximale Gesundheit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 327205637300224
+    m_Localized: Gesundheit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24727209608978432
+    m_Localized: "Wenn du schwach bist, wird das deine maximale Gesundheit erh\xF6hen,
+      im Grunde iss einfach <color=yellow>Bananen</color>"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 20706280214077440
+    m_Localized: "Gr\xF6\xDFe"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 100106295971930112
+    m_Localized: Hilfe
+    m_Metadata:
+      m_Items: []
+  - m_Id: 149397677450006528
+    m_Localized: Heuristisch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 363613211041792
+    m_Localized: Hinweis
+    m_Metadata:
+      m_Items: []
+  - m_Id: 145672473666195456
+    m_Localized: Verlauf
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83380726422544384
+    m_Localized: Trefferanzeige
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83464729955639296
+    m_Localized: Wenn du blind bist und nicht sehen kannst wo du getroffen wirst,
+      kann dir dieser Perk helfen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 11295111342694400
+    m_Localized: Trefferanzeige Typ
+    m_Metadata:
+      m_Items: []
+  - m_Id: 98220479718334464
+    m_Localized: Zielsuch Rakete
+    m_Metadata:
+      m_Items: []
+  - m_Id: 145688212515131392
+    m_Localized: Sehr aktiver Server
+    m_Metadata:
+      m_Items: []
+  - m_Id: 2524050014838784
+    m_Localized: Ich habe die Bnane
+    m_Metadata:
+      m_Items: []
+  - m_Id: 52960515836510208
+    m_Localized: Infiziert
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72054985590824960
+    m_Localized: "Die infizierte Person muss die \xDCberlebenden anstecken. Wenn
+      es keine \xDCberlebenden gibt, gewinnt die infizierte Person. Aber wenn die
+      \xDCberlebenden die ganze Runde durchhalten, gewinnen die \xDCberlebenden."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72055757225320448
+    m_Localized: "Als Infizierter hast du Supergeschwindigkeit, viele Spr\xFCnge
+      und die Dash-F\xE4higkeit."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 88880705324949504
+    m_Localized: Spieler wird initialisiert...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 31600223357214720
+    m_Localized: Inspizieren
+    m_Metadata:
+      m_Items: []
+  - m_Id: 102638005833949184
+    m_Localized: Interagieren
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72058311053139968
+    m_Localized: "Dr\xFCcke E um zu interagieren"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 3620936352243712
+    m_Localized: Inventar
+    m_Metadata:
+      m_Items: []
+  - m_Id: 4710561497980928
+    m_Localized: Item Shop
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8406514709012480
+    m_Localized: Beitreten
+    m_Metadata:
+      m_Items: []
+  - m_Id: 77217725805993984
+    m_Localized: Discord beitreten
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8406942150533120
+    m_Localized: "Tritt \xFCber die ID einer Lobby bei"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1460704448585728
+    m_Localized: Spring
+    m_Metadata:
+      m_Items: []
+  - m_Id: 64875162686709760
+    m_Localized: Ragdoll aktivieren
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89434988248276992
+    m_Localized: Kick
+    m_Metadata:
+      m_Items: []
+  - m_Id: 60262350339342336
+    m_Localized: "Kill Best\xE4tigen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72055200288858112
+    m_Localized: "Nach einem Kill musst du ihre Bananenseele nehmen, sonst z\xE4hlt
+      es nicht als Kill"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 350074761093120
+    m_Localized: Kills
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83871336032083968
+    m_Localized: "K\xF6nig des H\xFCgels"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 149464980959072256
+    m_Localized: 'Name: {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 149464982141865984
+    m_Localized: 'Name Reporter: {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 89640911570968576
+    m_Localized: "Mehr Infos:\n -Reporter: \"{report.reporterName}\"\n   -Id: \"{report.reporterId}\"\n\n-Reported:
+      \"{report.reportedName}\"\n   -Id: \"{report.reportedId}\"\n\n -Grund: \"{report.reason}\"\n\n-More
+      Details:"
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 90431704971845632
+    m_Localized: Verwalten - {0}
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 84237611228962816
+    m_Localized: "Der n\xE4chste H\xFCgel wird in <color=red>{0}</color> Sekunden
+      erscheinen"
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 1451622870261760
+    m_Localized: Messer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 145745750157758464
+    m_Localized: LAN
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1863022323146752
+    m_Localized: Sprache
+    m_Metadata:
+      m_Items: []
+  - m_Id: 74219391565160448
+    m_Localized: Ping
+    m_Metadata:
+      m_Items: []
+  - m_Id: 31985197298196480
+    m_Localized: Bestenliste
+    m_Metadata:
+      m_Items: []
+  - m_Id: 6798133497929728
+    m_Localized: Verlassen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 138410305400934400
+    m_Localized: Welt wird initialisiert...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 149715440366325760
+    m_Localized: Lade Bestenliste...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 149715401426407424
+    m_Localized: "L\xE4dt Level...."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 148376141536497664
+    m_Localized: Hauptspiel wird geladen...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 148378318921338880
+    m_Localized: Lade Karteneditor...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 148378100758810624
+    m_Localized: Lade Quests...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 148378186595241984
+    m_Localized: Replay wird geladen...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 149486849351290880
+    m_Localized: Rollen werden geladen...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 148378405810540544
+    m_Localized: Steam Workshop wird geladen...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 71802435293667328
+    m_Localized: Lobby Kill Rangliste
+    m_Metadata:
+      m_Items: []
+  - m_Id: 84865954156617728
+    m_Localized: Niederlage
+    m_Metadata:
+      m_Items: []
+  - m_Id: 90406681594798080
+    m_Localized: Verwalten
+    m_Metadata:
+      m_Items: []
+  - m_Id: 6453393216741376
+    m_Localized: Karte
+    m_Metadata:
+      m_Items: []
+  - m_Id: 85879466848919552
+    m_Localized: Karteneditor
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1900965330919424
+    m_Localized: "Hauptlautst\xE4rke"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1897733011513344
+    m_Localized: Max FPS
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24726726186082304
+    m_Localized: Maximale Gesundheit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 4460902850560
+    m_Localized: Maximale Spieler
+    m_Metadata:
+      m_Items: []
+  - m_Id: 14446148165632
+    m_Localized: "Men\xFC"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1910091150761984
+    m_Localized: Mikrofon Taste
+    m_Metadata:
+      m_Items: []
+  - m_Id: 138859872894390272
+    m_Localized: Modifiziert
+    m_Metadata:
+      m_Items: []
+  - m_Id: 59816488769323008
+    m_Localized: Molotov
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89623301055815680
+    m_Localized: Mehr
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89536635838373888
+    m_Localized: 'Mehr Details:'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24726772935794688
+    m_Localized: Bewegungsgeschwindigkeit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24727532226453504
+    m_Localized: Wenn ihr mit der Bewegungsgeschwindigkeit unzufrieden seid, braucht
+      ihr das
+    m_Metadata:
+      m_Items: []
+  - m_Id: 303731166388224
+    m_Localized: Bewegungsgeschwindigkeit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72093808857178112
+    m_Localized: Bewegungsgeschwindigkeit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 31545475966935040
+    m_Localized: MEHRSPIELER
+    m_Metadata:
+      m_Items: []
+  - m_Id: 64606374087090176
+    m_Localized: "Musiklautst\xE4rke"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89434912054550528
+    m_Localized: Stumm
+    m_Metadata:
+      m_Items: []
+  - m_Id: 349867197571072
+    m_Localized: Name
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83380820853104640
+    m_Localized: Nerd
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83464764109856768
+    m_Localized: Das macht dich langsamer, aber du verursachst mehr Schaden
+    m_Metadata:
+      m_Items: []
+  - m_Id: 145688217175003136
+    m_Localized: Nicht voll
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72125997296640000
+    m_Localized: Nicht bereit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 145645374750396416
+    m_Localized: Offizieller Server
+    m_Metadata:
+      m_Items: []
+  - m_Id: 77262095150194688
+    m_Localized: Offizielle Webseite
+    m_Metadata:
+      m_Items: []
+  - m_Id: 18260918144573440
+    m_Localized: Okay
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72127569174978560
+    m_Localized: 'Zeit: {0}
+
+      <color=green>Geschafft</color>'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 72076852850581504
+    m_Localized: Parkour zeit {0}
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 4754914622808064
+    m_Localized: Offnen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 90301653752193024
+    m_Localized: Ein Spiel kann nur starten, wenn sich 2+ Spieler in der Lobby befinden.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 90301774715920384
+    m_Localized: Alle Spieler sind bereit, du kannts jetzt das Spiel starten.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 22512631638630400
+    m_Localized: Funktioniert nur im Warteraum
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72127809038835712
+    m_Localized: 'Zeit: {0}
+
+      <color=red>Nicht Geschafft</color>'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 151629831848398848
+    m_Localized: Partikel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72112575360262144
+    m_Localized: Pausiert - {0}
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 83401314012733440
+    m_Localized: Perk
+    m_Metadata:
+      m_Items: []
+  - m_Id: 21512992093347840
+    m_Localized: Pistole
+    m_Metadata:
+      m_Items: []
+  - m_Id: 99712289010081792
+    m_Localized: Spielen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 99713277657866240
+    m_Localized: Spiele als....
+    m_Metadata:
+      m_Items: []
+  - m_Id: 14527001763840
+    m_Localized: Spieler
+    m_Metadata:
+      m_Items: []
+  - m_Id: 145646997170098176
+    m_Localized: '{0} Spieler'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 145660035281522688
+    m_Localized: Spieler gehosteter Server
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72112188704153600
+    m_Localized: 'Bereite Spieler: ({game.ReadyPlayer}/{game.clientCount})'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 149397798782832640
+    m_Localized: Spieler Melden
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72112562634743808
+    m_Localized: Spielen - {0}
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 69926133099913216
+    m_Localized: Spieltester
+    m_Metadata:
+      m_Items: []
+  - m_Id: 90919838616625152
+    m_Localized: Preispool
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72090321469562880
+    m_Localized: Lade Karte {0}%
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 92805287119396864
+    m_Localized: Waffe
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72073324279095296
+    m_Localized: "\xD6ffentlich"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1808298320306176
+    m_Localized: "Qualit\xE4t"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83380605660143616
+    m_Localized: Schnelle Hand
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83464648506449920
+    m_Localized: Schnelle Hand macht dein Nachladen schneller
+    m_Metadata:
+      m_Items: []
+  - m_Id: 60494027581980672
+    m_Localized: Schnelle Runde
+    m_Metadata:
+      m_Items: []
+  - m_Id: 87852218644406272
+    m_Localized: "Tritt einer zuf\xE4lligen Lobby bei"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 3816397709312
+    m_Localized: Verlassen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 23308218684383232
+    m_Localized: Zufall
+    m_Metadata:
+      m_Items: []
+  - m_Id: 23294863735234560
+    m_Localized: "Zuf\xE4lliger Spielmodus"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 84776015318458368
+    m_Localized: "Zuf\xE4llige Waffen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 23294473287475200
+    m_Localized: "Zuf\xE4llige Karte"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 135674248053985280
+    m_Localized: 'Bewertung:'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72125917630029824
+    m_Localized: Bereit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72055427947290624
+    m_Localized: "Dr\xFCcke E wenn du bereit bist"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72089610304348160
+    m_Localized: Warteraum
+    m_Metadata:
+      m_Items: []
+  - m_Id: 149396293598121984
+    m_Localized: Grund
+    m_Metadata:
+      m_Items: []
+  - m_Id: 149465256893943808
+    m_Localized: 'Grund: {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 89532266866778112
+    m_Localized: 'Grund der Meldung:'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 90668324933312512
+    m_Localized: Rebell
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83104404752277504
+    m_Localized: "Sei nicht traurig, das B\xF6se wird immer besiegt werden"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83104177924317184
+    m_Localized: Gute Arbeit, Rebell, mach weiter so
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72075091330981888
+    m_Localized: '{box.playerName} hat ein {box.itemName} gezogen'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 100080358043672576
+    m_Localized: "Aufnahme l\xE4uft..."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 5521016504164352
+    m_Localized: Recyceln
+    m_Metadata:
+      m_Items: []
+  - m_Id: 31549453727408128
+    m_Localized: "Best\xE4tigen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 4528330481664
+    m_Localized: Aktualisieren
+    m_Metadata:
+      m_Items: []
+  - m_Id: 88952017481342976
+    m_Localized: "T\xE4gliche Herausforderung: {0} \xFCbrig"
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 72084459489320960
+    m_Localized: 'Suche nach einem Server...
+
+      {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 145646984641712128
+    m_Localized: '{0} Server'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 72079633560887296
+    m_Localized: "Bester Schie\xDFergebnis: {0}"
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 149464508521058304
+    m_Localized: 'Melde ID: {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 149465292956569600
+    m_Localized: 'Melde Datum: {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 89446626301026304
+    m_Localized: 'Meldung: {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 1485100181594112
+    m_Localized: Nachladen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 99015564601040896
+    m_Localized: Replay
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89435141273264128
+    m_Localized: Melden
+    m_Metadata:
+      m_Items: []
+  - m_Id: 100106320022069248
+    m_Localized: "Du wei\xDFt nicht, wie man ein Replay macht?"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 149392417394331648
+    m_Localized: Melde ID
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89882073359687680
+    m_Localized: "Dr\xFCcke <b><color=red>H</color></b> um den Spieler zu melden"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89573474548817920
+    m_Localized: Meldungen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1459680006610944
+    m_Localized: "Speicherdatei zur\xFCcksetzen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1460203397029888
+    m_Localized: "Zur\xFCcksetzen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1883006181023744
+    m_Localized: "Aufl\xF6sung"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 13001432735744
+    m_Localized: Fortsetzen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 88877957527347200
+    m_Localized: Spielerinformationen werden abgerufen...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 88880496859652096
+    m_Localized: Serverinformationen werden abgerufen...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 136307303303155712
+    m_Localized: "Zur\xFCck zum Editor"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 4422202007552
+    m_Localized: Raumsichtbarkeit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72086662304227328
+    m_Localized: Raketenwerfer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89534547699933184
+    m_Localized: Aim Cheat
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89534605539385344
+    m_Localized: Flug Cheat
+    m_Metadata:
+      m_Items: []
+  - m_Id: 149474645235273728
+    m_Localized: Keine
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89534636489154560
+    m_Localized: Andere Cheats
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89533891945668608
+    m_Localized: Wall Hack
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72055474613116928
+    m_Localized: Rechtsklicken um die Maus anzuzeigen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 60130249745006592
+    m_Localized: Rechtsklick um die Punktetafel anzuzeigen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 145686767233470464
+    m_Localized: Nach Server suchen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 90674723742523392
+    m_Localized: "Ausgew\xE4hlt"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89541091007111168
+    m_Localized: Meldung senden
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1457306596777984
+    m_Localized: Empfindlichkeit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 4370947612672
+    m_Localized: Server Name
+    m_Metadata:
+      m_Items: []
+  - m_Id: 145686865094971392
+    m_Localized: Server Tag
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89923968127442944
+    m_Localized: Server Modus
+    m_Metadata:
+      m_Items: []
+  - m_Id: 22453920584933376
+    m_Localized: Server Einstellungen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 4320607576064
+    m_Localized: Einstellung
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1824323002671104
+    m_Localized: Schattenkaskaden
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1822682715234304
+    m_Localized: Schattenreichweite
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1563541325193216
+    m_Localized: "Schattenqualit\xE4t"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1794268159516672
+    m_Localized: "Schattenaufl\xF6sung"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24928992771940352
+    m_Localized: Schuh
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1475250907226112
+    m_Localized: "Schie\xDFen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 87853540571586560
+    m_Localized: "\xDCbe deine F\xE4higkeiten"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 7298922075103232
+    m_Localized: "Schie\xDFstand"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72055270237265920
+    m_Localized: "Dr\xFCcke F5 um es erneut zu versuchen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 4826751016960
+    m_Localized: Schrotflinte
+    m_Metadata:
+      m_Items: []
+  - m_Id: 19940434483060736
+    m_Localized: Richtung anzeigen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 60621909088174080
+    m_Localized: Gras anzeigen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89198169531326464
+    m_Localized: Entsperren {0}
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 90982847200337920
+    m_Localized: 'Turnier: {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 72079717014953984
+    m_Localized: "Schie\xDFstand Parkour Zeit: {0}"
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 72076719111004160
+    m_Localized: "Schie\xDFstand Zielpunktzahl {0}"
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 149464979755307008
+    m_Localized: 'Steam ID Melder: {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 149464971354116096
+    m_Localized: 'Steam ID: {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 72076308039852032
+    m_Localized: Gesamtanzahl der Starts {0}
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 72079299887226880
+    m_Localized: 'Gesamtanzahl der Starts: {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 89626520939110400
+    m_Localized: '{item.reporterName} Gemeldet {item.reportedName} wegen {item.reason}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 103306140035571712
+    m_Localized: 'Steckplatz
+
+      <color=red>{variable}</color>'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 151629798281383936
+    m_Localized: Skins
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89924236185411584
+    m_Localized: Normal
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89924373074911232
+    m_Localized: 1 v 1
+    m_Metadata:
+      m_Items: []
+  - m_Id: 90380341428592640
+    m_Localized: 1v1 jemanden
+    m_Metadata:
+      m_Items: []
+  - m_Id: 69925595444666368
+    m_Localized: Soziale Medien
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1826248423088128
+    m_Localized: Weiche Partikel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 19594266653728768
+    m_Localized: "Soundeffektlautst\xE4rke"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10607663499419648
+    m_Localized: Partikel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 151921169462530048
+    m_Localized: Besonders
+    m_Metadata:
+      m_Items: []
+  - m_Id: 63435028586029056
+    m_Localized: Spezialwaffe
+    m_Metadata:
+      m_Items: []
+  - m_Id: 12289810432
+    m_Localized: Start
+    m_Metadata:
+      m_Items: []
+  - m_Id: 90928423568384000
+    m_Localized: Turnier starten
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72054896843546624
+    m_Localized: Starte das Spiel um das Spiel zu starten
+    m_Metadata:
+      m_Items: []
+  - m_Id: 100075540407377920
+    m_Localized: Aufnahme starten
+    m_Metadata:
+      m_Items: []
+  - m_Id: 31984046691557376
+    m_Localized: Statistiken
+    m_Metadata:
+      m_Items: []
+  - m_Id: 149395105024643072
+    m_Localized: Steam ID
+    m_Metadata:
+      m_Items: []
+  - m_Id: 149707441228812288
+    m_Localized: Steam ist nicht initialisiert. Bitte versuche, das Spiel neu zu
+      starten.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 89435013791588352
+    m_Localized: Steam Profil
+    m_Metadata:
+      m_Items: []
+  - m_Id: 149395988198264832
+    m_Localized: Steam ID Melder
+    m_Metadata:
+      m_Items: []
+  - m_Id: 100065148020973568
+    m_Localized: Aufnahme beenden
+    m_Metadata:
+      m_Items: []
+  - m_Id: 74610085802795008
+    m_Localized: Schwung Multiplikator
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72072202260832256
+    m_Localized: "Dr\xFCcke ESC, um das Men\xFC zu \xF6ffnen und Karte/Spielmodus
+      auszuw\xE4hlen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 6154521827319808
+    m_Localized: Taser
+    m_Metadata:
+      m_Items: []
+  - m_Id: 90669703441653760
+    m_Localized: "W\xE4hle das Team, in dem du sein m\xF6chtest"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 19946021069496320
+    m_Localized: Team Death Match
+    m_Metadata:
+      m_Items: []
+  - m_Id: 29529124746272768
+    m_Localized: "Texturaufl\xF6sung"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 22447420156125184
+    m_Localized: Werfen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 59091756340117504
+    m_Localized: "Wurfgegenst\xE4nde"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83869235633692672
+    m_Localized: Zeit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 149432377568727040
+    m_Localized: 'Start:'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 149444279967485952
+    m_Localized: 'Ende:'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 149398111732436992
+    m_Localized: Meldungs Datum
+    m_Metadata:
+      m_Items: []
+  - m_Id: 90479115144503296
+    m_Localized: Turnier
+    m_Metadata:
+      m_Items: []
+  - m_Id: 90928038141206528
+    m_Localized: Turnierbeschreibung
+    m_Metadata:
+      m_Items: []
+  - m_Id: 90927266477350912
+    m_Localized: Turniername
+    m_Metadata:
+      m_Items: []
+  - m_Id: 90482621591035904
+    m_Localized: Turnierbelohnung
+    m_Metadata:
+      m_Items: []
+  - m_Id: 138467483679789056
+    m_Localized: Versuche herunterzuladen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 19593858585698304
+    m_Localized: "Lautst\xE4rke der Tasten"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 98236499770187776
+    m_Localized: Dash Level
+    m_Metadata:
+      m_Items: []
+  - m_Id: 98236455079878656
+    m_Localized: Doppel Sprung Level
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72060918895206400
+    m_Localized: 'Abstimmung von: {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 102208686435328000
+    m_Localized: 'Name: "{report.playerName}",
+
+
+      Warnstufe: "{report.playerWarningAmount}"
+
+
+      Steam
+      ID: "{report.playerSteamId}"'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 102588001245192192
+    m_Localized: Welle frisch in <color=red>{0}s</color>
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 72079377150500864
+    m_Localized: 'Gesamtsiege: {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 72076629721997312
+    m_Localized: Siege {0}
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 92804116799528960
+    m_Localized: 'Sturmgewehr
+
+      <color=white>{0}</color>'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 92804301680254976
+    m_Localized: 'Messer
+
+      <color=white>{0}</color>'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 92804285960003584
+    m_Localized: 'LMG
+
+      <color=white>{0}</color>'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 92804315332714496
+    m_Localized: 'Pistole
+
+      <color=white>{0}</color>'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 92804149406048256
+    m_Localized: 'Schrotflinte
+
+      <color=white>{0}</color>'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 92804266645233664
+    m_Localized: 'MP
+
+      <color=white>{0}</color>'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 98236691961585664
+    m_Localized: Gesundheits Level
+    m_Metadata:
+      m_Items: []
+  - m_Id: 98236328269291520
+    m_Localized: Geschwindigkeits Level
+    m_Metadata:
+      m_Items: []
+  - m_Id: 138058513265790976
+    m_Localized: Aktualisierungsnotiz
+    m_Metadata:
+      m_Items: []
+  - m_Id: 304380675334144
+    m_Localized: Upgrade
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24676647047766016
+    m_Localized: Upgrade 1
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24676845153132544
+    m_Localized: Upgrade 2
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24676894591393792
+    m_Localized: Upgrade 3
+    m_Metadata:
+      m_Items: []
+  - m_Id: 92209542016245760
+    m_Localized: Nutzen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 15993988926906368
+    m_Localized: Arme zeigen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72191382066814976
+    m_Localized: Nachtvision benutzen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 9450365590675456
+    m_Localized: Vektor
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1882284731375616
+    m_Localized: Video
+    m_Metadata:
+      m_Items: []
+  - m_Id: 19212002715475968
+    m_Localized: Abstimmen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 19206582458359808
+    m_Localized: Abstimmungsrauswurf
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72055641022128128
+    m_Localized: "Dr\xFCcke F1 zum Treten, dr\xFCcke F2, um nicht zu treten"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1895803564564480
+    m_Localized: Vsync
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72090694838116352
+    m_Localized: Warten auf Spieler
+    m_Metadata:
+      m_Items: []
+  - m_Id: 72090750160986112
+    m_Localized: Warten auf Host
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83380486009233408
+    m_Localized: Wandrennen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 83464252526403584
+    m_Localized: Benutze dies zum Wandlaufen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 90428971489402880
+    m_Localized: Warnen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 71485116881297408
+    m_Localized: Warnung
+    m_Metadata:
+      m_Items: []
+  - m_Id: 3793006075904
+    m_Localized: Waffe
+    m_Metadata:
+      m_Items: []
+  - m_Id: 24929094647390208
+    m_Localized: Waffen Skin
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1485626025680896
+    m_Localized: Waffe 1
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1485654886686720
+    m_Localized: Waffe 2
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1485667326992384
+    m_Localized: Waffe 3
+    m_Metadata:
+      m_Items: []
+  - m_Id: 84862315962802176
+    m_Localized: Waffen Level
+    m_Metadata:
+      m_Items: []
+  - m_Id: 22454370000412672
+    m_Localized: Waffen Einstellung
+    m_Metadata:
+      m_Items: []
+  - m_Id: 20706270781087744
+    m_Localized: Breite
+    m_Metadata:
+      m_Items: []
+  - m_Id: 84865771092025344
+    m_Localized: Sieg
+    m_Metadata:
+      m_Items: []
+  - m_Id: 30089705131843584
+    m_Localized: Gewinner
+    m_Metadata:
+      m_Items: []
+  - m_Id: 138164838800887808
+    m_Localized: "W\xE4hle die Karten aus, die du spielen m\xF6chtest"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 18199535604441088
+    m_Localized: Schau dir meinen YouTube Kanal an!
+    m_Metadata:
+      m_Items: []
+  - m_Id: 151921670413422592
+    m_Localized: Hose
+    m_Metadata:
+      m_Items: []
+  - m_Id: 151921816970792960
+    m_Localized: Alle Skins
+    m_Metadata:
+      m_Items: []
+  - m_Id: 151921884285177856
+    m_Localized: Sturmgewehr
+    m_Metadata:
+      m_Items: []
+  - m_Id: 151921938685300736
+    m_Localized: Maschinenpistole
+    m_Metadata:
+      m_Items: []
+  - m_Id: 151921993139949568
+    m_Localized: Leichtes Maschinengewehr
+    m_Metadata:
+      m_Items: []
+  - m_Id: 160617501719072768
+    m_Localized: Ein Schuss ein Kill | {0}
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 157685679083294720
+    m_Localized: Endlos | {0}
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 157359389855780864
+    m_Localized: Fang Die Banane | {0}
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 157359388958199808
+    m_Localized: Waffen Spiel | {0}
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 157359192849321984
+    m_Localized: "K\xF6nig des H\xFCgels | {0}"
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 157359191586836480
+    m_Localized: Zufallsgenerator | {0}
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 157359190160773120
+    m_Localized: "Kill best\xE4tigen | {0}"
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 157359188722126848
+    m_Localized: Infektion | {0}
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 157359100645937152
+    m_Localized: TDM | {0}
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 157359023550435328
+    m_Localized: Death Match | {0}
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 153636050104553472
+    m_Localized: 'Meldungsmenge: {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 153067039880974336
+    m_Localized: "Schie\xDFstand | {0}"
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 151922032545435648
+    m_Localized: "Scharfsch\xFCtze"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 151922086140252160
+    m_Localized: Alle Partikel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 151922102447706112
+    m_Localized: Alle Anzeigen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 152160204974002176
+    m_Localized: Neuste
+    m_Metadata:
+      m_Items: []
+  - m_Id: 152160239597981696
+    m_Localized: Seltenheit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 152163823429423104
+    m_Localized: Alphabetisch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 152165535913414656
+    m_Localized: "Ausger\xFCstet"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 152206154346074112
+    m_Localized: Online
+    m_Metadata:
+      m_Items: []
+  - m_Id: 152206160054521856
+    m_Localized: Offline
+    m_Metadata:
+      m_Items: []
+  - m_Id: 152212729966170112
+    m_Localized: "Besch\xE4ftigt"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 152212789021970432
+    m_Localized: Abwesend
+    m_Metadata:
+      m_Items: []
+  - m_Id: 152212859775684608
+    m_Localized: Nickerchen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 152212895603429376
+    m_Localized: Handeln
+    m_Metadata:
+      m_Items: []
+  - m_Id: 152251980585963520
+    m_Localized: "Dr\xFCcke die Leertaste, um deinen Charakter anzuzeigen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 153652454761500672
+    m_Localized: Waffen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 154138504629915648
+    m_Localized: Kartenwahl
+    m_Metadata:
+      m_Items: []
+  - m_Id: 156656648321830912
+    m_Localized: Trennen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 160218527149395968
+    m_Localized: Meldezeiten abrufen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 160265849099063296
+    m_Localized: Warten darauf, dass andere Spieler beitreten...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 160266407331565568
+    m_Localized: Spiel startet...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 160289499084820480
+    m_Localized: Start Erzwingen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 160566958728482816
+    m_Localized: Ein Schuss ein Kill
+    m_Metadata:
+      m_Items: []
+  - m_Id: 160595252794429440
+    m_Localized: "Du kannst Leute mit nur einem Schuss t\xF6ten, aber du musst dich
+      nur mit einem Messer herumschlagen :)"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 163489242149621760
+    m_Localized: Workshop
+    m_Metadata:
+      m_Items: []
+  - m_Id: 163493958539612160
+    m_Localized: Abonniert
+    m_Metadata:
+      m_Items: []
+  - m_Id: 163497380470919168
+    m_Localized: "K\xFCrzlich beliebt"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 163569216130977792
+    m_Localized: Installieren
+    m_Metadata:
+      m_Items: []
+  - m_Id: 163569565927542784
+    m_Localized: Deinstallieren
+    m_Metadata:
+      m_Items: []
+  - m_Id: 163586337682558976
+    m_Localized: Am beliebtesten
+    m_Metadata:
+      m_Items: []
+  - m_Id: 163586662854365184
+    m_Localized: Neueste
+    m_Metadata:
+      m_Items: []
+  - m_Id: 163590824430211072
+    m_Localized: Gefolgt
+    m_Metadata:
+      m_Items: []
+  - m_Id: 163590989572542464
+    m_Localized: Favorit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 163591137128157184
+    m_Localized: "Gegenst\xE4nde von Freunden"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 163591272813891584
+    m_Localized: "Meine Workshop Gegenst\xE4nde"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 163591502628196352
+    m_Localized: Offene Workshop
+    m_Metadata:
+      m_Items: []
+  - m_Id: 189609596530003968
+    m_Localized: "Hat dich mit {0} get\xF6tet"
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 189613080583147520
+    m_Localized: 'Schadensverursacht: {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 189613099948249088
+    m_Localized: 'Schadengenommen: {0}'
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 166696540984643584
+    m_Localized: Freunde einladen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 166696699256705024
+    m_Localized: Lobby ID kopieren
+    m_Metadata:
+      m_Items: []
+  - m_Id: 166714560712871936
+    m_Localized: Einladen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 172522526586245120
+    m_Localized: VAC Banned
+    m_Metadata:
+      m_Items: []
+  - m_Id: 172522991516454912
+    m_Localized: Verbinde mit den Steam Servern...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 177294907674529792
+    m_Localized: Neu...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 177996655519141888
+    m_Localized: Konsole
+    m_Metadata:
+      m_Items: []
+  - m_Id: 180213527052357632
+    m_Localized: "Vorw\xE4rts gehen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 180213542445453312
+    m_Localized: "R\xFCckw\xE4rts gehen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 180218599345819648
+    m_Localized: Nach rechts gehen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 180218642404544512
+    m_Localized: Nach links gehen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 181637494099218432
+    m_Localized: Inventar wird geladen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 189603958915665920
+    m_Localized: Autorisiere Staat...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 189604156899397632
+    m_Localized: Synchronisiere...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 189606158039584768
+    m_Localized: Initialisiere...
+    m_Metadata:
+      m_Items: []
+  - m_Id: 190690476384129024
+    m_Localized: Demos
+    m_Metadata:
+      m_Items: []
+  - m_Id: 190691837037318144
+    m_Localized: Datum
+    m_Metadata:
+      m_Items: []
+  - m_Id: 190692012787044352
+    m_Localized: "L\xE4nge"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 190702788310536192
+    m_Localized: Demos Ordner
+    m_Metadata:
+      m_Items: []
+  - m_Id: 191142056594051072
+    m_Localized: Zeitskala
+    m_Metadata:
+      m_Items: []
+  - m_Id: 192066359565029376
+    m_Localized: Info
+    m_Metadata:
+      m_Items: []
+  - m_Id: 193638619409092608
+    m_Localized: "\xDCberlebt"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 193638671275855872
+    m_Localized: Eliminiert
+    m_Metadata:
+      m_Items: []
+  - m_Id: 193912357035773952
+    m_Localized: Knockout Runde
+    m_Metadata:
+      m_Items: []
+  - m_Id: 193920616748617728
+    m_Localized: Privat
+    m_Metadata:
+      m_Items: []
+  - m_Id: 193966356065751040
+    m_Localized: Runde {0}
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  - m_Id: 193966441096876032
+    m_Localized: Finale Runde
+    m_Metadata:
+      m_Items: []
+  - m_Id: 196141624419225600
+    m_Localized: Perspektive wechseln
+    m_Metadata:
+      m_Items: []
+  - m_Id: 198587771364642816
+    m_Localized: "Ziel Sensitivit\xE4tsmultiplikator"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199380428655497216
+    m_Localized: "K\xFCnstlerischer Beitragender"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 199395613768224768
+    m_Localized: "Dr\xFCcke \u201EV\u201C, um die Perspektive zu wechseln, linksklicke
+      um den Spieler zu wechseln"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 203795626766176256
+    m_Localized: Nur DLC Server
+    m_Metadata:
+      m_Items: []
+  - m_Id: 231677504462327808
+    m_Localized: Raketenmodus
+    m_Metadata:
+      m_Items: []
+  - m_Id: 231682858910814208
+    m_Localized: Sprungplattform
+    m_Metadata:
+      m_Items: []
+  - m_Id: 244980587283943424
+    m_Localized: Raketenmodus | {0}
+    m_Metadata:
+      m_Items:
+      - rid: 6162914652883779585
+  references:
+    version: 2
+    RefIds:
+    - rid: 6162914652883779585
+      type: {class: SmartFormatTag, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_Entries: 00e0efafbb11000100e06fadf213000100e0afc3d517000100106d2aac04e20100e02fbf8916000100e06f7cb2f66e0100102d962694100200e0efa7de13000100e0afdfa611000100a0472b7240590100a047441b485d0100a0070b8042590100a0c7339b78590100e02fe93611000100e0ef048013000100e0ef5fd401000100a087bc6d452b0100106db89b0113020010edfe9b01130200a08723ef773e0100a047132847410100a0073ea9452b0100e02f5ba43f000100e0af0a8411000100e02f34dc3f000100e02f56013200010010ed182c71050200e0af4fa731000100e0af5ffe31000100e0eff2c31d000100106df7db01130200e0efe7e90f000100a0077c63053c0100e0af196f18000100102d2e2971050200e0ef790b1400010010edb82d0113020010ed5ce401130200a007933bc73d0100a0873943e53c0100a007e06a3c430100e02fe81e14000100e02fe7641100010010ad709b0113020010ed7b9901130200e06f310511000100e06fc9bd13000100a0078fd86a3e0100e0ef1363046f0100e0ef200603000100e0ef3f421e6b0100e06f5c3e776c0100e0afc6cf13000100e02f175011000100a0873fdab4490100a0474b05b5490100a047a201b5490100a0077908b5490100a007d7e1b4490100a00723fdb449010010ad4ec4a03a020010ed274a36300200106d06880d2f020010edd0870d2f020010ed275a0d2f020010addc590d2f020010ad87590d2f020010ed31590d2f0200102db0440d2f020010edbc320d2f0200102d6f2cd321020010ed6aa9cd1f0200102d67eca0a1020010ed9817a4a10200102d1b1ca4a1020010ad875f1bb1020010edd18b586603
